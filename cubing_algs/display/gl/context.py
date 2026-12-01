@@ -101,7 +101,10 @@ def try_context(
 
     try:
         return moderngl.create_context(**asked), ''
-    except (moderngl.Error, ValueError, OSError) as error:
+    except Exception as error:  # noqa: BLE001
+        # glcontext, the loader behind moderngl, raises bare exceptions
+        # for a missing library as for a context it cannot create or
+        # detect: nothing narrower would catch them.
         return None, f'{ choice or "default" }: { error }'
 
 

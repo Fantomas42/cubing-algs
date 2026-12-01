@@ -152,6 +152,88 @@ class TestStandaloneFailures(unittest.TestCase):
         self.assertIn('libGL.so.1: cannot open', message)
 
 
+class TestBareFailures(unittest.TestCase):
+    """
+    Tests for glcontext failing with the bare exceptions it raises.
+
+    The stub stands for the whole of moderngl, so that these run where
+    the extra is missing too: a machine with no OpenGL is the one they
+    are about.
+    """
+
+    def setUp(self) -> None:
+        """Put a moderngl refusing every context in place of the real one."""
+        self.moderngl = mock.MagicMock(Error=RuntimeError)
+        self.moderngl.create_context.side_effect = Exception(
+            'libGL.so not loaded',
+        )
+
+        for patcher in (
+                mock.patch.dict('sys.modules', {'moderngl': self.moderngl}),
+                mock.patch(
+                    'cubing_algs.display.gl.context.has_moderngl',
+                    return_value=True,
+                ),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_failure_is_returned_not_raised(self) -> None:
+        """Test that the reason glcontext gave is handed back."""
+        self.assertEqual(
+            try_context('backend', None, {'standalone': True}),
+            (None, 'default: libGL.so not loaded'),
+        )
+
+    def test_the_next_backend_is_tried(self) -> None:
+        """Test that a missing libGL still leaves EGL its chance."""
+        expected = FakeContext()
+        self.moderngl.create_context.side_effect = [
+            Exception('libGL.so not loaded'),
+            expected,
+        ]
+
+        self.assertIs(create_standalone_context(), expected)
+        self.assertEqual(
+            self.moderngl.create_context.call_args.kwargs['backend'],
+            'egl',
+        )
+
+    def test_the_next_library_is_tried(self) -> None:
+        """Test that a missing libGL.so still leaves libGL.so.1 its chance."""
+        expected = FakeContext()
+        self.moderngl.create_context.side_effect = [
+            Exception('libGL.so not loaded'),
+            expected,
+        ]
+
+        self.assertIs(create_window_context(), expected)
+        self.assertEqual(
+            self.moderngl.create_context.call_args.kwargs['libgl'],
+            'libGL.so.1',
+        )
+
+    def test_every_backend_is_reported(self) -> None:
+        """Test that a headless failure is one error naming its causes."""
+        with self.assertRaises(GLContextError) as context:
+            create_standalone_context()
+
+        message = str(context.exception)
+
+        self.assertIn('default: libGL.so not loaded', message)
+        self.assertIn('egl: libGL.so not loaded', message)
+
+    def test_every_library_is_reported(self) -> None:
+        """Test that a windowed failure is one error naming its causes."""
+        with self.assertRaises(GLContextError) as context:
+            create_window_context()
+
+        message = str(context.exception)
+
+        self.assertIn('default: libGL.so not loaded', message)
+        self.assertIn('libGL.so.1: libGL.so not loaded', message)
+
+
 @requires_moderngl
 class TestUnknownBackend(unittest.TestCase):
     """Tests for a standalone backend the driver knows nothing about."""
