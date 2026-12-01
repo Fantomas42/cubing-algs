@@ -1,5 +1,6 @@
 """Tests for solver functions."""
 import unittest
+from unittest.mock import patch
 
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
@@ -157,6 +158,75 @@ class FaceletsToFaceletsAlgorithmTestCase(unittest.TestCase):
                 empty_facelets,
                 SOLVED_FACELETS_3x3x3,
             )
+
+    def test_malformed_facelets_never_reach_the_solver(self) -> None:
+        """
+        Test that the solver is never called with malformed facelets.
+
+        Kociemba reads 54 bytes whatever the length of its arguments.
+        """
+        solved = SOLVED_FACELETS_3x3x3
+
+        malformed = {
+            'empty': '',
+            'single': 'U',
+            'too short': solved[:-1],
+            'too long': f'{ solved }U',
+            'two by two': VCube(size=2).state,
+            'four by four': VCube(size=4).state,
+            'unknown character': f'X{ solved[1:] }',
+            'lower case': solved.lower(),
+            'not ascii': f'É{ solved[1:] }',
+            'masked': VCube(f'{ solved[:-1] }0', check=False).state,
+        }
+
+        for name, facelets in malformed.items():
+            for source, destination in (
+                    (facelets, solved),
+                    (solved, facelets),
+            ):
+                with (
+                        self.subTest(name, source=source),
+                        patch('cubing_algs.solver.solve') as solve,
+                ):
+                    with self.assertRaises(InvalidFaceletsSolveError):
+                        facelets_to_facelets_algorithm(source, destination)
+
+                    solve.assert_not_called()
+
+    def test_malformed_facelets_message(self) -> None:
+        """Test that the error tells which facelets are expected."""
+        with (
+                patch('cubing_algs.solver.solve'),
+                self.assertRaisesRegex(
+                    InvalidFaceletsSolveError,
+                    'Facelets must be 54 characters among U R F D L B',
+                ),
+        ):
+            facelets_to_facelets_algorithm('U', SOLVED_FACELETS_3x3x3)
+
+    def test_masked_cube_to_algorithm(self) -> None:
+        """Test that an unchecked masked cube never reaches the solver."""
+        masked = VCube(f'{ SOLVED_FACELETS_3x3x3[:-1] }0', check=False)
+
+        with patch('cubing_algs.solver.solve') as solve:
+            with self.assertRaises(InvalidFaceletsSolveError):
+                VCube().to_algorithm(masked)
+
+            solve.assert_not_called()
+
+    def test_well_formed_facelets_reach_the_solver(self) -> None:
+        """Test that only the format is checked before the solver."""
+        facelets = 'U' * 54
+
+        with patch('cubing_algs.solver.solve', return_value='R') as solve:
+            algorithm = facelets_to_facelets_algorithm(
+                facelets,
+                SOLVED_FACELETS_3x3x3,
+            )
+
+        solve.assert_called_once_with(facelets, SOLVED_FACELETS_3x3x3)
+        self.assertEqual(str(algorithm), 'R')
 
 
 class CubiesToCubiesAlgorithmTestCase(unittest.TestCase):
