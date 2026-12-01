@@ -810,7 +810,8 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             other: Another VCube instance.
 
         Returns:
-            An algorithm to apply.
+            An algorithm to apply to the cube as it is held: it starts
+            with the rotations to UF when the cube is held otherwise.
 
         Raises:
             NotSupportedCubeSizeError: If cube.size != 3 or other.size != 3
@@ -827,6 +828,9 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             self_uf.state,
             other_uf.state,
         )
+
+        # The solution holds from UF, the cube may be held otherwise
+        algorithm = self.compute_orientation_moves('UF') + algorithm
 
         orientation = other_uf.compute_orientation_moves(other.orientation)
 
