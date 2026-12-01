@@ -769,6 +769,7 @@ class TestViewerExplosion(unittest.TestCase):
             self.assertAlmostEqual(place, expected)
 
 
+@requires_gpu
 class AttachedViewerTestCase(unittest.TestCase):
     """
     A viewer drawing into a stage built on a headless context.
