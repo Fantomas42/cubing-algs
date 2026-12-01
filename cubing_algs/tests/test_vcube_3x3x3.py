@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import FACES
+from cubing_algs.constants import ORIENTATIONS
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import SOLVED_SO
 from cubing_algs.exceptions import InvalidCubeSizeError
@@ -2090,6 +2091,59 @@ class VCubeToAlgorithmTestCase(unittest.TestCase):
         for move in algorithm:
             self.assertTrue(move.is_valid)
             self.assertIn(move.modifier, ['', "'", '2'])
+
+    def test_rotated_source_to_solved(self) -> None:
+        """Test that a solved source held any way reaches the target."""
+        target = VCube()
+
+        for orientation in ORIENTATIONS:
+            with self.subTest(orientation=orientation):
+                source = VCube().oriented_copy(orientation)
+                self.assertEqual(source.orientation, orientation)
+
+                cube = source.copy()
+                cube.rotate(source.to_algorithm(target))
+
+                self.assertEqual(cube.state, target.state)
+
+    def test_rotated_source_to_rotated_target(self) -> None:
+        """Test scrambled pairs whose source and target are rotated."""
+        scrambled_source = VCube()
+        scrambled_source.rotate("R U F' L2 D")
+        scrambled_target = VCube()
+        scrambled_target.rotate("F2 D' B L' U2 R")
+
+        for index, source_orientation in enumerate(ORIENTATIONS):
+            # The same orientation, then three others
+            for shift in (0, 1, 7, 14):
+                target_orientation = ORIENTATIONS[
+                    (index + shift) % len(ORIENTATIONS)
+                ]
+                with self.subTest(
+                    source=source_orientation,
+                    target=target_orientation,
+                ):
+                    source = scrambled_source.oriented_copy(
+                        source_orientation,
+                    )
+                    target = scrambled_target.oriented_copy(
+                        target_orientation,
+                    )
+                    source_state = source.state
+
+                    cube = source.copy()
+                    cube.rotate(source.to_algorithm(target))
+
+                    self.assertEqual(cube.state, target.state)
+                    self.assertEqual(source.state, source_state)
+                    self.assertEqual(source.history, [])
+
+    def test_unrotated_source_algorithm(self) -> None:
+        """Test that a source held in UF gets no leading rotation."""
+        target = VCube()
+        target.rotate('R U x')
+
+        self.assertEqual(str(VCube().to_algorithm(target)), 'R U x')
 
 
 class VCubeImageTestCase(unittest.TestCase):
