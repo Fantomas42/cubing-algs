@@ -1061,6 +1061,50 @@ class TestClassifyAlgorithmDifficulty(unittest.TestCase):
         self.assertIn(right_diff, valid)
         self.assertIn(left_diff, valid)
 
+    def check_classifications(
+        self,
+        cases: tuple[tuple[float, int, float, str], ...],
+    ) -> None:
+        """Check the category of each (score, regrips, flow, category)."""
+        for score, regrips, flow, expected in cases:
+            with self.subTest(score=score, regrips=regrips, flow=flow):
+                self.assertEqual(
+                    classify_algorithm_difficulty(score, regrips, flow),
+                    expected,
+                )
+
+    # The thresholds are literal on purpose: a recalibration has to
+    # change these tables too, consciously.
+
+    def test_beginner_thresholds(self) -> None:
+        """Test the classification at, above and below Beginner."""
+        self.check_classifications((
+            (0.80, 1, 0.80, 'Beginner'),
+            (0.81, 0, 0.81, 'Beginner'),
+            (0.79, 1, 0.80, 'Intermediate'),
+            (0.80, 2, 0.80, 'Intermediate'),
+            (0.80, 1, 0.79, 'Intermediate'),
+        ))
+
+    def test_intermediate_thresholds(self) -> None:
+        """Test the classification at, above and below Intermediate."""
+        self.check_classifications((
+            (0.65, 3, 0.60, 'Intermediate'),
+            (0.66, 2, 0.61, 'Intermediate'),
+            (0.64, 3, 0.60, 'Advanced'),
+            (0.65, 4, 0.60, 'Advanced'),
+            (0.65, 3, 0.59, 'Advanced'),
+        ))
+
+    def test_advanced_thresholds(self) -> None:
+        """Test the classification around Advanced, which ignores flow."""
+        self.check_classifications((
+            (0.45, 6, 0.00, 'Advanced'),
+            (0.46, 5, 0.01, 'Advanced'),
+            (0.44, 6, 1.00, 'Expert'),
+            (0.45, 7, 1.00, 'Expert'),
+        ))
+
 
 class TestSuggestErgonomicImprovements(unittest.TestCase):
     """Test the suggest_ergonomic_improvements function."""
