@@ -10,6 +10,45 @@ if TYPE_CHECKING:
     from cubing_algs.algorithm import Algorithm  # pragma: no cover
 
 
+# Facelets on a face of the 3x3x3 cube.
+FACE_SIZE = 9
+
+# Orders of the whole cube rotations, highest first.
+ROTATION_ORDERS = (4, 3, 2)
+
+
+def permutation_cycles(permutation: Permutation) -> list[list[int]]:
+    """
+    Split a permutation into its cycles.
+
+    Args:
+        permutation: Permutation array where permutation[i] is the
+            destination of element i.
+
+    Returns:
+        The cycles of two elements or more, each one listing its
+        elements in the order they follow each other.
+
+    """
+    visited = [False] * len(permutation)
+    cycles = []
+
+    for i in range(len(permutation)):
+        if visited[i] or permutation[i] == i:
+            continue
+
+        cycle = []
+        current = i
+        while not visited[current]:
+            visited[current] = True
+            cycle.append(current)
+            current = permutation[current]
+
+        cycles.append(cycle)
+
+    return cycles
+
+
 def permutation_order(permutation: Permutation) -> int:
     """
     Compute the order of a permutation (LCM of cycle lengths).
@@ -22,23 +61,52 @@ def permutation_order(permutation: Permutation) -> int:
         The order of the permutation. Returns 1 for the identity.
 
     """
-    visited = [False] * len(permutation)
-    order = 1
+    return lcm(*map(len, permutation_cycles(permutation)))
 
-    for i in range(len(permutation)):
-        if visited[i] or permutation[i] == i:
-            continue
 
-        cycle_len = 0
-        current = i
-        while not visited[current]:
-            visited[current] = True
-            current = permutation[current]
-            cycle_len += 1
+def permutation_power(permutation: Permutation, exponent: int) -> Permutation:
+    """
+    Compute a permutation applied several times.
 
-        order = lcm(order, cycle_len)
+    Args:
+        permutation: Permutation array where permutation[i] is the
+            destination of element i.
+        exponent: The number of times the permutation is applied.
 
-    return order
+    Returns:
+        The permutation array, of the same size, of all the
+        applications together.
+
+    """
+    power = list(range(len(permutation)))
+
+    for cycle in permutation_cycles(permutation):
+        for i, element in enumerate(cycle):
+            power[element] = cycle[(i + exponent) % len(cycle)]
+
+    return power
+
+
+def is_rotation(permutation: Permutation) -> bool:
+    """
+    Check if a facelet permutation of the 3x3x3 cube is a pure rotation.
+
+    A rotated solved cube is still solved: all facelets of each face
+    map to the same destination face (possibly a different one).
+
+    Args:
+        permutation: Permutation array where permutation[i] is the
+            destination of facelet i.
+
+    Returns:
+        True if the permutation only rotates the whole cube.
+
+    """
+    return all(
+        permutation[i] // FACE_SIZE == permutation[start] // FACE_SIZE
+        for start in range(0, len(permutation), FACE_SIZE)
+        for i in range(start + 1, start + FACE_SIZE)
+    )
 
 
 def compute_cycles(algorithm: 'Algorithm') -> int:
@@ -52,7 +120,9 @@ def compute_cycles(algorithm: 'Algorithm') -> int:
     algorithm application (versus O(order * n) for brute-force
     simulation, where n is the algorithm length).
 
-    This is also known as the "order" of the algorithm in group theory.
+    This is also known as the "order" of the algorithm in group theory,
+    except that a solved cube held differently is still solved: the
+    result is the smallest power of the algorithm that is a pure rotation.
 
     Args:
         algorithm: The algorithm to analyze.
@@ -92,14 +162,23 @@ def compute_cycles(algorithm: 'Algorithm') -> int:
     result = cube.state
     permutation = [result.index(c) for c in UNIQUE_FACELETS_3x3x3]
 
-    # A rotated solved cube is still solved: all facelets of each
-    # face map to the same destination face (possibly a different one).
-    face_size = cube.face_size
-    if all(
-        permutation[i] // face_size == permutation[start] // face_size
-        for start in range(0, len(permutation), face_size)
-        for i in range(start + 1, start + face_size)
-    ):
-        return 1
+    order = permutation_order(permutation)
+    center_order = permutation_order([
+        permutation[center] // FACE_SIZE
+        for center in range(FACE_SIZE // 2, len(permutation), FACE_SIZE)
+    ])
 
-    return permutation_order(permutation)
+    # The order is the smallest power being a rotation, times the order
+    # of this rotation. The centers of the power turn with that order,
+    # so it divides the order of the centers of the algorithm.
+    return next(
+        (
+            order // rotation_order
+            for rotation_order in ROTATION_ORDERS
+            if center_order % rotation_order == 0
+            and is_rotation(
+                permutation_power(permutation, order // rotation_order),
+            )
+        ),
+        order,
+    )

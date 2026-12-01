@@ -323,7 +323,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
 
         This property calculates the "order" of the algorithm - how many times
         you need to execute the sequence of moves to bring a solved cube back
-        to its original solved state.
+        to a solved state, whichever way the cube is then held.
 
         This is useful for understanding the periodic behavior of algorithms
         and their mathematical properties.
