@@ -1160,6 +1160,7 @@ class TestHostInput(unittest.TestCase):
         self.assertGreater(self.viewer.camera.distance, distance)
 
 
+@requires_glfw
 class TestHostWithoutMoves(unittest.TestCase):
     """Tests for a window showing a cube it is not the one turning."""
 

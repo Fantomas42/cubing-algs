@@ -357,6 +357,7 @@ class TestTransparencyGranted(unittest.TestCase):
             self.assertFalse(transparency_granted(object()))
 
 
+@requires_glfw
 class TestDenyFocusOnMap(unittest.TestCase):
     """Tests for the window manager side of ``focus_on_show``."""
 
