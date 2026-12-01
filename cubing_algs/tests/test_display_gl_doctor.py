@@ -218,3 +218,23 @@ class TestMain(DoctorTestCase):
         """Test that a machine without any context fails."""
         self.assertEqual(run_main(standalone=False, window=False), 1)
         self.assertIn('No OpenGL context at all', self.printed)
+
+    def test_bare_failures_are_diagnosed(self) -> None:
+        """Test that a glcontext failing in its own way is no traceback."""
+        moderngl = mock.MagicMock(Error=RuntimeError)
+        moderngl.create_context.side_effect = Exception(
+            'libGL.so not loaded',
+        )
+
+        with mock.patch.dict('sys.modules', {'moderngl': moderngl}), \
+             mock.patch(
+                 'cubing_algs.display.gl.context.has_moderngl',
+                 return_value=True,
+             ), \
+             mock.patch(f'{ DOCTOR }.check_dependencies'), \
+             mock.patch(f'{ DOCTOR }.create_window'):
+            self.assertEqual(main([]), 1)
+
+        self.assertIn('(headless): UNAVAILABLE', self.printed)
+        self.assertIn('(glfw): UNAVAILABLE', self.printed)
+        self.assertIn('egl: libGL.so not loaded', self.printed)
