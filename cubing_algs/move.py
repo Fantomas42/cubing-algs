@@ -24,6 +24,8 @@ from cubing_algs.constants import WIDE_CHAR
 SIGN_MOVE_EXCLUDED = frozenset({WIDE_CHAR, *ROTATIONS})
 CLOCKWISE_EXCLUDED = frozenset({DOUBLE_CHAR, INVERT_CHAR})
 
+MOVE_CACHE_SIZE = 4096
+
 
 class Move(UserString):  # noqa: PLR0904
     """
@@ -45,14 +47,23 @@ class Move(UserString):  # noqa: PLR0904
     _cache: ClassVar[dict[str, 'Move']] = {}
 
     def __new__(cls, seq: str | UserString = '') -> Self:
-        """Return a cached instance for the given move string."""
+        """
+        Return a cached instance for the given move string.
+
+        Timed moves are unique by nature and never cached; the others
+        are kept up to MOVE_CACHE_SIZE, the oldest evicted first,
+        so that a stream of distinct strings cannot grow the memory.
+        """
         key = seq if type(seq) is str else (
             seq.data if isinstance(seq, UserString) else str(seq)
         )
         instance = cls._cache.get(key)
         if instance is None:
             instance = super().__new__(cls)
-            cls._cache[key] = instance
+            if '@' not in key:
+                if len(cls._cache) >= MOVE_CACHE_SIZE:
+                    del cls._cache[next(iter(cls._cache))]
+                cls._cache[key] = instance
         return cast('Self', instance)
 
     def __init__(self, seq: str | UserString = '') -> None:

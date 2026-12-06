@@ -1,6 +1,7 @@
 """Tests for the Move class."""
 import unittest
 
+from cubing_algs.move import MOVE_CACHE_SIZE
 from cubing_algs.move import Move
 
 
@@ -431,6 +432,29 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
         """Test that doubled.doubled returns the original cached instance."""
         m = Move('R')
         self.assertIs(m.doubled.doubled, m)
+
+    def test_cache_skips_timed_moves(self) -> None:
+        """Test that timed moves, unique by nature, are not cached."""
+        cache = Move._cache  # noqa: SLF001
+        before = len(cache)
+
+        for timestamp in range(10_000):
+            Move(f'R@{ timestamp }')
+
+        self.assertEqual(len(cache), before)
+        self.assertEqual(Move('R@100'), Move('R@100'))
+
+    def test_cache_is_bounded(self) -> None:
+        """Test that the cache keeps a bounded number of moves."""
+        cache = Move._cache  # noqa: SLF001
+        self.addCleanup(cache.update, dict(cache))
+        self.addCleanup(cache.clear)
+
+        for index in range(MOVE_CACHE_SIZE + 1_000):
+            Move(f'Q{ index }Z')
+
+        self.assertEqual(len(cache), MOVE_CACHE_SIZE)
+        self.assertIs(Move('R'), Move('R'))
 
     def test_cache_preserves_cached_properties(self) -> None:
         """Test that cached properties are shared across identical moves."""
