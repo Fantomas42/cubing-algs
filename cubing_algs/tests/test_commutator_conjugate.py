@@ -1,6 +1,6 @@
 """Tests for commutator and conjugate notation parsing."""
+import time
 import unittest
-from unittest.mock import patch
 
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
 from cubing_algs.commutator_conjugate import find_innermost_brackets
@@ -188,16 +188,43 @@ class TestExpandCommutatorsAndConjugates(unittest.TestCase):
         self.assertIn("R U R'", result)
         self.assertIn("D F D' F'", result)
 
-    def test_recursive_expansion(self) -> None:
-        """Should recursively expand nested structures."""
-        # Test that recursive calls are made
-        with patch(
-                'cubing_algs.commutator_conjugate.expand_commutators_and_conjugates',
-                wraps=expand_commutators_and_conjugates,
-        ) as mock_expand:
-            expand_commutators_and_conjugates('[[R, U]: D]')
-            # Should make multiple recursive calls
-            self.assertGreater(mock_expand.call_count, 1)
+    def test_nested_setup_expansion(self) -> None:
+        """Should expand a bracket nested in the setup of another."""
+        result = expand_commutators_and_conjugates('[[R, U]: D]')
+        self.assertEqual(result.split(), [
+            'R', 'U', "R'", "U'", 'D', 'U', 'R', "U'", "R'",
+        ])
+
+    def test_colon_takes_precedence_over_comma(self) -> None:
+        """Should read [A: B, C] as the conjugate of A and B C."""
+        result = expand_commutators_and_conjugates('[R: U, F]')
+        self.assertEqual(result.split(), ['R', 'U,', 'F', "R'"])
+
+    def test_trailing_closing_bracket_is_kept(self) -> None:
+        """Should leave a closing bracket after the last bracket as text."""
+        result = expand_commutators_and_conjugates('[R, U]]')
+        self.assertEqual(result, "R U R' U' ]")
+
+    def test_closing_bracket_before_opening_raises_error(self) -> None:
+        """Should refuse a closing bracket that opens nothing before one."""
+        with self.assertRaises(InvalidBracketError):
+            expand_commutators_and_conjugates('R] [U, F]')
+
+    def test_unclosed_outer_bracket_raises_error(self) -> None:
+        """Should refuse an outer bracket left open around a closed one."""
+        with self.assertRaises(InvalidBracketError):
+            expand_commutators_and_conjugates('[[R, U]')
+
+    def test_long_sequence_expands_in_one_pass(self) -> None:
+        """Should expand thousands of brackets without rescanning the text."""
+        moves = '[R, U]' * 8000
+
+        start = time.perf_counter()
+        result = expand_commutators_and_conjugates(moves)
+        elapsed = time.perf_counter() - start
+
+        self.assertEqual(len(result.split()), 32000)
+        self.assertLess(elapsed, 3.0)
 
 
 class TestEdgeCases(unittest.TestCase):

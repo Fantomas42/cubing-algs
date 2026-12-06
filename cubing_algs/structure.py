@@ -33,6 +33,10 @@ SCORE_MULTIPLIER = 100  # Multiplier to scale scores to readable range
 # Thresholds for auto-calculated parameters
 MIN_SETUP_LENGTH = 2  # Minimum setup length (allows pure commutators)
 SETUP_LENGTH_DIVISOR = 3  # Divisor for calculating max setup from algo length
+# Longest setup searched: past it a setup makes no cubing sense, and the
+# search, quadratic in the length of the algorithm for each setup length,
+# would grow with the cube of the length
+MAX_SETUP_LENGTH = 20
 SHORT_ALGO_THRESHOLD = 6  # Threshold for "very short" algorithms
 MEDIUM_ALGO_THRESHOLD = 12  # Threshold for "medium" algorithms
 SHORT_ALGO_MIN_SCORE = 0.1  # Min score for short algorithms (very permissive)
@@ -181,7 +185,8 @@ def calculate_max_setup_length(algo_length: int) -> int:
     Calculate the maximum setup length based on algorithm length.
 
     The setup should not dominate the structure, so we limit it to roughly
-    1/3 of the algorithm length, with a minimum of 2 to allow pure commutators.
+    1/3 of the algorithm length, with a minimum of 2 to allow pure commutators
+    and a maximum of MAX_SETUP_LENGTH to bound the search.
 
     Args:
         algo_length: Length of the algorithm in moves
@@ -190,7 +195,10 @@ def calculate_max_setup_length(algo_length: int) -> int:
         Maximum reasonable setup length
 
     """
-    return max(MIN_SETUP_LENGTH, algo_length // SETUP_LENGTH_DIVISOR)
+    return min(
+        MAX_SETUP_LENGTH,
+        max(MIN_SETUP_LENGTH, algo_length // SETUP_LENGTH_DIVISOR),
+    )
 
 
 def calculate_min_score(algo_length: int) -> float:
