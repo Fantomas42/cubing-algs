@@ -863,7 +863,7 @@
             "uR'U'RUD'R2UR'URU'RU'R2",
             "L'U'LD'UL2UL'ULU'LU'L2D",
             "lUR'DRUR'D'FrU'r'RU2l'",
-            "u'L'U'LUD'L2UL'ULU'LU'L2",
+            "u'L'U'LUD'L2UL'ULU'LU'L2D2",
             "L2FL'U'L'ULFL'U2LU2LF2L2",
             "R'U'R2U'R2U'RU2R2FUR'U'RF'R",
             "RU'R'U2R'U'FRf'R'URSRU'R'",
@@ -1017,7 +1017,7 @@
             "uL2U'LU'LUL'UL2D'ULU'L'",
             "RF'R2F'U'RU'R'U2RU'R'FR2FR'",
             "R2u'RU'RUR'uRUR'FRF'U'R",
-            "uR2U'RU'RUR'UR2D'URU'R'D",
+            "uR2U'RU'RUR'UR2D'URU'R'",
             "R'U'RU'R2DR'URD'RURU'RU'R'",
             "zR'F'B'R2FBR'UR'DR2U'RD'z'",
             "R'U'F2u'RUR'uF2RU'FRUR'U'F'",
@@ -1764,7 +1764,6 @@
             "RU'R'UlUFU'R'F'RU'RUR'FR'x",
             "LRU'R'UL'U2RU'R2D'rU2r'DR",
             "RU2RU2R'U2DR'UR2D'RDR2U'D'",
-            "D'UR2DRD'R2UR'DU2R'U2RU2R",
             "zR'UR'DR2U'RUD'R'DR2U'RD'z'",
             "LU'L'ULFUF'L'U'LF'LFL'UL'",
             "RU'R'URfRf'R'U'Rf'UfR'UR'",
@@ -1790,7 +1789,8 @@
             "r'D'rUr'DrU'r'D'rU'r'DrU'r'D'rUr'Dr",
             "r'D'rU'r'DrUr'D'rUr'DrUr'D'rU'r'Dr",
             "r'DrU2r'D'rU'r'DrUr'D'rUr'DrUr'D'r",
-            "r'D'rUr'DrU'r'D'rU2r'DrUr'D'rU'r'Dr"
+            "r'D'rUr'DrU'r'D'rU2r'DrUr'D'rU'r'Dr",
+            "R'URU'R'L'D2LU2L'D2LRUR'U'R"
         ],
         "aliases": [
             "N-PLL a"
@@ -1920,7 +1920,6 @@
             "R'B'URU'R'U'BR2BR'U'R'URf'z",
             "L'U'LR'UL'U2RU'R'U2LRU'L'UL",
             "L'U'LR'UL'U2RU'R'U2RLU'L'UL",
-            "R'URU'R'L'D2LU2L'D2LRUR'U'R",
             "BR2U'R2UR2B'U2BR2U'R2UR2B'",
             "R'U'RU'R'L'U2RUR'U2LU'RU2R'UR",
             "R'U'RU2R'UL'U2RU'R'U2LRUR'UR",
@@ -1950,7 +1949,8 @@
             "L'U'LUxR2FRF'RU2r'UrU2x'U'L'UL",
             "LBL'U2LBL'U2LBL'U2LBL'U2LBL'",
             "L'UR'URUR'F'RUR'U'R'FR2U'R'U2RU'R'U2RL",
-            "xRUR'B2RUR'B2RUR'B2RUR'B2RUR'B2x'"
+            "xRUR'B2RUR'B2RUR'B2RUR'B2RUR'B2x'",
+            "D'UR2DRD'R2UR'DU2R'U2RU2R"
         ],
         "aliases": [
             "N-PLL b"
@@ -2621,7 +2621,6 @@
     },
     {
         "algorithms": [
-            "F2U'M'U2MU'F2",
             "F2UM'U2MUF2",
             "M2U'MU2M'U'M2",
             "M2U'M'U2MU'M2",

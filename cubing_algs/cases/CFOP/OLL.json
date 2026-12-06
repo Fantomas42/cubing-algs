@@ -852,11 +852,9 @@
             "MRUR'URU2R'UM'",
             "r'R2UR'URU2R'UM'",
             "R2r'UR'URU2R'UM'",
-            "ML'U'LU'L'U2LU'M'",
             "l'L2UL'ULU2L'UM",
             "rUR'UR'FRF'RU2r'",
             "SURUR'URU2R'S'",
-            "M'R'U'RU'R'U2RU'r'R",
             "LFR'FR'DRD'RF2L'",
             "SRUR'URU2R'U2S'",
             "S'U2RUR'URU2R'S",
@@ -991,7 +989,8 @@
             "RU'R'UF'U'FU2RUR'URUR'",
             "RUR'U'R'FR2U'R'URU2R'U'F'",
             "rUR'URU2r'U2RUR'URU2R'",
-            "RUR'U'R'FRF'URUR'U'R'FRF'"
+            "RUR'U'R'FRF'URUR'U'R'FRF'",
+            "ML'U'LU'L'U2LU'M'"
         ],
         "aliases": [
             "Upstairs"
