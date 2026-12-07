@@ -4,6 +4,8 @@ Tests for algorithm structure analysis.
 The golden fixture was generated from the structure search it was
 rewritten from: the main algorithm of every case, random scrambles and
 random nested structures, analyzed by cubing_algs/structure.py at 3be3e6f.
+One entry of 92 moves was regenerated when setups were capped at 20 moves
+(SEC-004): a 20 moves setup now stands where a 21 moves one was found.
 """
 import json
 import unittest
@@ -827,6 +829,11 @@ class HelperFunctionTestCase(unittest.TestCase):
         """Test max setup length for long algorithms."""
         # For algo of length 30, max setup should be 10
         self.assertEqual(calculate_max_setup_length(30), 10)
+
+    def test_calculate_max_setup_length_capped(self) -> None:
+        """Test max setup length stops growing with very long algorithms."""
+        self.assertEqual(calculate_max_setup_length(60), 20)
+        self.assertEqual(calculate_max_setup_length(1600), 20)
 
     def test_calculate_max_setup_length_boundary(self) -> None:
         """Test boundary cases for max setup length."""
