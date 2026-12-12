@@ -135,7 +135,7 @@ def expand_bracket(content: str) -> str:
             f'{ invert_moves_str(a_part) } { invert_moves_str(b_part) }'
         )
 
-    msg = f'Invalid operator in { content }'
+    msg = f'Invalid operator in { content!r }'
     raise InvalidOperatorError(msg)
 
 
@@ -177,7 +177,7 @@ def expand_commutators_and_conjugates(moves: str) -> str:
 
         if match.group() == '[':
             if stray_closing:
-                msg = f'Malformed bracket in { moves }'
+                msg = f'Malformed bracket in { moves!r }'
                 raise InvalidBracketError(msg)
             stack.append([])
         elif len(stack) > 1:
@@ -190,7 +190,7 @@ def expand_commutators_and_conjugates(moves: str) -> str:
             stack[-1].append(']')
 
     if len(stack) > 1:
-        msg = f'Malformed bracket in { moves }'
+        msg = f'Malformed bracket in { moves!r }'
         raise InvalidBracketError(msg)
 
     stack[0].append(moves[position:])

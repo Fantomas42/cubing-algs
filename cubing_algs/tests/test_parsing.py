@@ -1,4 +1,5 @@
 """Tests for algorithm parsing functions."""
+import unicodedata
 import unittest
 
 from cubing_algs.exceptions import InvalidBracketError
@@ -620,6 +621,64 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             parse_moves(moves),
             expect,
         )
+
+
+def control_characters(text: str) -> list[str]:
+    """
+    Collect the control characters of a text.
+
+    Args:
+        text: The text to inspect.
+
+    Returns:
+        The control characters of the text, in order.
+
+    """
+    return [char for char in text if unicodedata.category(char) == 'Cc']
+
+
+class ParseMovesControlCharactersTestCase(unittest.TestCase):
+    """Refused input must reach neither the log nor a message raw."""
+
+    hostile_moves = (
+        'R \x1bc Q',
+        'R \x1bP1$r\x1b\\ Q',
+        'R \x07 Q',
+        'R \x9b2J Q',
+        'R \x1b]0;title\x07 Q',
+    )
+
+    def test_invalid_move_is_escaped(self) -> None:
+        """Test the log and the message of an invalid move are escaped."""
+        for moves in self.hostile_moves:
+            with (
+                self.subTest(moves=moves),
+                self.assertLogs('cubing_algs.parsing', 'ERROR') as logs,
+                self.assertRaises(InvalidMoveError) as context,
+            ):
+                parse_moves(moves, trust_input=False)
+
+            for line in logs.output:
+                self.assertEqual(control_characters(line), [])
+            self.assertEqual(
+                control_characters(str(context.exception)), [],
+            )
+
+    def test_malformed_bracket_is_escaped(self) -> None:
+        """Test the message of a malformed bracket is escaped."""
+        with self.assertRaises(InvalidBracketError) as context:
+            parse_moves('[R \x1bP1$r\x07 U', trust_input=False)
+
+        self.assertIn('Malformed bracket', str(context.exception))
+        self.assertEqual(control_characters(str(context.exception)), [])
+
+    def test_invalid_operator_is_escaped(self) -> None:
+        """Test the message of an invalid operator is escaped."""
+        with self.assertRaises(InvalidOperatorError) as context:
+            parse_moves('[R \x1bc U]', trust_input=False)
+
+        self.assertIn('Invalid operator', str(context.exception))
+        self.assertEqual(control_characters(str(context.exception)), [])
 
 
 class ParseMovesLastLayerTestCase(unittest.TestCase):

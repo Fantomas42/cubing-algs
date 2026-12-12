@@ -123,18 +123,18 @@ def check_moves(moves: list[Move]) -> bool:
                 move_string = ''.join(str(m) for m in moves)
                 if not move.is_valid_move:
                     logger.error(
-                        '"%s" -> %s is not a valid move',
-                        move_string, move,
+                        '%r -> %r is not a valid move',
+                        move_string, str(move),
                     )
                 elif not move.is_valid_modifier:
                     logger.error(
-                        '"%s" -> %s has an invalid modifier',
-                        move_string, move,
+                        '%r -> %r has an invalid modifier',
+                        move_string, str(move),
                     )
                 else:
                     logger.error(
-                        '"%s" -> %s has an invalid layer',
-                        move_string, move,
+                        '%r -> %r has an invalid layer',
+                        move_string, str(move),
                     )
             return False
 
@@ -215,7 +215,7 @@ def parse_moves(
         moves = split_moves(expanded_moves)
 
     if not trust_input and not check_moves(moves):
-        error = f'{ raw_moves } contains invalid move'
+        error = f'{ raw_moves!r } contains invalid move'
         raise InvalidMoveError(error)
 
     return Algorithm(moves)
