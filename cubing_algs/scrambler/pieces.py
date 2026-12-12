@@ -24,10 +24,13 @@ from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import SOLVED_SO
+from cubing_algs.exceptions import InvalidPieceSpecError
 from cubing_algs.integrity import compute_parity
 from cubing_algs.scrambler.constants import DEFAULT_RNG
 from cubing_algs.scrambler.parse import parse_piece_spec
 from cubing_algs.vcube import VCube
+
+PARITY_BUFFER_SIZE = 2
 
 
 def cubies_to_scramble(cubies: CubeCubies) -> Algorithm:
@@ -649,6 +652,27 @@ def disorient_edges(
     return eo
 
 
+def free_buffers(
+        buffers: Permutation,
+        constrained: Permutation,
+) -> Permutation:
+    """
+    Keep the buffer pieces that no constraint holds.
+
+    A buffer piece is moved or twisted after the constraints are met,
+    so one that is also constrained would see its constraint undone.
+
+    Args:
+        buffers: Indices of the buffer pieces.
+        constrained: Indices of the pieces under a constraint.
+
+    Returns:
+        The buffer indices absent from constrained, in their order.
+
+    """
+    return [piece for piece in buffers if piece not in constrained]
+
+
 def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
         solve_corners: str = '',
         solve_edges: str = '',
@@ -689,6 +713,11 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
 
     Returns:
         Algorithm scramble satisfying the specified constraints.
+
+    Raises:
+        InvalidPieceSpecError: If the constraints cover the buffers so
+            that fewer than two free buffer corners and fewer than two
+            free buffer edges remain to fix the parity.
 
     Examples:
         >>> # PLL-like state: U layer permuted, all pieces oriented
@@ -738,8 +767,57 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
     derange_edges_list = (
         parse_piece_spec(derange_edges, 'edge') if derange_edges else []
     )
+    orient_corners_list = (
+        parse_piece_spec(orient_corners_spec, 'corner')
+        if orient_corners_spec else []
+    )
+    orient_edges_list = (
+        parse_piece_spec(orient_edges_spec, 'edge')
+        if orient_edges_spec else []
+    )
+    disorient_corners_list = (
+        parse_piece_spec(disorient_corners_spec, 'corner')
+        if disorient_corners_spec else []
+    )
+    disorient_edges_list = (
+        parse_piece_spec(disorient_edges_spec, 'edge')
+        if disorient_edges_spec else []
+    )
     buffer_corners_list = parse_piece_spec(buffer_corners, 'corner')
     buffer_edges_list = parse_piece_spec(buffer_edges, 'edge')
+
+    # A constrained piece stops being a buffer: the position steps
+    # spare the solved and deranged ones, the orientation steps the
+    # solved, oriented and disoriented ones.
+    position_corners = free_buffers(
+        buffer_corners_list, solve_corners_list + derange_corners_list,
+    )
+    position_edges = free_buffers(
+        buffer_edges_list, solve_edges_list + derange_edges_list,
+    )
+    orientation_corners = free_buffers(
+        buffer_corners_list,
+        solve_corners_list + orient_corners_list + disorient_corners_list,
+    )
+    orientation_edges = free_buffers(
+        buffer_edges_list,
+        solve_edges_list + orient_edges_list + disorient_edges_list,
+    )
+
+    if (
+            len(position_corners) < PARITY_BUFFER_SIZE
+            and len(position_edges) < PARITY_BUFFER_SIZE
+            and (
+                position_corners != buffer_corners_list
+                or position_edges != buffer_edges_list
+            )
+    ):
+        msg = (
+            'The constraints leave fewer than two free buffer corners '
+            'or edges to fix the parity: widen buffer_corners or '
+            'buffer_edges'
+        )
+        raise InvalidPieceSpecError(msg)
 
     # Step 1: Handle position constraints (solve/derange)
     # First, scramble everything that's not explicitly solved
@@ -748,10 +826,10 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
 
     # Pieces to scramble = all pieces - (solve pieces + buffer pieces)
     scramble_corners = list(
-        all_corners_set - set(solve_corners_list) - set(buffer_corners_list),
+        all_corners_set - set(solve_corners_list) - set(position_corners),
     )
     scramble_edges = list(
-        all_edges_set - set(solve_edges_list) - set(buffer_edges_list),
+        all_edges_set - set(solve_edges_list) - set(position_edges),
     )
 
     # Scramble non-solved pieces. Uses derange_pieces rather than a plain
@@ -763,8 +841,8 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
             cp, co, ep, eo,
             scramble_corners or [],
             scramble_edges or [],
-            buffer_corners_list,
-            buffer_edges_list,
+            position_corners,
+            position_edges,
             rng,
         )
 
@@ -774,8 +852,8 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
             cp, co, ep, eo,
             solve_corners_list,
             solve_edges_list,
-            buffer_corners_list,
-            buffer_edges_list,
+            position_corners,
+            position_edges,
             rng,
         )
 
@@ -785,34 +863,26 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
             cp, co, ep, eo,
             derange_corners_list,
             derange_edges_list,
-            buffer_corners_list,
-            buffer_edges_list,
+            position_corners,
+            position_edges,
             rng,
         )
 
     # Step 2: Handle orientation constraints
-    if orient_corners_spec:
-        orient_corners_list = parse_piece_spec(orient_corners_spec, 'corner')
-        co = orient_corners(co, orient_corners_list, buffer_corners_list, rng)
+    if orient_corners_list:
+        co = orient_corners(co, orient_corners_list, orientation_corners, rng)
 
-    if orient_edges_spec:
-        orient_edges_list = parse_piece_spec(orient_edges_spec, 'edge')
-        eo = orient_edges(eo, orient_edges_list, buffer_edges_list, rng)
+    if orient_edges_list:
+        eo = orient_edges(eo, orient_edges_list, orientation_edges, rng)
 
-    if disorient_corners_spec:
-        disorient_corners_list = parse_piece_spec(
-            disorient_corners_spec, 'corner',
-        )
+    if disorient_corners_list:
         co = disorient_corners(
-            co, disorient_corners_list, buffer_corners_list, rng,
+            co, disorient_corners_list, orientation_corners, rng,
         )
 
-    if disorient_edges_spec:
-        disorient_edges_list = parse_piece_spec(
-            disorient_edges_spec, 'edge',
-        )
+    if disorient_edges_list:
         eo = disorient_edges(
-            eo, disorient_edges_list, buffer_edges_list, rng,
+            eo, disorient_edges_list, orientation_edges, rng,
         )
 
     return cubies_to_scramble((cp, co, ep, eo))

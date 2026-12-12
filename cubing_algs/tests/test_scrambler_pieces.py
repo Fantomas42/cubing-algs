@@ -5,12 +5,14 @@ from random import Random
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.annotations import CubeCubiesOriented
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import U_CORNERS
 from cubing_algs.constants import U_EDGES
+from cubing_algs.exceptions import InvalidPieceSpecError
 from cubing_algs.integrity import compute_parity
 from cubing_algs.scrambler.pieces import arrange_pieces
 from cubing_algs.scrambler.pieces import cubies_to_scramble
@@ -1390,8 +1392,75 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U2 F2 D' L' U2 D2 B2 D2 B2 R L2 U' R2 U' F2 U2 L2 U' L2 B2",
+            "F2 B2 U B2 D' R' F2 B2 L' U' F2 D L2 D' F2 U L2 U2 F2",
         )
+
+
+def scrambled_cubies(**specs: str) -> list[CubeCubiesOriented]:
+    """
+    Scramble once per seed under the given constraints.
+
+    Returns:
+        The cubies each scramble reaches from a solved cube.
+
+    """
+    results: list[CubeCubiesOriented] = []
+    for seed in range(30):
+        scramble = scramble_with_piece_constraints(
+            rng=Random(seed), **specs,
+        )
+        cube = VCube()
+        cube.rotate(scramble)
+        results.append(cube.cubies)
+    return results
+
+
+class TestScrambleConstraintsOnBuffers(unittest.TestCase):
+    """A constraint on a buffer piece must hold (BUG-009)."""
+
+    FR = 8
+    DFR = 4
+
+    def test_solve_edge_in_buffer(self) -> None:
+        """A solved edge of the default buffer stays solved."""
+        for _, _, ep, eo, _ in scrambled_cubies(solve_edges='FR'):
+            self.assertEqual(ep[self.FR], self.FR)
+            self.assertEqual(eo[self.FR], 0)
+
+    def test_solve_corner_in_buffer(self) -> None:
+        """A solved corner of the default buffer stays solved."""
+        for cp, co, _, _, _ in scrambled_cubies(solve_corners='DFR'):
+            self.assertEqual(cp[self.DFR], self.DFR)
+            self.assertEqual(co[self.DFR], 0)
+
+    def test_derange_edge_in_buffer(self) -> None:
+        """A deranged edge of the default buffer stays out of place."""
+        for _, _, ep, _, _ in scrambled_cubies(derange_edges='FR'):
+            self.assertNotEqual(ep[self.FR], self.FR)
+
+    def test_disorient_corner_in_buffer(self) -> None:
+        """A disoriented corner of the default buffer stays twisted."""
+        for _, co, _, _, _ in scrambled_cubies(
+                disorient_corners_spec='DFR',
+        ):
+            self.assertNotEqual(co[self.DFR], 0)
+
+    def test_orient_edge_in_buffer(self) -> None:
+        """An oriented edge of the default buffer is never flipped."""
+        for _, _, _, eo, _ in scrambled_cubies(
+                orient_edges_spec='FR',
+                disorient_edges_spec='UR',
+        ):
+            self.assertEqual(eo[self.FR], 0)
+
+    def test_constraint_covering_every_buffer_raises(self) -> None:
+        """Too few free buffers left for the parity fix raise."""
+        with self.assertRaises(InvalidPieceSpecError):
+            scramble_with_piece_constraints(
+                solve_corners='DFR DLF DBL',
+                solve_edges='FR FL BL',
+                rng=Random(0),
+            )
 
 
 class TestDerangePiecesEdgeCases(unittest.TestCase):
