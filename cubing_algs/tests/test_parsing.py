@@ -124,6 +124,23 @@ class CheckMovesTestCase(unittest.TestCase):
         moves = [Move('2-4R')]
         self.assertFalse(check_moves(moves))
 
+    def test_check_moves_logs_spaced_moves(self) -> None:
+        """Test the logged algorithm keeps a space between its moves."""
+        for raw, expected in (
+                ('R U2 Q', "'R U2 Q' -> 'Q' is not a valid move"),
+                ('R U2 R5', "'R U2 R5' -> 'R5' has an invalid modifier"),
+                ('R U2 2-4R', "'R U2 2-4R' -> '2-4R' has an invalid layer"),
+        ):
+            moves = [Move(move) for move in raw.split()]
+            with self.subTest(raw=raw):
+                with self.assertLogs('cubing_algs.parsing', 'ERROR') as logs:
+                    self.assertFalse(check_moves(moves))
+
+                self.assertEqual(
+                    logs.output,
+                    [f'ERROR:cubing_algs.parsing:{expected}'],
+                )
+
 
 class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
     """Tests for the parse_moves function."""
