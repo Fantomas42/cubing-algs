@@ -15,6 +15,7 @@ from cubing_algs.constants import ALL_BASIC_MOVES
 from cubing_algs.constants import DOUBLE_CHAR
 from cubing_algs.constants import INNER_MOVES
 from cubing_algs.constants import INVERT_CHAR
+from cubing_algs.constants import LAYER_RANGE
 from cubing_algs.constants import LAYER_SPLIT
 from cubing_algs.constants import OUTER_MOVES
 from cubing_algs.constants import PAUSE_CHAR
@@ -110,7 +111,7 @@ class Move(UserString):  # noqa: PLR0904
             move, modifier = kept.split(WIDE_CHAR, 1)
             move += WIDE_CHAR
         else:
-            move = kept[0]
+            move = kept[:1]
             modifier = kept[1:]
 
         self.__dict__['layer'] = layer
@@ -178,8 +179,8 @@ class Move(UserString):  # noqa: PLR0904
         For SiGN notation, returns the uppercase of the move.
         """
         if self.is_sign_move:
-            return self.raw_base_move[0].upper()
-        return self.raw_base_move[0]
+            return self.raw_base_move[:1].upper()
+        return self.raw_base_move[:1]
 
     @cached_property
     def raw_base_move(self) -> str:
@@ -221,15 +222,28 @@ class Move(UserString):  # noqa: PLR0904
         """
         Check if the layer specification is valid.
 
-        Validates that the layer notation is correctly formatted and meaningful.
+        Validates that the layer notation is correctly formatted and meaningful:
+        a layer number N or, for wide moves only, a range N-M,
+        with 1 <= N <= M, as the native kernel requires.
         """
-        if not self.is_layered:
+        if not self.layer:
             return True
 
-        if '-' in self.layer and not self.is_wide_move:
+        match = LAYER_RANGE.fullmatch(self.layer)
+        if match is None:
             return False
 
-        return len(self.layer.split('-')) <= 2
+        # Compared as digit strings, never converted: int() refuses
+        # strings longer than sys.get_int_max_str_digits().
+        first = match.group(1).lstrip('0')
+        if not first:
+            return False
+
+        if match.group(2) is None:
+            return True
+
+        last = match.group(2).lstrip('0')
+        return self.is_wide_move and (len(first), first) <= (len(last), last)
 
     @cached_property
     def is_valid_move(self) -> bool:

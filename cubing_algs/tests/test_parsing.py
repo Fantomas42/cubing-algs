@@ -221,6 +221,16 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             trust_input=False,
         )
 
+    def test_parse_moves_invalid_malformed(self) -> None:
+        """Test parse moves rejects malformed layers and times."""
+        for moves in ('R@', '@12', '-Rw', '2-Rw', '0R', '0Rw', '4-3Rw'):
+            with self.subTest(moves=moves):
+                self.assertRaises(
+                    InvalidMoveError,
+                    parse_moves, moves,
+                    trust_input=False,
+                )
+
     def test_parse_moves_invalid_case_but_corrected(self) -> None:
         """Test parse moves invalid case but corrected."""
         moves = ['R2', 'X2']

@@ -349,6 +349,10 @@ MOVE_SPLIT: RegexPattern = re.compile(
 # move letter with an optional 'w' (e.g. 'R', 'Rw').
 LAYER_SPLIT: RegexPattern = re.compile(r'(([\d-]*)([lrudfb]|[LRUDFB][w]?))')
 
+# Matches a well-formed layer prefix: one layer number, or a range of
+# two separated by '-'. Values (>= 1, ordered) are checked by Move.
+LAYER_RANGE: RegexPattern = re.compile(r'(\d+)(?:-(\d+))?')
+
 SYMMETRY_M = {
     'F': 'F', 'S': 'S', 'z': 'z',
     'U': 'U',           'y': 'y',  # noqa: E241

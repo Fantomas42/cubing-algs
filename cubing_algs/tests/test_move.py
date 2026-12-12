@@ -84,6 +84,15 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
         self.assertTrue(Move('2Dw2').is_valid_layer)
         self.assertTrue(Move('3-4Rw').is_valid_layer)
         self.assertTrue(Move('.').is_valid_layer)
+        self.assertTrue(Move('2-2Rw').is_valid_layer)
+        self.assertTrue(Move('01R').is_valid_layer)
+        self.assertFalse(Move('0R').is_valid_layer)
+        self.assertFalse(Move('0Rw').is_valid_layer)
+        self.assertFalse(Move('0-2Rw').is_valid_layer)
+        self.assertFalse(Move('4-3Rw').is_valid_layer)
+        self.assertFalse(Move('2-Rw').is_valid_layer)
+        self.assertFalse(Move('-Rw').is_valid_layer)
+        self.assertFalse(Move('-2Rw').is_valid_layer)
 
     def test_is_double(self) -> None:
         """Test is double."""
