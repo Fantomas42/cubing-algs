@@ -132,11 +132,11 @@ def get_position_factor(
 
 
 # sRGB linearization threshold per IEC 61966-2-1
-_SRGB_LINEAR_THRESHOLD = 0.04045
+SRGB_LINEAR_THRESHOLD = 0.04045
 
 # WCAG luminance threshold where both black and white
 # achieve ~4.5:1 contrast ratio
-_LUMINANCE_FLIP_POINT = 0.179
+LUMINANCE_FLIP_POINT = 0.179
 
 
 def linearize_srgb(value: int) -> float:
@@ -148,7 +148,7 @@ def linearize_srgb(value: int) -> float:
 
     """
     v = value / 255
-    if v <= _SRGB_LINEAR_THRESHOLD:
+    if v <= SRGB_LINEAR_THRESHOLD:
         return v / 12.92
     return float(((v + 0.055) / 1.055) ** 2.4)
 
@@ -1083,7 +1083,7 @@ def contrast_font(
 
     # Blend toward white if bg is dark, toward black if bg is light
     target: RGB = (
-        (255, 255, 255) if bg_lum < _LUMINANCE_FLIP_POINT
+        (255, 255, 255) if bg_lum < LUMINANCE_FLIP_POINT
         else (0, 0, 0)
     )
 
@@ -1155,7 +1155,7 @@ def b_w_font(
     """
     bg_lum = relative_luminance(background_rgb)
     foreground: RGB = (
-        (255, 255, 255) if bg_lum < _LUMINANCE_FLIP_POINT
+        (255, 255, 255) if bg_lum < LUMINANCE_FLIP_POINT
         else (0, 0, 0)
     )
     return background_rgb, foreground
@@ -1216,7 +1216,7 @@ def shade_font(
 
     bg_lum = relative_luminance(background_rgb)
 
-    if bg_lum < _LUMINANCE_FLIP_POINT:
+    if bg_lum < LUMINANCE_FLIP_POINT:
         # Dark background: lighten toward white
         fr = min(255, int(r + (255 - r) * factor))
         fg = min(255, int(g + (255 - g) * factor))

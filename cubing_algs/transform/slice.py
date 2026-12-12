@@ -258,6 +258,34 @@ def reslice_moves(old_moves: Algorithm) -> Algorithm:
     return reslice(old_moves, RESLICE_MOVES)
 
 
+def timed_reslicer(
+        config: dict[str, list[str]],
+        threshold: int,
+        pattern_lengths: tuple[int, ...],
+) -> Callable[[Algorithm], Algorithm]:
+    """
+    Create a reslicing function bound to a table and timing constraints.
+
+    Args:
+        config: Reslicing table mapping move patterns to slice moves.
+        threshold: Maximum time difference for grouping moves.
+        pattern_lengths: Tuple of pattern lengths to try matching.
+
+    Returns:
+        Function that applies the table with timing constraints.
+
+    """
+
+    def reslice_timed(old_moves: Algorithm) -> Algorithm:
+        return reslice(
+            old_moves, config,
+            threshold=threshold,
+            pattern_lengths=pattern_lengths,
+        )
+
+    return reslice_timed
+
+
 def reslice_m_timed_moves(
         threshold: int = RESLICE_THRESHOLD,
         pattern_lengths: tuple[int, ...] = (3, 2),
@@ -273,15 +301,7 @@ def reslice_m_timed_moves(
         Function that applies M-slice reslicing with timing constraints.
 
     """
-
-    def _reslice_timed_moves(old_moves: Algorithm) -> Algorithm:
-        return reslice(
-            old_moves, RESLICE_M_MOVES,
-            threshold=threshold,
-            pattern_lengths=pattern_lengths,
-        )
-
-    return _reslice_timed_moves
+    return timed_reslicer(RESLICE_M_MOVES, threshold, pattern_lengths)
 
 
 def reslice_s_timed_moves(
@@ -299,15 +319,7 @@ def reslice_s_timed_moves(
         Function that applies S-slice reslicing with timing constraints.
 
     """
-
-    def _reslice_timed_moves(old_moves: Algorithm) -> Algorithm:
-        return reslice(
-            old_moves, RESLICE_S_MOVES,
-            threshold=threshold,
-            pattern_lengths=pattern_lengths,
-        )
-
-    return _reslice_timed_moves
+    return timed_reslicer(RESLICE_S_MOVES, threshold, pattern_lengths)
 
 
 def reslice_e_timed_moves(
@@ -325,14 +337,7 @@ def reslice_e_timed_moves(
         Function that applies E-slice reslicing with timing constraints.
 
     """
-    def _reslice_timed_moves(old_moves: Algorithm) -> Algorithm:
-        return reslice(
-            old_moves, RESLICE_E_MOVES,
-            threshold=threshold,
-            pattern_lengths=pattern_lengths,
-        )
-
-    return _reslice_timed_moves
+    return timed_reslicer(RESLICE_E_MOVES, threshold, pattern_lengths)
 
 
 def reslice_timed_moves(
@@ -351,12 +356,4 @@ def reslice_timed_moves(
         Function that applies reslicing for all slices with timing constraints.
 
     """
-
-    def _reslice_timed_moves(old_moves: Algorithm) -> Algorithm:
-        return reslice(
-            old_moves, RESLICE_MOVES,
-            threshold=threshold,
-            pattern_lengths=pattern_lengths,
-        )
-
-    return _reslice_timed_moves
+    return timed_reslicer(RESLICE_MOVES, threshold, pattern_lengths)

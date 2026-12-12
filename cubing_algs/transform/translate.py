@@ -115,7 +115,7 @@ def translate_moves(
                 composed, PARSED_OFFSET_TABLES[key],
             )
 
-    def _translate_moves(old_moves: Algorithm) -> Algorithm:
+    def translate(old_moves: Algorithm) -> Algorithm:
         if not composed or not old_moves:
             return old_moves
 
@@ -124,7 +124,7 @@ def translate_moves(
             for move in old_moves
         )
 
-    return _translate_moves
+    return translate
 
 
 def translate_pov_moves(old_moves: Algorithm) -> Algorithm:

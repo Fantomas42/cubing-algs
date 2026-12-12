@@ -19,7 +19,7 @@ def time_moves(interval: int = 100) -> Callable[[Algorithm], Algorithm]:
         Function that assigns timing to algorithm moves.
 
     """
-    def _time_moves(old_moves: Algorithm) -> Algorithm:
+    def retime(old_moves: Algorithm) -> Algorithm:
         moves: list[Move] = [
             Move(f'{ move.untimed }@{ i * interval }')
             for i, move in enumerate(old_moves)
@@ -27,7 +27,7 @@ def time_moves(interval: int = 100) -> Callable[[Algorithm], Algorithm]:
 
         return Algorithm(moves)
 
-    return _time_moves
+    return retime
 
 
 def untime_moves(old_moves: Algorithm) -> Algorithm:

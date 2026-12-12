@@ -74,7 +74,7 @@ def get_collection(name: str) -> CaseCollection:
     raise InvalidCollectionNameError(msg)
 
 
-def _match_exact(cases: dict[str, Case], name: str) -> Case | None:
+def match_exact(cases: dict[str, Case], name: str) -> Case | None:
     """
     Try exact case name match.
 
@@ -85,7 +85,7 @@ def _match_exact(cases: dict[str, Case], name: str) -> Case | None:
     return cases.get(name)
 
 
-def _match_case_insensitive(
+def match_case_insensitive(
     cases: dict[str, Case],
     name_lower: str,
 ) -> Case | None:
@@ -102,7 +102,7 @@ def _match_case_insensitive(
     return None
 
 
-def _match_code(
+def match_code(
     cases: dict[str, Case],
     name_lower: str,
 ) -> Case | None:
@@ -119,7 +119,7 @@ def _match_code(
     return None
 
 
-def _match_alias(
+def match_alias(
     cases: dict[str, Case],
     name_lower: str,
 ) -> Case | None:
@@ -173,10 +173,10 @@ def get_case(collection: str, name: str) -> Case:
 
     # Try matching strategies in order of specificity
     result = (
-        _match_exact(cases, name)
-        or _match_case_insensitive(cases, name_lower)
-        or _match_code(cases, name_lower)
-        or _match_alias(cases, name_lower)
+        match_exact(cases, name)
+        or match_case_insensitive(cases, name_lower)
+        or match_code(cases, name_lower)
+        or match_alias(cases, name_lower)
     )
 
     if result is not None:

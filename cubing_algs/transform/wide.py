@@ -130,7 +130,7 @@ def rewide_timed_moves(
 
     """
 
-    def _rewide_timed_moves(old_moves: Algorithm) -> Algorithm:
+    def rewide_timed(old_moves: Algorithm) -> Algorithm:
         return rewide(old_moves, REWIDE_MOVES, threshold=threshold)
 
-    return _rewide_timed_moves
+    return rewide_timed

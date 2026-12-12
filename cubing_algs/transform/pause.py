@@ -38,7 +38,7 @@ def pause_moves(
         A function that inserts pause moves into timed algorithms.
 
     """
-    def _pause_moves(old_moves: Algorithm) -> Algorithm:
+    def insert_pauses(old_moves: Algorithm) -> Algorithm:
         if not old_moves:
             return old_moves
 
@@ -87,4 +87,4 @@ def pause_moves(
 
         return Algorithm(moves)
 
-    return _pause_moves
+    return insert_pauses
