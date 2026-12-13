@@ -1,6 +1,7 @@
 # ruff: file-ignore[print]
 """Demonstrate comprehensive algorithm structure analysis."""
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_case
 
 RESET = '\x1b[0m'
 BOLD = '\x1b[1m'
@@ -202,7 +203,6 @@ show_structure("R U R' U'")
 show_structure("R U R' U R U2 R'")
 # Sexy move with setup
 show_structure("F R U R' U' F'")
-# T-Perm - complex structure
-show_structure("R U R' F' R U R' U' R' F R2 U' R'")
-# Jb-Perm
-show_structure("R U R' U' R' F R2 U' R' U' R U R' F'")
+# PLL - complex structure
+show_structure(str(get_case('PLL', 'Jb').main_algorithm))
+show_structure(str(get_case('PLL', 'T').main_algorithm))

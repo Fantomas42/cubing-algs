@@ -1,6 +1,7 @@
 # ruff: file-ignore[print]
 """Demonstrate comprehensive algorithm memorability analysis."""
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_case
 
 RESET = '\x1b[0m'
 BOLD = '\x1b[1m'
@@ -204,7 +205,7 @@ show_memory("R U R' U'")
 show_memory("R U R' U R U2 R'")
 
 # T-Perm - longer PLL with triggers
-show_memory("R U R' U' R' F R2 U' R' U' R U R' F'")
+show_memory(str(get_case('PLL', 'T').main_algorithm))
 
 # Algorithm with back and slice moves - harder to memorize
 show_memory("B' M' U' M B")
@@ -225,9 +226,9 @@ compare_memory({
 
 # PLL algorithms
 compare_memory({
-    'T-Perm': "R U R' U' R' F R2 U' R' U' R U R' F'",
-    'Jb-Perm': "R U R' F' R U R' U' R' F R2 U' R'",
-    'Y-Perm': "F R U' R' U' R U R' F' R U R' U' R' F R F'",
+    'T-Perm': str(get_case('PLL', 'T').main_algorithm),
+    'Jb-Perm': str(get_case('PLL', 'Jb').main_algorithm),
+    'Y-Perm': str(get_case('PLL', 'Y').main_algorithm),
 })
 
 # Familiar vs unfamiliar faces

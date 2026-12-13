@@ -4,6 +4,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_case
 from cubing_algs.triggers import TRIGGER_PATTERNS
 
 if TYPE_CHECKING:
@@ -359,4 +360,4 @@ else:
     show_impact("R'")
     show_impact("R U R' U'")
     show_impact("R U R' U R U2 R'")  # Sune
-    show_impact("R U R' F' R U R' U' R' F R2 U' R'")  # T-Perm
+    show_impact(str(get_case('PLL', 'Jb').main_algorithm))

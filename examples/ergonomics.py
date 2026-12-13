@@ -3,6 +3,7 @@
 import sys
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_case
 from cubing_algs.ergonomics import HandDominance
 from cubing_algs.ergonomics import compute_ergonomics
 
@@ -258,7 +259,7 @@ else:
     # Individual algorithm analysis
     show_ergonomics("R U R' U'")
     show_ergonomics("R U R' U R U2 R'")
-    show_ergonomics("R U R' U' R' F R2 U' R' U' R U R' F'")
+    show_ergonomics(str(get_case('PLL', 'T').main_algorithm))
     show_ergonomics("B' M' U' M B")
     show_ergonomics("y R U R' U' R U R' U' R U R' y'")
 
@@ -266,8 +267,8 @@ else:
     compare_algorithms({
         'Sexy': "R U R' U'",
         'Sune': "R U R' U R U2 R'",
-        'T-Perm': "R U R' U' R' F R2 U' R' U' R U R' F'",
-        'Jb-Perm': "R U R' U' R' F R2 U' R' U' R U R' F'",
+        'T-Perm': str(get_case('PLL', 'T').main_algorithm),
+        'Jb-Perm': str(get_case('PLL', 'Jb').main_algorithm),
     })
 
     compare_algorithms({
