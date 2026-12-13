@@ -1,5 +1,8 @@
 """Tests for facelet and cubie conversion functions."""
+import sys
+import threading
 import unittest
+from itertools import product
 
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
@@ -781,3 +784,56 @@ class TestFaceletsOptimizationCoverage(unittest.TestCase):
         # The result should have valid corner orientations (0, 1, or 2)
         for co in result[1]:  # Corner orientations
             self.assertIn(co, [0, 1, 2])
+
+    def test_cubies_returned_are_not_the_cached_ones(self) -> None:
+        """Test that modifying returned cubies leaves the cache intact."""
+        for _ in range(2):  # A cache miss, then a cache hit
+            cp, co, *_ = VCube().cubies
+            cp[0], cp[1] = 1, 0
+            co[0] = 2
+
+        self.assertEqual(
+            VCube().cubies,
+            (SOLVED_CP, SOLVED_CO, SOLVED_EP, SOLVED_EO, SOLVED_SO),
+        )
+        self.assertTrue(VCube().check_integrity())
+
+    def test_cache_eviction_is_thread_safe(self) -> None:
+        """Test that threads converting many states never fail to evict."""
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+
+        states = set()
+        for moves in product(['R', "U'", 'F2', 'L', "D'", 'B2'], repeat=5):
+            cube = VCube()
+            cube.rotate(' '.join(moves))
+            states.add(cube.state)
+        ordered = sorted(states)
+        self.assertGreater(len(ordered), 8 * CACHE.max_size // 2)
+
+        errors: list[Exception] = []
+
+        def convert_states(worker: int) -> None:
+            mine = ordered[worker::8]
+            try:
+                for _ in range(3):
+                    for state in mine:
+                        cubies = facelets_to_cubies(state)
+                        cubies_to_facelets(*cubies)
+            # ruff: ignore[catch-exception-or-base-exception]
+            except Exception as error:
+                errors.append(error)
+
+        sys.setswitchinterval(1e-6)
+        threads = [
+            threading.Thread(target=convert_states, args=(worker,))
+            for worker in range(8)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(errors, [])
+        info = get_cache_info()
+        self.assertLessEqual(info['facelets_cached'], CACHE.max_size)
+        self.assertLessEqual(info['cubies_cached'], CACHE.max_size)
