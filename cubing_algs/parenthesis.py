@@ -11,12 +11,19 @@ from re import Match
 from typing import Literal
 
 from cubing_algs.annotations import RegexPattern
+from cubing_algs.constants import MAX_EXPANDED_MOVES
+from cubing_algs.constants import MOVE_SPLIT
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.transform.invert import invert_moves
 
 # Compiled regex patterns for performance
 MULT_INV_PATTERN: RegexPattern = re.compile(r"\(([^()]*)\)(\d+)'")
 MULT_PATTERN: RegexPattern = re.compile(r'\(([^()]*)\)(\d+)')
 INV_PATTERN: RegexPattern = re.compile(r"\(([^()]*)\)'")
+
+# Longest multiplier read, leading zeros aside: a longer one would
+# always add more than MAX_EXPANDED_MOVES moves.
+MAX_MULTIPLIER_DIGITS = 5
 
 type ModifierType = Literal['mult_inv', 'mult', 'inv']
 
@@ -32,6 +39,25 @@ def apply_multiplier(content: str, multiplier: int) -> str:
     if multiplier > 0:
         return ' '.join([content] * multiplier)
     return ''
+
+
+def read_multiplier(digits: str) -> int:
+    """
+    Read a multiplier, refusing one too long before converting it.
+
+    Returns:
+        The multiplier.
+
+    Raises:
+        InvalidMoveError: If the multiplier has more than
+            MAX_MULTIPLIER_DIGITS digits, leading zeros aside.
+
+    """
+    digits = digits.lstrip('0') or '0'
+    if len(digits) > MAX_MULTIPLIER_DIGITS:
+        msg = f'Multiplier of { len(digits) } digits is too long'
+        raise InvalidMoveError(msg)
+    return int(digits)
 
 
 def apply_inversion(old_moves: str) -> str:
@@ -101,6 +127,11 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
     Returns:
         The expanded move string with all modifiers resolved.
 
+    Raises:
+        InvalidMoveError: If a multiplier is too long, or if the
+            multipliers add more than MAX_EXPANDED_MOVES moves, before
+            they are expanded.
+
     Examples:
         "(R U R' U')3" -> "R U R' U' R U R' U' R U R' U'"
         "(R U)'" -> "U' R'"
@@ -109,6 +140,8 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
 
     """
     result = moves
+    # Moves added by the multipliers so far, net of those removed
+    added = 0
 
     while True:
         paren_info = find_innermost_parenthesis_with_modifier(result)
@@ -117,14 +150,19 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
 
         start, end, modifier_type, match = paren_info
 
+        if modifier_type != 'inv':
+            multiplier = read_multiplier(match.group(2))
+            added += len(MOVE_SPLIT.findall(match.group(1))) * (multiplier - 1)
+            if added > MAX_EXPANDED_MOVES:
+                msg = f'Multipliers add more than { MAX_EXPANDED_MOVES } moves'
+                raise InvalidMoveError(msg)
+
         # Extract content and modifier details from the match object
         if modifier_type == 'mult_inv':
             content = match.group(1).strip()
-            multiplier = int(match.group(2))
             expanded = apply_inversion(apply_multiplier(content, multiplier))
         elif modifier_type == 'mult':
             content = match.group(1).strip()
-            multiplier = int(match.group(2))
             expanded = apply_multiplier(content, multiplier)
         else:  # modifier_type == 'inv'
             content = match.group(1).strip()

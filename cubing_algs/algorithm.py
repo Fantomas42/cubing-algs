@@ -463,7 +463,8 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             if m.is_layered or m.is_inner_move:
                 cube = 3
 
-                max_layers = max(m.layers)
+                # The last of an ascending range, never listed
+                max_layers = m.layers[-1]
                 if max_layers > 1:
                     cube = max_layers + 2
 

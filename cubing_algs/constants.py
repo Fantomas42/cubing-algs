@@ -14,6 +14,15 @@ from cubing_algs.annotations import RegexPattern
 
 DEFAULT_CUBE_SIZE = 3
 
+# Largest cube a VCube is built for, and largest layer number a move
+# may turn: the bound of the native kernel (MAX_SIZE of rotate.c).
+MAX_CUBE_SIZE = 20
+
+# Most moves that commutators, conjugates or parenthesis multipliers
+# may add to an algorithm, net of those they remove: a notation of a
+# few characters must not expand into gigabytes.
+MAX_EXPANDED_MOVES = 10_000
+
 # Safety cap on the number of passes optimize/size/wide transforms will
 # run before giving up on reaching a fixed point.
 MAX_ITERATIONS = 50

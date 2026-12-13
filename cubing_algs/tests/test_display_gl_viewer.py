@@ -238,7 +238,7 @@ class TestScreenshotPath(unittest.TestCase):
         self.assertTrue(path.name.startswith(SCREENSHOT_NAME[:12]))
 
 
-class TestViewer(unittest.TestCase):
+class TestViewer(unittest.TestCase):  # noqa: PLR0904
     """Tests for the state a viewer keeps, without any window."""
 
     def setUp(self) -> None:
@@ -286,6 +286,11 @@ class TestViewer(unittest.TestCase):
 
         self.assertFalse(viewer.push('M'))
         self.assertEqual(len(viewer.pending), 0)
+
+    def test_push_a_notation_expanding_without_end(self) -> None:
+        """Test that a notation asking for gigabytes is dropped at once."""
+        self.assertFalse(self.viewer.push('(R)999999999'))
+        self.assertEqual(len(self.viewer.pending), 0)
 
     def test_advance_plays_the_move(self) -> None:
         """Test that a queued move lands on the cube."""

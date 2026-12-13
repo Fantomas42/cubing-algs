@@ -1,6 +1,7 @@
 """Tests for the Algorithm class."""
 import json
 import re
+import time
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -661,6 +662,16 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
             algo.min_cube_size,
             5,
         )
+
+    def test_min_cube_size_of_a_giant_layer(self) -> None:
+        """Test min cube size never lists the layers of a trusted move."""
+        algo = Algorithm([Move('999999999Rw')])
+
+        start = time.perf_counter()
+        min_cube_size = algo.min_cube_size
+
+        self.assertLess(time.perf_counter() - start, 0.1)
+        self.assertEqual(min_cube_size, 1000000000)
 
     def test_is_standard(self) -> None:
         """Test is standard."""

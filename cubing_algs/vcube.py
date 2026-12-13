@@ -19,6 +19,7 @@ from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import FACE_INDEXES
 from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.constants import FACE_ORDER
+from cubing_algs.constants import MAX_CUBE_SIZE
 from cubing_algs.constants import OFFSET_ORIENTATION_MAP
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.vcube import VCubeDisplay
@@ -72,15 +73,21 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             history: Optional move history to restore.
 
         Raises:
-            InvalidCubeSizeError: If size <= 0
+            InvalidCubeSizeError: If size <= 0 or size > MAX_CUBE_SIZE,
+                before anything is allocated.
 
         """
-        self.size = size
-        self.face_size = size * size
-
         if size <= 0:
             msg = f'Cube size must be positive, got {size}'
             raise InvalidCubeSizeError(msg)
+
+        if size > MAX_CUBE_SIZE:
+            # The size is not shown: it may be too long to print
+            msg = f'Cube size must be at most {MAX_CUBE_SIZE}'
+            raise InvalidCubeSizeError(msg)
+
+        self.size = size
+        self.face_size = size * size
 
         if initial:
             self._state = initial

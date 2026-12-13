@@ -252,6 +252,40 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
                     trust_input=False,
                 )
 
+    def test_parse_moves_invalid_giant_layer(self) -> None:
+        """Test parse moves refuses a layer beyond the largest cube."""
+        for moves in (
+                '21Rw', '999999999Rw', '1-999999999Rw', '9' * 5000 + 'Rw',
+        ):
+            with self.subTest(moves=moves[:20]):
+                self.assertRaises(
+                    InvalidMoveError,
+                    parse_moves, moves,
+                    trust_input=False,
+                )
+
+    def test_parse_moves_unbounded_expansion(self) -> None:
+        """Test parse moves refuses a notation expanding without end."""
+        for moves in (
+                '(R)999999999',
+                '((((R)99)99)99)99',
+                '(R)' + '9' * 5000,
+                '[' * 14 + 'R' + ', U]' * 14,
+        ):
+            for trust_input in (True, False):
+                with self.subTest(moves=moves[:20], trust_input=trust_input):
+                    self.assertRaises(
+                        InvalidMoveError,
+                        parse_moves, moves,
+                        trust_input=trust_input,
+                    )
+
+    def test_parse_moves_long_plain_sequence(self) -> None:
+        """Test parse moves takes a long sequence that expands nothing."""
+        algo = parse_moves('R U ' * 15000, trust_input=False)
+
+        self.assertEqual(len(algo), 30000)
+
     def test_parse_moves_invalid_case_but_corrected(self) -> None:
         """Test parse moves invalid case but corrected."""
         moves = ['R2', 'X2']

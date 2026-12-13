@@ -94,6 +94,19 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
         self.assertFalse(Move('-Rw').is_valid_layer)
         self.assertFalse(Move('-2Rw').is_valid_layer)
 
+    def test_is_valid_layer_bounded(self) -> None:
+        """Test that a layer is refused beyond the largest cube."""
+        for move in ('20Rw', '20R', '1-20Rw', '19-20r', '020Rw'):
+            with self.subTest(move=move):
+                self.assertTrue(Move(move).is_valid_layer)
+
+        for move in (
+                '21Rw', '21R', '1-21Rw', '21-22Rw', '100Rw',
+                '999999999Rw', '1-999999999Rw', '9' * 5000 + 'Rw',
+        ):
+            with self.subTest(move=move[:20]):
+                self.assertFalse(Move(move).is_valid_layer)
+
     def test_is_double(self) -> None:
         """Test is double."""
         self.assertFalse(Move('U').is_double)
@@ -369,24 +382,32 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_layers(self) -> None:
         """Test layers."""
-        self.assertEqual(Move('R').layers, [0])
-        self.assertEqual(Move('2R').layers, [1])
+        self.assertEqual(Move('R').layers, range(1))
+        self.assertEqual(Move('2R').layers, range(1, 2))
 
-        self.assertEqual(Move('Rw').layers, [0, 1])
-        self.assertEqual(Move('r').layers, [0, 1])
+        self.assertEqual(Move('Rw').layers, range(2))
+        self.assertEqual(Move('r').layers, range(2))
 
-        self.assertEqual(Move('2Rw').layers, [0, 1])
-        self.assertEqual(Move('2r').layers, [0, 1])
+        self.assertEqual(Move('2Rw').layers, range(2))
+        self.assertEqual(Move('2r').layers, range(2))
 
-        self.assertEqual(Move('3Rw').layers, [0, 1, 2])
-        self.assertEqual(Move('3r').layers, [0, 1, 2])
+        self.assertEqual(Move('3Rw').layers, range(3))
+        self.assertEqual(Move('3r').layers, range(3))
 
-        self.assertEqual(Move('3-4Rw').layers, [2, 3])
-        self.assertEqual(Move('3-4r').layers, [2, 3])
+        self.assertEqual(Move('3-4Rw').layers, range(2, 4))
+        self.assertEqual(Move('3-4r').layers, range(2, 4))
 
-        self.assertEqual(Move('2-4r').layers, [1, 2, 3])
+        self.assertEqual(Move('2-4r').layers, range(1, 4))
 
-        self.assertEqual(Move('2Dw2').layers, [0, 1])
+        self.assertEqual(Move('2Dw2').layers, range(2))
+
+    def test_layers_of_a_giant_layer(self) -> None:
+        """Test that the layers of a trusted giant layer are never listed."""
+        move = Move('999999999Rw')
+
+        self.assertEqual(move.layers, range(999999999))
+        self.assertFalse(move.is_inner_move)
+        self.assertTrue(Move('2-999999999Rw').is_inner_move)
 
     def test_repr(self) -> None:
         """Test repr returns Move('...') form."""

@@ -6,7 +6,9 @@ from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
 from cubing_algs.commutator_conjugate import find_innermost_brackets
 from cubing_algs.commutator_conjugate import invert_moves_str
 from cubing_algs.commutator_conjugate import split_on_separator
+from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidBracketError
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
 
 
@@ -105,7 +107,7 @@ class TestInvertMoves(unittest.TestCase):
         self.assertIsInstance(result, str)
 
 
-class TestExpandCommutatorsAndConjugates(unittest.TestCase):
+class TestExpandCommutatorsAndConjugates(unittest.TestCase):  # noqa: PLR0904
     """Tests for expanding commutator and conjugate notation."""
 
     def test_simple_commutator(self) -> None:
@@ -217,14 +219,46 @@ class TestExpandCommutatorsAndConjugates(unittest.TestCase):
 
     def test_long_sequence_expands_in_one_pass(self) -> None:
         """Should expand thousands of brackets without rescanning the text."""
-        moves = '[R, U]' * 8000
+        moves = '[R: U]' * 8000
 
         start = time.perf_counter()
         result = expand_commutators_and_conjugates(moves)
         elapsed = time.perf_counter() - start
 
-        self.assertEqual(len(result.split()), 32000)
+        self.assertEqual(len(result.split()), 24000)
         self.assertLess(elapsed, 3.0)
+
+    def test_nested_commutators_beyond_the_bound(self) -> None:
+        """Should refuse brackets doubling the moves level after level."""
+        for depth in (14, 24):
+            moves = 'R'
+            for _ in range(depth):
+                moves = f'[{ moves }, U]'
+
+            with self.subTest(depth=depth):
+                start = time.perf_counter()
+
+                with self.assertRaises(InvalidMoveError):
+                    expand_commutators_and_conjugates(moves)
+
+                self.assertLess(time.perf_counter() - start, 0.1)
+
+    def test_side_by_side_commutators_beyond_the_bound(self) -> None:
+        """Should count the moves added by every bracket of the text."""
+        moves = '[R, U]' * (MAX_EXPANDED_MOVES // 2 + 1)
+
+        with self.assertRaises(InvalidMoveError):
+            expand_commutators_and_conjugates(moves)
+
+    def test_nested_commutators_within_the_bound(self) -> None:
+        """Should expand nested brackets adding fewer moves than allowed."""
+        moves = 'R'
+        for _ in range(10):
+            moves = f'[{ moves }, U]'
+
+        result = expand_commutators_and_conjugates(moves)
+
+        self.assertEqual(len(result.split()), 3070)
 
 
 class TestEdgeCases(unittest.TestCase):

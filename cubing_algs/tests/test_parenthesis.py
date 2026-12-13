@@ -1,6 +1,9 @@
 """Tests for multiplier and inversion notation parsing."""
+import time
 import unittest
 
+from cubing_algs.constants import MAX_EXPANDED_MOVES
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.parenthesis import (
     expand_parenthesis_multipliers_and_inversions,
 )
@@ -251,3 +254,49 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):  # noqa: PLR0904
         result = expand_parenthesis_multipliers_and_inversions(moves)
 
         self.assertEqual(result, expected)
+
+    def test_multiplier_up_to_the_bound(self) -> None:
+        """Test that a multiplier adding as many moves as allowed expands."""
+        moves = f'(R){ MAX_EXPANDED_MOVES + 1 }'
+        result = expand_parenthesis_multipliers_and_inversions(moves)
+
+        self.assertEqual(len(result.split()), MAX_EXPANDED_MOVES + 1)
+
+    def test_multiplier_beyond_the_bound(self) -> None:
+        """Test that a multiplier adding too many moves is refused."""
+        with self.assertRaises(InvalidMoveError):
+            expand_parenthesis_multipliers_and_inversions(
+                f'(R){ MAX_EXPANDED_MOVES + 2 }',
+            )
+
+    def test_unbounded_multipliers_are_refused_at_once(self) -> None:
+        """Test that a multiplier asking for gigabytes is refused at once."""
+        for moves in (
+                '(R)999999999',
+                "(R)999999999'",
+                '((((R)99)99)99)99',
+                '(R)' + '9' * 5000,
+                '(R U)4000 (R U)4000',
+        ):
+            with self.subTest(moves=moves[:20]):
+                start = time.perf_counter()
+
+                with self.assertRaises(InvalidMoveError):
+                    expand_parenthesis_multipliers_and_inversions(moves)
+
+                self.assertLess(time.perf_counter() - start, 0.1)
+
+    def test_multiplier_with_leading_zeros(self) -> None:
+        """Test that the zeros before a multiplier are not digits counted."""
+        moves = '(R U)0000002'
+        expected = 'R U R U'
+        result = expand_parenthesis_multipliers_and_inversions(moves)
+
+        self.assertEqual(result, expected)
+
+    def test_moves_removed_give_room_to_others(self) -> None:
+        """Test that the bound counts the moves added, net of those removed."""
+        moves = f'({ "R " * MAX_EXPANDED_MOVES })0 (U){ MAX_EXPANDED_MOVES }'
+        result = expand_parenthesis_multipliers_and_inversions(moves)
+
+        self.assertEqual(len(result.split()), MAX_EXPANDED_MOVES)

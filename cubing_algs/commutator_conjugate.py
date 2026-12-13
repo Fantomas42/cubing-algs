@@ -14,7 +14,10 @@ Examples:
 import re
 
 from cubing_algs.annotations import RegexPattern
+from cubing_algs.constants import MAX_EXPANDED_MOVES
+from cubing_algs.constants import MOVE_SPLIT
 from cubing_algs.exceptions import InvalidBracketError
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
 from cubing_algs.transform.invert import invert_moves
 
@@ -164,12 +167,17 @@ def expand_commutators_and_conjugates(moves: str) -> str:
 
     Raises:
         InvalidBracketError: If brackets are malformed.
+        InvalidMoveError: If the brackets add more than MAX_EXPANDED_MOVES
+            moves; each level doubling at most the moves of the one it
+            holds, the expansion stops before it grows any further.
 
     """
     # The pieces of text of the brackets still open, the outermost first
     stack: list[list[str]] = [[]]
     position = 0
     stray_closing = False
+    # Moves added by the brackets so far
+    added = 0
 
     for match in BRACKET_PATTERN.finditer(moves):
         stack[-1].append(moves[position:match.start()])
@@ -182,7 +190,15 @@ def expand_commutators_and_conjugates(moves: str) -> str:
             stack.append([])
         elif len(stack) > 1:
             content = ''.join(stack.pop())
-            stack[-1].append(f' { expand_bracket(content) } ')
+            expanded = expand_bracket(content)
+            added += (
+                len(MOVE_SPLIT.findall(expanded))
+                - len(MOVE_SPLIT.findall(content))
+            )
+            if added > MAX_EXPANDED_MOVES:
+                msg = f'Brackets add more than { MAX_EXPANDED_MOVES } moves'
+                raise InvalidMoveError(msg)
+            stack[-1].append(f' { expanded } ')
         else:
             # A closing bracket that opens nothing is left as text,
             # unless another bracket opens after it

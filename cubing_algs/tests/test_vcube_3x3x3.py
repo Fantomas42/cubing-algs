@@ -1,4 +1,5 @@
 """Tests for the VCube class."""
+import time
 import unittest
 from io import StringIO
 from unittest.mock import Mock
@@ -6,6 +7,7 @@ from unittest.mock import patch
 
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import FACES
+from cubing_algs.constants import MAX_CUBE_SIZE
 from cubing_algs.constants import ORIENTATIONS
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import SOLVED_SO
@@ -35,6 +37,25 @@ class VCubeTestCase(unittest.TestCase):  # noqa: PLR0904
         """Test that negative size raises InvalidCubeSizeError."""
         with self.assertRaises(InvalidCubeSizeError):
             VCube(size=-1)
+
+    def test_size_beyond_max_raises(self) -> None:
+        """Test that a size beyond the largest cube raises at once."""
+        for size in (MAX_CUBE_SIZE + 1, 100000, 10 ** 100000):
+            with self.subTest(size=size.bit_length()):
+                start = time.perf_counter()
+
+                with self.assertRaises(InvalidCubeSizeError):
+                    VCube(size=size)
+
+                self.assertLess(time.perf_counter() - start, 0.1)
+
+    def test_size_bounds_are_accepted(self) -> None:
+        """Test that the smallest and the largest cubes are built."""
+        self.assertEqual(len(VCube(size=1).state), 6)
+
+        cube = VCube(size=MAX_CUBE_SIZE)
+        self.assertEqual(len(cube.state), 6 * MAX_CUBE_SIZE ** 2)
+        self.assertIn('<svg', cube.image())
 
     def test_state(self) -> None:
         """Test cube state property and rotation state updates."""
