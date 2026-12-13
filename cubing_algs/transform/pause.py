@@ -2,6 +2,7 @@
 from collections.abc import Callable
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.constants import MAX_PAUSES_PER_GAP
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.move import Move
 
@@ -32,12 +33,23 @@ def pause_moves(
     Args:
         speed: Base speed threshold in milliseconds.
         factor: Multiplier for the speed threshold.
-        multiple: If True, insert multiple pauses for long delays.
+        multiple: If True, insert multiple pauses for long delays,
+            at most MAX_PAUSES_PER_GAP between two moves.
 
     Returns:
         A function that inserts pause moves into timed algorithms.
 
+    Raises:
+        ValueError: If the threshold (speed * factor) is not positive.
+
     """
+    if speed * factor <= 0:
+        msg = (
+            f'Pause threshold must be positive, got speed={ speed } '
+            f'and factor={ factor }'
+        )
+        raise ValueError(msg)
+
     def insert_pauses(old_moves: Algorithm) -> Algorithm:
         if not old_moves:
             return old_moves
@@ -57,7 +69,9 @@ def pause_moves(
 
             if delta > threshold:
                 if multiple:
-                    occurrences = int(delta / threshold)
+                    occurrences = min(
+                        int(delta / threshold), MAX_PAUSES_PER_GAP,
+                    )
                     offset = (delta - (threshold * occurrences)) / 2
 
                     for i in range(occurrences):

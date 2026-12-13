@@ -23,6 +23,11 @@ MAX_CUBE_SIZE = 20
 # few characters must not expand into gigabytes.
 MAX_EXPANDED_MOVES = 10_000
 
+# Most pauses pause_moves(multiple=True) inserts between two moves:
+# past a few, another pause tells the reader nothing, and an unbounded
+# gap between two timestamps must not expand into gigabytes.
+MAX_PAUSES_PER_GAP = 10
+
 # Safety cap on the number of passes optimize/size/wide transforms will
 # run before giving up on reaching a fixed point.
 MAX_ITERATIONS = 50
