@@ -543,6 +543,17 @@ class TestHostHidden(HiddenHostTestCase):
         self.assertFalse(self.host.visible)
         self.assertIsNone(self.host.window)
 
+    def test_showing_a_host_that_opened_nothing(self) -> None:
+        """Test that a host shown before it opens opens visible."""
+        self.host.hide()
+
+        with mock.patch('glfw.show_window') as showing:
+            self.host.show()
+
+        showing.assert_not_called()
+        self.assertTrue(self.host.visible)
+        self.assertIsNone(self.host.window)
+
     def test_the_loop_draws_nothing_behind_a_hidden_window(self) -> None:
         """Test that a hidden window costs no frame and no swap."""
         self.host.visible = False

@@ -1,11 +1,12 @@
 """Tests for the Algorithm class."""
 import json
 import re
-import time
 import unittest
+from collections.abc import Iterator
 from contextlib import redirect_stdout
 from io import StringIO
 from typing import NamedTuple
+from unittest.mock import PropertyMock
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
@@ -22,6 +23,35 @@ from cubing_algs.transform.invert import invert_moves
 from cubing_algs.transform.optimize import optimize_do_undo_moves
 from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.vcube import VCube
+
+
+class UnlistedRange:
+    """A range of layers that may be read by index, never listed."""
+
+    def __init__(self, layers: range) -> None:
+        """Wrap the range of layers of a move."""
+        self.layers = layers
+
+    def __getitem__(self, index: int) -> int:
+        """
+        Read one layer, all a giant range of layers can afford.
+
+        Returns:
+            The layer at that index.
+
+        """
+        return self.layers[index]
+
+    def __iter__(self) -> Iterator[int]:
+        """
+        Refuse to list the layers, as a giant range cannot afford it.
+
+        Raises:
+            AssertionError: Always, the listing being the failure tested.
+
+        """
+        msg = f'the { len(self.layers) } layers of a move were listed'
+        raise AssertionError(msg)
 
 
 # ruff: ignore[too-many-public-methods]
@@ -670,13 +700,20 @@ class AlgorithmTestCase(unittest.TestCase):
         )
 
     def test_min_cube_size_of_a_giant_layer(self) -> None:
-        """Test min cube size never lists the layers of a trusted move."""
-        algo = Algorithm([Move('999999999Rw')])
+        """
+        Test min cube size never lists the layers of a trusted move.
 
-        start = time.perf_counter()
-        min_cube_size = algo.min_cube_size
+        The layers are handed over as a range refusing to be iterated,
+        so listing them fails the test instead of slowing it down.
+        """
+        move = Move('999999999Rw')
+        layers = UnlistedRange(move.layers)
 
-        self.assertLess(time.perf_counter() - start, 0.1)
+        with patch.object(
+                Move, 'layers', new_callable=PropertyMock, return_value=layers,
+        ):
+            min_cube_size = Algorithm([move]).min_cube_size
+
         self.assertEqual(min_cube_size, 1000000000)
 
     def test_is_standard(self) -> None:

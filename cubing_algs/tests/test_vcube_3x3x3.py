@@ -1,5 +1,4 @@
 """Tests for the VCube class."""
-import time
 import unittest
 from io import StringIO
 from unittest.mock import Mock
@@ -39,15 +38,20 @@ class VCubeTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
             VCube(size=-1)
 
     def test_size_beyond_max_raises(self) -> None:
-        """Test that a size beyond the largest cube raises at once."""
+        """
+        Test that a size beyond the largest cube raises at once.
+
+        Nothing is read on a clock: the cube must be refused before
+        anything is set on it, hence before anything is allocated.
+        """
         for size in (MAX_CUBE_SIZE + 1, 100000, 10 ** 100000):
             with self.subTest(size=size.bit_length()):
-                start = time.perf_counter()
+                cube = VCube.__new__(VCube)
 
                 with self.assertRaises(InvalidCubeSizeError):
-                    VCube(size=size)
+                    VCube.__init__(cube, size=size)
 
-                self.assertLess(time.perf_counter() - start, 0.1)
+                self.assertEqual(list(vars(cube)), [])
 
     def test_size_bounds_are_accepted(self) -> None:
         """Test that the smallest and the largest cubes are built."""

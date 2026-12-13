@@ -1,9 +1,10 @@
 """Tests for multiplier and inversion notation parsing."""
-import time
 import unittest
+from unittest.mock import patch
 
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.parenthesis import apply_multiplier
 from cubing_algs.parenthesis import (
     expand_parenthesis_multipliers_and_inversions,
 )
@@ -270,8 +271,45 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
                 f'(R){ MAX_EXPANDED_MOVES + 2 }',
             )
 
+    def multiplied_sizes(self, moves: str) -> list[int]:
+        """
+        Expand moves expected to cross the bound, and measure the work.
+
+        Each multiplication is measured on its arguments, before it is
+        built: one planned beyond the bound fails the test right there,
+        so a regression is caught before it takes gigabytes.
+
+        Returns:
+            The number of moves of every multiplication built on the way.
+
+        """
+        sizes: list[int] = []
+
+        def measured(content: str, multiplier: int) -> str:
+            size = len(content.split()) * multiplier
+            if size > MAX_EXPANDED_MOVES:
+                self.fail(f'{ size } moves multiplied past the bound')
+            sizes.append(size)
+            return apply_multiplier(content, multiplier)
+
+        with (
+                patch(
+                    'cubing_algs.parenthesis.apply_multiplier',
+                    side_effect=measured,
+                ),
+                self.assertRaises(InvalidMoveError),
+        ):
+            expand_parenthesis_multipliers_and_inversions(moves)
+
+        return sizes
+
     def test_unbounded_multipliers_are_refused_at_once(self) -> None:
-        """Test that a multiplier asking for gigabytes is refused at once."""
+        """
+        Test that a multiplier asking for gigabytes is refused at once.
+
+        The work is counted rather than timed: whatever is multiplied
+        before the refusal stays within the bound, all of it together.
+        """
         for moves in (
                 '(R)999999999',
                 "(R)999999999'",
@@ -280,12 +318,9 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
                 '(R U)4000 (R U)4000',
         ):
             with self.subTest(moves=moves[:20]):
-                start = time.perf_counter()
+                sizes = self.multiplied_sizes(moves)
 
-                with self.assertRaises(InvalidMoveError):
-                    expand_parenthesis_multipliers_and_inversions(moves)
-
-                self.assertLess(time.perf_counter() - start, 0.1)
+                self.assertLessEqual(sum(sizes), MAX_EXPANDED_MOVES)
 
     def test_multiplier_with_leading_zeros(self) -> None:
         """Test that the zeros before a multiplier are not digits counted."""

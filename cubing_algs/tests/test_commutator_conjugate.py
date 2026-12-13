@@ -1,7 +1,9 @@
 """Tests for commutator and conjugate notation parsing."""
 import time
 import unittest
+from unittest import mock
 
+from cubing_algs.commutator_conjugate import expand_bracket
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
 from cubing_algs.commutator_conjugate import find_innermost_brackets
 from cubing_algs.commutator_conjugate import invert_moves_str
@@ -229,20 +231,50 @@ class TestExpandCommutatorsAndConjugates(unittest.TestCase):
         self.assertEqual(len(result.split()), 24000)
         self.assertLess(elapsed, 3.0)
 
+    def expansion_sizes(self, moves: str) -> list[int]:
+        """
+        Expand moves expected to cross the bound, and measure the work.
+
+        Returns:
+            The number of moves of every bracket expanded on the way.
+
+        """
+        sizes: list[int] = []
+
+        def measured(content: str) -> str:
+            expanded = expand_bracket(content)
+            sizes.append(len(expanded.split()))
+            return expanded
+
+        with (
+                mock.patch(
+                    'cubing_algs.commutator_conjugate.expand_bracket',
+                    side_effect=measured,
+                ),
+                self.assertRaises(InvalidMoveError),
+        ):
+            expand_commutators_and_conjugates(moves)
+
+        return sizes
+
     def test_nested_commutators_beyond_the_bound(self) -> None:
-        """Should refuse brackets doubling the moves level after level."""
+        """
+        Should refuse brackets doubling the moves level after level.
+
+        The work is counted rather than timed: the expansion must stop at
+        the level crossing the bound, however deep the nesting goes, and
+        never build more than twice the moves the bound allows.
+        """
         for depth in (14, 24):
             moves = 'R'
             for _ in range(depth):
                 moves = f'[{ moves }, U]'
 
             with self.subTest(depth=depth):
-                start = time.perf_counter()
+                sizes = self.expansion_sizes(moves)
 
-                with self.assertRaises(InvalidMoveError):
-                    expand_commutators_and_conjugates(moves)
-
-                self.assertLess(time.perf_counter() - start, 0.1)
+                self.assertLess(len(sizes), depth)
+                self.assertLessEqual(max(sizes), 2 * MAX_EXPANDED_MOVES)
 
     def test_side_by_side_commutators_beyond_the_bound(self) -> None:
         """Should count the moves added by every bracket of the text."""
