@@ -1,5 +1,9 @@
 """Tests for the Move class."""
+import sys
+import threading
 import unittest
+from types import TracebackType
+from unittest.mock import patch
 
 from cubing_algs.move import MOVE_CACHE_SIZE
 from cubing_algs.move import Move
@@ -485,6 +489,62 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
         self.assertEqual(len(cache), MOVE_CACHE_SIZE)
         self.assertIs(Move('R'), Move('R'))
+
+    def test_cache_eviction_is_thread_safe(self) -> None:
+        """Test that threads filling a full cache never fail to evict."""
+        cache = Move._cache  # noqa: SLF001
+        self.addCleanup(cache.update, dict(cache))
+        self.addCleanup(cache.clear)
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+
+        for index in range(MOVE_CACHE_SIZE):
+            Move(f'P{ index }Z')
+
+        errors: list[Exception] = []
+
+        def create_moves(worker: int) -> None:
+            try:
+                for index in range(5_000):
+                    Move(f'Q{ worker }-{ index }Z')
+            except Exception as error:  # noqa: BLE001
+                errors.append(error)
+
+        sys.setswitchinterval(1e-6)
+        threads = [
+            threading.Thread(target=create_moves, args=(worker,))
+            for worker in range(8)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(cache), MOVE_CACHE_SIZE)
+
+    def test_cache_miss_rechecked_under_lock(self) -> None:
+        """Test that a move cached while waiting for the lock is reused."""
+        cache = Move._cache  # noqa: SLF001
+        self.addCleanup(cache.update, dict(cache))
+        self.addCleanup(cache.clear)
+        cached = Move('R')
+
+        class RacingLock:
+            """Lock under which another thread has just cached the move."""
+
+            def __enter__(self) -> None:
+                cache['Q-race-Z'] = cached
+
+            def __exit__(
+                self,
+                kind: type[BaseException] | None,
+                error: BaseException | None,
+                traceback: TracebackType | None,
+            ) -> None:
+                return None
+
+        with patch.object(Move, '_cache_lock', RacingLock()):
+            self.assertIs(Move('Q-race-Z'), cached)
 
     def test_cache_preserves_cached_properties(self) -> None:
         """Test that cached properties are shared across identical moves."""

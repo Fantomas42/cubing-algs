@@ -7,6 +7,7 @@ transformations between different notations.
 """
 from collections import UserString
 from functools import cached_property
+from threading import Lock
 from typing import ClassVar
 from typing import Self
 from typing import cast
@@ -66,6 +67,7 @@ class Move(UserString):  # noqa: PLR0904
     """
 
     _cache: ClassVar[dict[str, 'Move']] = {}
+    _cache_lock: ClassVar[Lock] = Lock()
 
     def __new__(cls, seq: str | UserString = '') -> Self:
         """
@@ -74,17 +76,23 @@ class Move(UserString):  # noqa: PLR0904
         Timed moves are unique by nature and never cached; the others
         are kept up to MOVE_CACHE_SIZE, the oldest evicted first,
         so that a stream of distinct strings cannot grow the memory.
+        A miss is settled under a lock: reading the oldest key and
+        deleting it are two steps another thread could interleave.
         """
         key = seq if type(seq) is str else (
             seq.data if isinstance(seq, UserString) else str(seq)
         )
         instance = cls._cache.get(key)
         if instance is None:
-            instance = super().__new__(cls)
-            if '@' not in key:
-                if len(cls._cache) >= MOVE_CACHE_SIZE:
-                    del cls._cache[next(iter(cls._cache))]
-                cls._cache[key] = instance
+            if '@' in key:
+                return super().__new__(cls)
+            with cls._cache_lock:
+                instance = cls._cache.get(key)
+                if instance is None:
+                    instance = super().__new__(cls)
+                    if len(cls._cache) >= MOVE_CACHE_SIZE:
+                        del cls._cache[next(iter(cls._cache))]
+                    cls._cache[key] = instance
         return cast('Self', instance)
 
     def __init__(self, seq: str | UserString = '') -> None:
