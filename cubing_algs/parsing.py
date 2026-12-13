@@ -22,8 +22,12 @@ from cubing_algs.transform.trim import trim_moves
 
 logger = logging.getLogger(__name__)
 
+APOSTROPHES = {'`': "'", '\u2019': "'"}
+
+APOSTROPHE_CHARS = str.maketrans(APOSTROPHES)
+
 CLEAN_CHARS = str.maketrans({
-    '`': "'", '\u2019': "'",
+    **APOSTROPHES,
     '(': ' ', ')': ' ', ':': ' ', ',': ' ', '[': ' ', ']': ' ',
     'm': 'M', 's': 'S', 'e': 'E', 'X': 'x', 'Y': 'y', 'Z': 'z',
 })
@@ -203,6 +207,10 @@ def parse_moves(
         raw_moves_str = ' '.join(str(m) for m in raw_moves)
 
     raw_moves_str = clean_multiline_and_comments(raw_moves_str)
+
+    if not trust_input:
+        # Before the expansions, whose patterns only read a plain quote
+        raw_moves_str = raw_moves_str.translate(APOSTROPHE_CHARS)
 
     # First expand commutators/conjugates so modifiers work on simple moves
     expanded_moves = expand_commutators_and_conjugates(raw_moves_str)

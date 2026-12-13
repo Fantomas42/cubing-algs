@@ -689,6 +689,23 @@ class ParseMovesTestCase(unittest.TestCase):
             expect,
         )
 
+    def test_parse_moves_apostrophe_variants_after_parenthesis(self) -> None:
+        """Test apostrophe variants invert a parenthesis like a quote."""
+        cases = {
+            '(R U)2\u2019': "(R U)2'",
+            '(R U)2`': "(R U)2'",
+            '(R U)\u2019': "(R U)'",
+            '(R U)`': "(R U)'",
+            '(R U R\u2019 U\u2019)2\u2019': "(R U R' U')2'",
+            '([R, U\u2019])\u2019': "([R, U'])'",
+        }
+        for moves, reference in cases.items():
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    parse_moves(moves, trust_input=False),
+                    parse_moves(reference, trust_input=False),
+                )
+
 
 def control_characters(text: str) -> list[str]:
     """
