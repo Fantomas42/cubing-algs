@@ -44,7 +44,7 @@ dev = [
     "pillow",
 ]
 notebooks = [
-    "jupyterlab",
+    "jupyterlab>=4.5.11",
 ]
 opengl = [
     "moderngl>=5.12",

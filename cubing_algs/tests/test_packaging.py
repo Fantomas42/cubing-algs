@@ -4,7 +4,11 @@ Tests that the distribution declares every data file of the package.
 Setuptools ships only the Python modules and what package-data names:
 a data file left out is missing from the wheel and the source archive,
 and the tests that read it fail there.
+
+Also tests the floors the extras put on dependencies with known
+vulnerabilities.
 """
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -16,6 +20,8 @@ PYPROJECT = PACKAGE.parent / 'pyproject.toml'
 CODE_SUFFIXES = {'.py', '.c', '.so'}
 # Marker of PEP 561, shipped by setuptools on its own
 TYPED_MARKER = 'py.typed'
+# First jupyterlab free of the advisories of SEC-009 (GHSA-6966-vjj6-99xv)
+JUPYTERLAB_FLOOR = (4, 5, 11)
 
 
 def data_files() -> list[Path]:
@@ -68,3 +74,31 @@ class TestPackageData(unittest.TestCase):
         self.assertIn('extensions/rotate.pyi', files)
         self.assertIn('tests/fixtures/rotate_permutations.json', files)
         self.assertIn('tests/fixtures/structure_golden.json', files)
+
+
+class TestExtrasFloors(unittest.TestCase):
+    """Tests of the version floors of the optional dependencies."""
+
+    def setUp(self) -> None:
+        """Read the optional dependencies of pyproject.toml."""
+        if not PYPROJECT.is_file():
+            self.skipTest('pyproject.toml absent: installed package')
+        config = tomllib.loads(PYPROJECT.read_text())
+        self.extras = config['project']['optional-dependencies']
+
+    def test_notebooks_floors_jupyterlab(self) -> None:
+        """Test that the notebooks extra excludes vulnerable jupyterlab."""
+        floors = [
+            match.group(1)
+            for requirement in self.extras['notebooks']
+            if (match := re.fullmatch(
+                r'jupyterlab\s*>=\s*(\d+(?:\.\d+)*)', requirement,
+            ))
+        ]
+
+        self.assertEqual(
+            len(floors), 1,
+            'jupyterlab has no floor in the notebooks extra',
+        )
+        floor = tuple(int(part) for part in floors[0].split('.'))
+        self.assertGreaterEqual(floor, JUPYTERLAB_FLOOR)
