@@ -204,6 +204,40 @@ class TransformRemoveAUFTestCase(unittest.TestCase):
         for m in result:
             self.assertTrue(isinstance(m, Move))
 
+    def test_remove_auf_moves_keeps_layered_moves(self) -> None:
+        """Wide and inner U moves are not AUF and stay in place."""
+        for moves in (
+                "u' R U R'",
+                "Uw2 R U R'",
+                "2U R U R'",
+                "R U R' u",
+                "3Uw R U R' 2-3Uw'",
+        ):
+            with self.subTest(moves=moves):
+                provide = parse_moves(moves)
+
+                result = remove_auf_moves(provide)
+
+                self.assertEqual(result, provide)
+
+    def test_remove_auf_moves_stops_at_layered_move(self) -> None:
+        """Only the outer U moves before a wide U move count as AUF."""
+        provide = parse_moves("U u' R U R'")
+        expect = parse_moves("u' F U F'")
+
+        result = remove_auf_moves(provide)
+
+        self.assertEqual(result, expect)
+
+    def test_remove_auf_moves_outer_layer_prefixed(self) -> None:
+        """A U move with an explicit outer layer prefix is an AUF."""
+        provide = parse_moves("1U R U R' U'")
+        expect = parse_moves("R U R'")
+
+        result = remove_auf_moves(provide)
+
+        self.assertEqual(result, expect)
+
     def test_remove_auf_moves_empty(self) -> None:
         """Test remove auf moves empty."""
         provide = parse_moves('')

@@ -2,6 +2,28 @@
 from collections.abc import Callable
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.move import Move
+
+OUTER_LAYER = range(1)
+
+
+def is_trim_target(move: Move, trim_move: str) -> bool:
+    """
+    Check if a move is the target move turning the outer layer alone.
+
+    Wide and inner moves (``u``, ``Uw``, ``2U``, ``3Uw``) share their
+    base move with the face move but turn other layers: they are not
+    targets.
+
+    Args:
+        move: The move to check.
+        trim_move: Base move targeted (e.g., 'U').
+
+    Returns:
+        True if the move is the target move on the outer layer only.
+
+    """
+    return move.base_move == trim_move and move.layers == OUTER_LAYER
 
 
 def find_trim_start(
@@ -14,7 +36,7 @@ def find_trim_start(
     Find start boundary after trimming target moves and adjacent pauses.
 
     Scans forward from ``lo`` to ``hi``, consuming moves that match
-    ``trim_move`` or are pauses.
+    ``trim_move`` on the outer layer alone or are pauses.
 
     Returns:
         New start index if a target move was found, otherwise ``lo``.
@@ -24,7 +46,7 @@ def find_trim_start(
     has_target = False
 
     while i < hi:
-        if old_moves[i].base_move == trim_move:
+        if is_trim_target(old_moves[i], trim_move):
             has_target = True
             i += 1
         elif old_moves[i].is_pause:
@@ -45,7 +67,7 @@ def find_trim_end(
     Find end boundary after trimming target moves and adjacent pauses.
 
     Scans backward from ``hi`` to ``lo``, consuming moves that match
-    ``trim_move`` or are pauses.
+    ``trim_move`` on the outer layer alone or are pauses.
 
     Returns:
         New end index if a target move was found, otherwise ``hi``.
@@ -55,7 +77,7 @@ def find_trim_end(
     has_target = False
 
     while i > lo:
-        if old_moves[i - 1].base_move == trim_move:
+        if is_trim_target(old_moves[i - 1], trim_move):
             has_target = True
             i -= 1
         elif old_moves[i - 1].is_pause:

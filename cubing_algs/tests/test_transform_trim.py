@@ -137,6 +137,34 @@ class TransformTrimTestCase(unittest.TestCase):
 
         self.assertEqual(result, parse_moves(''))
 
+    def test_trim_keeps_layered_moves(self) -> None:
+        """Wide and inner moves of the target face are not trimmed."""
+        for moves in ("u R U R' u'", "Uw2 R U R' 2U", "3Uw R U R' 2-3Uw'"):
+            with self.subTest(moves=moves):
+                provide = parse_moves(moves)
+
+                result = trim_moves('U')(provide)
+
+                self.assertEqual(result, provide)
+
+    def test_trim_outer_layer_prefixed(self) -> None:
+        """A move with an explicit outer layer prefix is trimmed."""
+        provide = parse_moves("1U R U R' 1Uw'")
+        expect = parse_moves("R U R'")
+
+        result = trim_moves('U')(provide)
+
+        self.assertEqual(result, expect)
+
+    def test_trim_stops_at_layered_move(self) -> None:
+        """Trimming stops at the first wide move of the target face."""
+        provide = parse_moves("U u R U R' u U'")
+        expect = parse_moves("u R U R' u")
+
+        result = trim_moves('U')(provide)
+
+        self.assertEqual(result, expect)
+
     def test_trim_empty(self) -> None:
         """Test trim empty."""
         provide = parse_moves('')
