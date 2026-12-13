@@ -140,9 +140,11 @@ def compute_cycles(algorithm: 'Algorithm') -> int:
         https://www.mzrg.com/rubik/orders.shtml
 
     """
-    from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
-    from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
-    from cubing_algs.vcube import VCube  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.transform.pause import unpause_moves
+    from cubing_algs.transform.timing import untime_moves
+    from cubing_algs.vcube import VCube
+    # ruff: enable[import-outside-top-level]
 
     algorithm = algorithm.transform(
         unpause_moves,

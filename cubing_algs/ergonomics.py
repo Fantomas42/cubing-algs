@@ -316,8 +316,10 @@ def mirror_move_key(move_key: str) -> str:
         The mirrored move key.
 
     """
-    from cubing_algs.parsing import parse_moves  # noqa: PLC0415
-    from cubing_algs.transform.symmetry import symmetry_moves  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.parsing import parse_moves
+    from cubing_algs.transform.symmetry import symmetry_moves
+    # ruff: enable[import-outside-top-level]
 
     return str(
         symmetry_moves(
@@ -420,7 +422,8 @@ def calculate_flow_score(algorithm: 'Algorithm') -> float:
         Flow score from 0.0 to 1.0.
 
     """
-    from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.transform.pause import unpause_moves
 
     moves = algorithm.transform(unpause_moves)
 
@@ -454,9 +457,11 @@ def normalize_algorithm_string(algorithm: 'Algorithm') -> str:
         Space-separated string of non-pause moves in standard notation.
 
     """
-    from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
-    from cubing_algs.transform.sign import unsign_moves  # noqa: PLC0415
-    from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.transform.pause import unpause_moves
+    from cubing_algs.transform.sign import unsign_moves
+    from cubing_algs.transform.timing import untime_moves
+    # ruff: enable[import-outside-top-level]
 
     return str(
         algorithm.transform(
@@ -482,7 +487,8 @@ def normalize_moves_string(moves: str) -> str:
         Space-separated move string in standard notation.
 
     """
-    from cubing_algs.parsing import parse_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.parsing import parse_moves
 
     return normalize_algorithm_string(parse_moves(moves))
 
@@ -950,7 +956,8 @@ def compute_regrip_count(moves: 'Algorithm') -> int:
         Number of estimated regrips required.
 
     """
-    from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.transform.pause import unpause_moves
 
     moves = moves.transform(unpause_moves)
     regrip_count = 0
@@ -1106,7 +1113,7 @@ def get_ergonomic_rating(ergonomic_score: float) -> str:
     return 'Very Poor'
 
 
-def compute_ergonomics(  # noqa: PLR0914
+def compute_ergonomics(  # ruff: ignore[too-many-locals]
     algorithm: 'Algorithm',
     hand_dominance: HandDominance = HandDominance.RIGHT,
 ) -> ErgonomicsData:

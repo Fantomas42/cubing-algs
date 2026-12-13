@@ -331,7 +331,8 @@ class TransformSliceTestCase(unittest.TestCase):
         )
 
 
-class TransformSliceTimedTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TransformSliceTimedTestCase(unittest.TestCase):
     """Tests for timed slice move transformations."""
 
     def test_reslice_timed_moves(self) -> None:

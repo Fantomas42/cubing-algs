@@ -23,7 +23,8 @@ class CleanMovesTestCase(unittest.TestCase):
 
     def test_clean_moves(self) -> None:
         """Test clean moves."""
-        moves = "R2 L2  (y):F B2' e U R` U’  "  # noqa: RUF001
+        # ruff: ignore[ambiguous-unicode-character-string]
+        moves = "R2 L2  (y):F B2' e U R` U’  "
         expect = "R2 L2 y F B2 E U R' U'"
         self.assertEqual(clean_moves(moves), expect)
 
@@ -146,7 +147,8 @@ class CheckMovesTestCase(unittest.TestCase):
                 )
 
 
-class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class ParseMovesTestCase(unittest.TestCase):
     """Tests for the parse_moves function."""
 
     def test_parse_moves(self) -> None:
@@ -822,7 +824,8 @@ class ParseMovesLastLayerTestCase(unittest.TestCase):
         )
 
 
-class CleanMultilineAndCommentsTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class CleanMultilineAndCommentsTestCase(unittest.TestCase):
     """Tests for cleaning multiline text and removing comments."""
 
     def test_simple_text_without_comments_or_newlines_fast_path(self) -> None:

@@ -52,54 +52,56 @@ from cubing_algs.display.masks import ZBLS_MASK
 if TYPE_CHECKING:
     from cubing_algs.vcube import VCube
 
+# ruff: disable[multiple-spaces-after-comma]
 MODE_CONFIGS: dict[str, tuple[POVDisplayMask, str, str]] = {
-    'll':           (LL_MASK,           'top', ''),                          # noqa: E241
-    'oll':          (OLL_MASK,          'top', ''),                          # noqa: E241
-    'ocll':         (OCLL_MASK,         'top', ''),                          # noqa: E241
-    'pll':          (PLL_MASK,          'top', ''),                          # noqa: E241
-    'cpll':         (CPLL_MASK,         'top', ''),                          # noqa: E241
-    'epll':         (EPLL_MASK,         'top', ''),                          # noqa: E241
-    'zbll':         (ZBLL_MASK,         'top', ''),                          # noqa: E241
-    'cll':          (CLL_MASK,          'top', ''),                          # noqa: E241
-    'coll':         (COLL_MASK,         'top', ''),                          # noqa: E241
-    'ell':          (ELL_MASK,          'top', ''),                          # noqa: E241
-    'eoll':         (EOLL_MASK,         'top', ''),                          # noqa: E241
-    'ls':           (LS_MASK,           '',    ''),                          # noqa: E241
-    'ls-oll':       (LS_OLL_MASK,       '',    ''),                          # noqa: E241
-    'ls-ocll':      (LS_OCLL_MASK,      '',    ''),                          # noqa: E241
-    'els':          (ELS_MASK,          '',    ''),                          # noqa: E241
-    'zbls':         (ZBLS_MASK,         '',    ''),                          # noqa: E241
+    'll':           (LL_MASK,           'top', ''),
+    'oll':          (OLL_MASK,          'top', ''),
+    'ocll':         (OCLL_MASK,         'top', ''),
+    'pll':          (PLL_MASK,          'top', ''),
+    'cpll':         (CPLL_MASK,         'top', ''),
+    'epll':         (EPLL_MASK,         'top', ''),
+    'zbll':         (ZBLL_MASK,         'top', ''),
+    'cll':          (CLL_MASK,          'top', ''),
+    'coll':         (COLL_MASK,         'top', ''),
+    'ell':          (ELL_MASK,          'top', ''),
+    'eoll':         (EOLL_MASK,         'top', ''),
+    'ls':           (LS_MASK,           '',    ''),
+    'ls-oll':       (LS_OLL_MASK,       '',    ''),
+    'ls-ocll':      (LS_OCLL_MASK,      '',    ''),
+    'els':          (ELS_MASK,          '',    ''),
+    'zbls':         (ZBLS_MASK,         '',    ''),
     # vls / wvls show the same pieces as ls-oll / ls-ocll, so share the mask
-    'vls':          (LS_OLL_MASK,       '',    ''),                          # noqa: E241
-    'wvls':         (LS_OCLL_MASK,      '',    ''),                          # noqa: E241
-    'cls':          (CLS_MASK,          '',    ''),                          # noqa: E241
-    'cross-top':    (CROSS_TOP_MASK,    '',    'cross_top_orientation'),     # noqa: E241
-    'cross-bottom': (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),  # noqa: E241
-    'cross':        (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),  # noqa: E241
-    'f2l':          (F2L_MASK,          '',    'f2l_orientation'),           # noqa: E241
-    'af2l':         (AF2L_MASK,         '',    'f2l_orientation'),           # noqa: E241
-    'f2l-fr':       (F2L_FR_MASK,       '',    ''),                          # noqa: E241
-    'f2l-fl':       (F2L_FL_MASK,       '',    ''),                          # noqa: E241
-    'f2l-br':       (F2L_BR_MASK,       '',    ''),                          # noqa: E241
-    'f2l-bl':       (F2L_BL_MASK,       '',    ''),                          # noqa: E241
-    'cmll':         (CMLL_MASK,         '',    ''),                          # noqa: E241
-    'lse':          (LSE_MASK,          '',    ''),                          # noqa: E241
-    'l6eo':         (L6EO_MASK,         '',    ''),                          # noqa: E241
-    'l10p':         (L10P_MASK,         '',    ''),                          # noqa: E241
-    'eo':           (EO_MASK,           '',    ''),                          # noqa: E241
-    'eo-cross':     (EO_CROSS_MASK,     '',    ''),                          # noqa: E241
-    'eo-line':      (EO_LINE_MASK,      '',    ''),                          # noqa: E241
-    'eo-slice':     (EO_SLICE_MASK,     '',    ''),                          # noqa: E241
-    'eo-edge':      (EO_EDGE_MASK,      '',    ''),                          # noqa: E241
-    'visible':      (VISIBLE_MASK,      '',    ''),                          # noqa: E241
-    'dimmed':       (DIMMED_MASK,       '',    ''),                          # noqa: E241
-    'masked':       (MASKED_MASK,       '',    ''),                          # noqa: E241
-    'oriented':     (ORIENTED_MASK,     '',    ''),                          # noqa: E241
-    'hidden':       (HIDDEN_MASK,       '',    ''),                          # noqa: E241
-    'no-center':    (NO_CENTER_MASK,    '',    ''),                          # noqa: E241
-    'no-corner':    (NO_CORNER_MASK,    '',    ''),                          # noqa: E241
-    'no-edge':      (NO_EDGE_MASK,      '',    ''),                          # noqa: E241
+    'vls':          (LS_OLL_MASK,       '',    ''),
+    'wvls':         (LS_OCLL_MASK,      '',    ''),
+    'cls':          (CLS_MASK,          '',    ''),
+    'cross-top':    (CROSS_TOP_MASK,    '',    'cross_top_orientation'),
+    'cross-bottom': (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),
+    'cross':        (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),
+    'f2l':          (F2L_MASK,          '',    'f2l_orientation'),
+    'af2l':         (AF2L_MASK,         '',    'f2l_orientation'),
+    'f2l-fr':       (F2L_FR_MASK,       '',    ''),
+    'f2l-fl':       (F2L_FL_MASK,       '',    ''),
+    'f2l-br':       (F2L_BR_MASK,       '',    ''),
+    'f2l-bl':       (F2L_BL_MASK,       '',    ''),
+    'cmll':         (CMLL_MASK,         '',    ''),
+    'lse':          (LSE_MASK,          '',    ''),
+    'l6eo':         (L6EO_MASK,         '',    ''),
+    'l10p':         (L10P_MASK,         '',    ''),
+    'eo':           (EO_MASK,           '',    ''),
+    'eo-cross':     (EO_CROSS_MASK,     '',    ''),
+    'eo-line':      (EO_LINE_MASK,      '',    ''),
+    'eo-slice':     (EO_SLICE_MASK,     '',    ''),
+    'eo-edge':      (EO_EDGE_MASK,      '',    ''),
+    'visible':      (VISIBLE_MASK,      '',    ''),
+    'dimmed':       (DIMMED_MASK,       '',    ''),
+    'masked':       (MASKED_MASK,       '',    ''),
+    'oriented':     (ORIENTED_MASK,     '',    ''),
+    'hidden':       (HIDDEN_MASK,       '',    ''),
+    'no-center':    (NO_CENTER_MASK,    '',    ''),
+    'no-corner':    (NO_CORNER_MASK,    '',    ''),
+    'no-edge':      (NO_EDGE_MASK,      '',    ''),
 }
+# ruff: enable[multiple-spaces-after-comma]
 
 
 class ModeDisplay:
@@ -307,7 +309,8 @@ class ModeDisplay:
             The mask expressed in cube-internal coordinates.
 
         """
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
         cube = VCube(
             mask,
@@ -344,7 +347,8 @@ class ModeDisplay:
         if not mask:
             return '1' * len(cube.state)
 
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
         cube_mask = VCube(
             initial=mask,

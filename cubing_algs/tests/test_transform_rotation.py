@@ -1024,7 +1024,8 @@ class CompressEndingRotationsMaxTwoMovesTestCase(unittest.TestCase):
 
     @staticmethod
     def rotation_count(alg: Algorithm) -> int:
-        """Count trailing rotation moves in an algorithm."""  # noqa: DOC201
+        # ruff: ignore[missing-docstring-returns-section]
+        """Count trailing rotation moves in an algorithm."""
         _, rotations = split_moves_ending_rotations(alg)
         return len(rotations)
 

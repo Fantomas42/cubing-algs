@@ -769,10 +769,12 @@ DEFAULT_ARROW_COLOR = '#000000'
 DEFAULT_HIDDEN_ANSI = build_ansi_color('#303030', DEFAULT_HIDDEN_FOREGROUND)
 
 
-def build_ansi_palette(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def build_ansi_palette(
         faces: tuple[str | FaceColorConfig, ...],
         font: str = DEFAULT_FONT,
-        cube_color: str = DEFAULT_CUBE_COLOR,  # noqa: ARG001
+        # ruff: ignore[unused-function-parameter]
+        cube_color: str = DEFAULT_CUBE_COLOR,
         masked_background: str = DEFAULT_MASKED_BACKGROUND,
         adjacent_background: str = DEFAULT_ADJACENT_BACKGROUND,
         oriented_background: str = DEFAULT_ORIENTED_BACKGROUND,

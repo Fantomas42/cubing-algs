@@ -68,7 +68,8 @@ def apply_inversion(old_moves: str) -> str:
         Content with moves reversed and each move inverted.
 
     """
-    from cubing_algs.parsing import parse_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.parsing import parse_moves
 
     algo = parse_moves(old_moves, trust_input=False)
 

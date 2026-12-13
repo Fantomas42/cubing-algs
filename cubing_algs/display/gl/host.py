@@ -145,7 +145,7 @@ def screen_refresh(window: GLFWWindow) -> float:
     return float(mode.refresh_rate)
 
 
-@dataclass  # noqa: PLR0904
+@dataclass  # ruff: ignore[too-many-public-methods]
 class GlfwHost:
     """
     A window, an event loop, and a viewer drawing into it.

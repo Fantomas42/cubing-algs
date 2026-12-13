@@ -82,13 +82,13 @@ preview = true
 fixable = ["ALL"]
 select = ["ALL"]
 ignore = [
-    "PT009",
-    "PT027",
-    "CPY001",
-    "D203",
-    "D205",
-    "D212",
-    "TD003",
+    "pytest-unittest-assertion",
+    "pytest-unittest-raises-assertion",
+    "missing-copyright-notice",
+    "incorrect-blank-line-before-class-docstring",
+    "incorrect-blank-line-after-docstring-summary",
+    "multiline-docstring-summary-on-separate-line",
+    "missing-todo-link",
 ]
 
 [tool.ruff.format]

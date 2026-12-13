@@ -13,7 +13,8 @@ from cubing_algs.transform.wide import unwide_slice_moves
 from cubing_algs.vcube import VCube
 
 
-class TransformWideTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TransformWideTestCase(unittest.TestCase):
     """Tests for wide move transformations."""
 
     def test_unwide_rotation_moves(self) -> None:

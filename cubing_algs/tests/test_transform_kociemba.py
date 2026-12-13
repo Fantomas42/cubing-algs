@@ -8,7 +8,8 @@ from cubing_algs.transform.kociemba import kociemba_moves
 from cubing_algs.vcube import VCube
 
 
-class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TransformKociembaTestCase(unittest.TestCase):
     """
     Tests for Kociemba transformation
     that returns solver-generated algorithms.

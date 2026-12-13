@@ -13,12 +13,13 @@ The windows opened here are opened for real, and never shown.
 import math
 import sys
 import unittest
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import mock
 
 from cubing_algs.display.gl.constants import DEFAULT_BUDGET
@@ -84,7 +85,7 @@ SCREENS = {
 
 
 @contextmanager
-def screens(position: tuple[int, int]) -> Iterator[None]:
+def screens(position: tuple[int, int]) -> Generator[None]:
     """
     Lay the two screens of a desk out, and put a window on them.
 
@@ -113,7 +114,7 @@ def screens(position: tuple[int, int]) -> Iterator[None]:
         yield
 
 
-def hidden_window(  # noqa: PLR0913
+def hidden_window(  # ruff: ignore[too-many-parameters]
         size: tuple[int, int],
         title: str = WINDOW_TITLE,
         *,
@@ -550,7 +551,10 @@ class TestHostHidden(HiddenHostTestCase):
                 mock.patch(
                     'glfw.window_should_close', side_effect=[False, True],
                 ),
-                mock.patch('cubing_algs.display.gl.host.time.sleep') as wait,
+                mock.patch(
+                    'cubing_algs.display.gl.host.time',
+                    SimpleNamespace(sleep=mock.Mock()),
+                ) as clock,
                 mock.patch('glfw.swap_buffers') as swap,
                 mock.patch.object(self.host, 'frame') as framed,
         ):
@@ -558,14 +562,17 @@ class TestHostHidden(HiddenHostTestCase):
 
         swap.assert_not_called()
         framed.assert_not_called()
-        wait.assert_called_once_with(IDLE_INTERVAL)
+        clock.sleep.assert_called_once_with(IDLE_INTERVAL)
 
     def test_the_loop_draws_again_the_moment_it_is_shown(self) -> None:
         """Test that showing a window is what puts the frames back."""
         self.host.open()
 
         with (
-                mock.patch('cubing_algs.display.gl.host.time.sleep'),
+                mock.patch(
+                    'cubing_algs.display.gl.host.time',
+                    SimpleNamespace(sleep=mock.Mock()),
+                ),
                 mock.patch.object(self.host, 'frame') as framed,
         ):
             self.host.hide()
@@ -588,7 +595,10 @@ class TestHostHidden(HiddenHostTestCase):
         self.host.hide()
         self.viewer.push('R')
 
-        with mock.patch('cubing_algs.display.gl.host.time.sleep'):
+        with mock.patch(
+                'cubing_algs.display.gl.host.time',
+                SimpleNamespace(sleep=mock.Mock()),
+        ):
             # A move starts when it arrives, so a first turn sets it
             # turning and the next one lands it.
             for _turn in range(2):
@@ -604,7 +614,10 @@ class TestHostHidden(HiddenHostTestCase):
         self.host.open()
         self.host.hide()
 
-        with mock.patch('cubing_algs.display.gl.host.time.sleep'):
+        with mock.patch(
+                'cubing_algs.display.gl.host.time',
+                SimpleNamespace(sleep=mock.Mock()),
+        ):
             self.host.clock -= 60.0
             self.host.idle()
 

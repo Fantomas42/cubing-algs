@@ -13,7 +13,8 @@ from cubing_algs.exceptions import InvalidPieceSpecError
 from cubing_algs.scrambler.parse import parse_piece_spec
 
 
-class TestParsePieceSpec(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestParsePieceSpec(unittest.TestCase):
     """Tests for parse_piece_spec function."""
 
     def test_parse_all_corners(self) -> None:

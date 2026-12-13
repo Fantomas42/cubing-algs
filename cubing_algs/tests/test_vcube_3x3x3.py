@@ -23,7 +23,7 @@ from cubing_algs.transform.wide import unwide_rotation_moves
 from cubing_algs.vcube import VCube
 
 
-class VCubeTestCase(unittest.TestCase):  # noqa: PLR0904
+class VCubeTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for core VCube functionality including state and rotation."""
 
     maxDiff = None
@@ -626,7 +626,8 @@ class VCubeOrientedCopyTestCase(unittest.TestCase):
                 )
 
 
-class VCubeCheckIntegrityTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class VCubeCheckIntegrityTestCase(unittest.TestCase):
     """Tests for cube state integrity verification."""
 
     def test_initial(self) -> None:

@@ -55,7 +55,7 @@ def get_unique_facelets(size: int = DEFAULT_CUBE_SIZE) -> CubeFacelets:
         ""!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUV"
 
     """
-    global printable_cache  # noqa: PLW0603
+    global printable_cache  # ruff: ignore[global-statement]
     total = size * size * len(FACE_ORDER)
 
     if len(printable_cache) < total:

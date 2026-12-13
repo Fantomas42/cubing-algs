@@ -9,7 +9,8 @@ from cubing_algs.parenthesis import (
 )
 
 
-class ExpandParenthesisMultipliersTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
     """Tests for the expand_parenthesis_multipliers_and_inversions function."""
 
     def test_simple_multiplier(self) -> None:

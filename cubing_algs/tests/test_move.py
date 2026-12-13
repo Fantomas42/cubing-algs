@@ -9,7 +9,7 @@ from cubing_algs.move import MOVE_CACHE_SIZE
 from cubing_algs.move import Move
 
 
-class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
+class MoveTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for the Move class and its properties."""
 
     def test_base_move(self) -> None:
@@ -469,7 +469,7 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_cache_skips_timed_moves(self) -> None:
         """Test that timed moves, unique by nature, are not cached."""
-        cache = Move._cache  # noqa: SLF001
+        cache = Move._cache  # ruff: ignore[private-member-access]
         before = len(cache)
 
         for timestamp in range(10_000):
@@ -480,7 +480,7 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_cache_is_bounded(self) -> None:
         """Test that the cache keeps a bounded number of moves."""
-        cache = Move._cache  # noqa: SLF001
+        cache = Move._cache  # ruff: ignore[private-member-access]
         self.addCleanup(cache.update, dict(cache))
         self.addCleanup(cache.clear)
 
@@ -492,7 +492,7 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_cache_eviction_is_thread_safe(self) -> None:
         """Test that threads filling a full cache never fail to evict."""
-        cache = Move._cache  # noqa: SLF001
+        cache = Move._cache  # ruff: ignore[private-member-access]
         self.addCleanup(cache.update, dict(cache))
         self.addCleanup(cache.clear)
         self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
@@ -506,7 +506,8 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
             try:
                 for index in range(5_000):
                     Move(f'Q{ worker }-{ index }Z')
-            except Exception as error:  # noqa: BLE001
+            # ruff: ignore[catch-exception-or-base-exception]
+            except Exception as error:
                 errors.append(error)
 
         sys.setswitchinterval(1e-6)
@@ -524,7 +525,7 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_cache_miss_rechecked_under_lock(self) -> None:
         """Test that a move cached while waiting for the lock is reused."""
-        cache = Move._cache  # noqa: SLF001
+        cache = Move._cache  # ruff: ignore[private-member-access]
         self.addCleanup(cache.update, dict(cache))
         self.addCleanup(cache.clear)
         cached = Move('R')

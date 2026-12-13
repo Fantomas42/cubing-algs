@@ -184,7 +184,9 @@ class VCubeDisplay(ModeDisplay):
 
         return ' ' * (self.facelet_size * count)
 
-    def display_facelet(  # noqa: C901, PLR0911, PLR0912
+    # ruff: ignore[complex-structure, too-many-return-statements]
+    # ruff: ignore[too-many-branches]
+    def display_facelet(
             self,
             facelet: str,
             mask: str = '',
@@ -377,7 +379,8 @@ class VCubeDisplay(ModeDisplay):
             for idx in indexes
         )
 
-    def display_row_with_sides(  # noqa: PLR0913 PLR0917
+    # ruff: ignore[too-many-parameters, too-many-positional-parameters]
+    def display_row_with_sides(
             self,
             faces: list[FaceFacelets],
             faces_mask: list[FaceMask],
@@ -460,7 +463,7 @@ class VCubeDisplay(ModeDisplay):
 
         return result
 
-    def display_top_down_adjacent_facelets(  # noqa: PLR0913
+    def display_top_down_adjacent_facelets(  # ruff: ignore[too-many-parameters]
             self,
             face: FaceFacelets,
             face_mask: FaceMask,
@@ -798,7 +801,7 @@ class VCubeDisplay(ModeDisplay):
         else:
             return facelet_colors
 
-        assert self.effect is not None  # noqa: S101
+        assert self.effect is not None  # ruff: ignore[assert]
 
         new_background_rgb, new_foreground_rgb = self.effect(
             background_rgb, foreground_rgb, facelet_index,

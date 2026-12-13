@@ -118,7 +118,8 @@ def shuffle_in_place(
     return even_swaps
 
 
-def fix_parity_with_buffer(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def fix_parity_with_buffer(
         cp: Permutation,
         co: Orientation,
         ep: Permutation,
@@ -275,7 +276,8 @@ def random_edge_orientation(
     return random_orientation(edges, EDGE_NUMBER, EDGE_MODULUS, rng)
 
 
-def arrange_pieces(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def arrange_pieces(
         cp: Permutation,
         co: Orientation,
         ep: Permutation,
@@ -366,7 +368,9 @@ def arrange_pieces(  # noqa: PLR0913, PLR0917
     return cp, co, ep, eo
 
 
-def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
+# ruff: ignore[complex-structure, too-many-branches, too-many-parameters]
+# ruff: ignore[too-many-positional-parameters]
+def derange_pieces(
         cp: Permutation,
         co: Orientation,
         ep: Permutation,
@@ -692,7 +696,9 @@ def free_buffers(
     return [piece for piece in buffers if piece not in constrained]
 
 
-def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
+# ruff: ignore[too-many-parameters, too-many-locals]
+# ruff: ignore[too-many-positional-parameters]
+def scramble_with_piece_constraints(
         solve_corners: str = '',
         solve_edges: str = '',
         orient_corners_spec: str = '',

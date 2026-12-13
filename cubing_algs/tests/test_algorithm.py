@@ -24,7 +24,8 @@ from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.vcube import VCube
 
 
-class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class AlgorithmTestCase(unittest.TestCase):
     """Tests for the Algorithm class core functionality."""
 
     def check_contains_moves(self, algo: Algorithm) -> None:
@@ -157,12 +158,14 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
         algo = parse_moves('R2 U')
         self.assertEqual(str(algo), 'R2 U')
 
-        algo = algo + ['F2', 'B']  # noqa: RUF005, PLR6104
+        # ruff: ignore[collection-literal-concatenation]
+        # ruff: ignore[non-augmented-assignment]
+        algo = algo + ['F2', 'B']
         self.assertEqual(str(algo), 'R2 U F2 B')
 
         self.check_contains_moves(algo)
 
-        algo = algo + 'F R'  # noqa: PLR6104
+        algo = algo + 'F R'  # ruff: ignore[non-augmented-assignment]
         self.assertEqual(str(algo), 'R2 U F2 B F R')
 
         self.check_contains_moves(algo)
@@ -205,12 +208,14 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
 
         self.check_contains_moves(algo)
 
-        algo = ['R2', 'L'] + algo  # noqa: RUF005
+        # ruff: ignore[collection-literal-concatenation]
+        algo = ['R2', 'L'] + algo
         self.assertEqual(str(algo), 'R2 L F2 R2 D2 U')
 
         self.check_contains_moves(algo)
 
-        algo = [Move('D'), Move('U')] + algo  # noqa: RUF005
+        # ruff: ignore[collection-literal-concatenation]
+        algo = [Move('D'), Move('U')] + algo
         self.assertEqual(str(algo), 'D U R2 L F2 R2 D2 U')
 
         self.check_contains_moves(algo)
@@ -276,7 +281,8 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
         algo = parse_moves('R2 U')
         self.assertEqual(str(algo), 'R2 U')
 
-        algo = algo + parse_moves('F2 B')  # noqa: PLR6104
+        # ruff: ignore[non-augmented-assignment]
+        algo = algo + parse_moves('F2 B')
         self.assertEqual(str(algo), 'R2 U F2 B')
 
         self.check_contains_moves(algo)
@@ -847,7 +853,7 @@ class AlgorithmShowMixin:
     MASKED_BG = '\x1b[48;2;68;68;68m'
 
     @staticmethod
-    def show_output(algo: Algorithm,  # noqa: PLR0913
+    def show_output(algo: Algorithm,  # ruff: ignore[too-many-parameters]
                     size: int = 3,
                     mode: str = '',
                     orientation: str = '',
@@ -874,7 +880,8 @@ class AlgorithmShowMixin:
             )
         return buf.getvalue()
 
-    def show_stripped(self, algo: Algorithm,  # noqa: PLR0913
+    # ruff: ignore[too-many-parameters]
+    def show_stripped(self, algo: Algorithm,
                       size: int = 3,
                       mode: str = '',
                       orientation: str = '',
@@ -899,7 +906,7 @@ class AlgorithmShowMixin:
             ),
         )
 
-    def show_grid(self, algo: Algorithm,  # noqa: PLR0913
+    def show_grid(self, algo: Algorithm,  # ruff: ignore[too-many-parameters]
                   size: int = 3,
                   mode: str = '',
                   orientation: str = '',

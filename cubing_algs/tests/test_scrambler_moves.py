@@ -121,7 +121,8 @@ class TestBuildValidNextMoves(unittest.TestCase):
             )
 
 
-class TestCubeMoveSet(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestCubeMoveSet(unittest.TestCase):
     """Tests for cube move set definitions and validation."""
 
     maxDiff = None
@@ -730,13 +731,14 @@ class TestRandomMoves(unittest.TestCase):
 class TestRNGParameter(unittest.TestCase):
     """Tests for random number generator parameter functionality."""
 
+    # ruff: disable[suspicious-non-cryptographic-random-usage]
     def test_random_moves_deterministic_with_seed(self) -> None:
         """Test random_moves produces identical results with same seed."""
         move_set = ['R', 'U', 'F', "R'", "U'", "F'", 'R2', 'U2', 'F2']
         iterations = 10
 
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         result1 = random_moves(3, move_set, iterations, rng1)
         result2 = random_moves(3, move_set, iterations, rng2)
@@ -753,8 +755,8 @@ class TestRNGParameter(unittest.TestCase):
         move_set = ['R', 'U', 'F', "R'", "U'", "F'", 'R2', 'U2', 'F2']
         iterations = 10
 
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(123)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(123)
 
         result1 = random_moves(3, move_set, iterations, rng1)
         result2 = random_moves(3, move_set, iterations, rng2)
@@ -782,8 +784,8 @@ class TestRNGParameter(unittest.TestCase):
         """Test random_moves with automatic iterations using seeded RNG."""
         move_set = ['R', 'U', 'F', "R'", "U'", "F'", 'R2', 'U2', 'F2']
 
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         result1 = random_moves(3, move_set, None, rng1)
         result2 = random_moves(3, move_set, None, rng2)
@@ -798,3 +800,4 @@ class TestRNGParameter(unittest.TestCase):
             str(result2),
             'Same seed should produce identical scrambles',
         )
+    # ruff: enable[suspicious-non-cryptographic-random-usage]

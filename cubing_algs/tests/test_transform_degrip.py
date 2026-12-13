@@ -1,5 +1,5 @@
 """Tests for degrip transformation functions."""
-# ruff: noqa: E241, E501
+# ruff: file-ignore[multiple-spaces-after-comma, line-too-long]
 import unittest
 from collections.abc import Callable
 
@@ -376,21 +376,23 @@ class TransformDegripTestCase(unittest.TestCase):
                 name,
             )
 
+    # ruff: disable[unnecessary-str-join]
     def test_multi_degrip_full_moves(self) -> None:
         """Test multi degrip full moves."""
         self.check_degrip(
-            ''.join(['y2', 'z2', 'M2', "D'", 'M2', 'D2', 'M2', "D'", 'M2', 'z2']),  # noqa: FLY002
-            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),  # noqa: FLY002
+            ''.join(['y2', 'z2', 'M2', "D'", 'M2', 'D2', 'M2', "D'", 'M2', 'z2']),
+            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),
             degrip_full_moves,
             'Multi move degrip OK',
         )
 
         self.check_degrip(
-            ''.join(['z2', 'y2', 'z2', 'M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2']),  # noqa: FLY002
-            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),  # noqa: FLY002
+            ''.join(['z2', 'y2', 'z2', 'M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2']),
+            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),
             degrip_full_moves,
             'Multi move degrip KO',
         )
+    # ruff: enable[unnecessary-str-join]
 
     def test_degrip_full_moves(self) -> None:
         """Test degrip full moves."""

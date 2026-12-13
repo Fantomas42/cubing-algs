@@ -107,7 +107,8 @@ class TestInvertMoves(unittest.TestCase):
         self.assertIsInstance(result, str)
 
 
-class TestExpandCommutatorsAndConjugates(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestExpandCommutatorsAndConjugates(unittest.TestCase):
     """Tests for expanding commutator and conjugate notation."""
 
     def test_simple_commutator(self) -> None:

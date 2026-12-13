@@ -210,7 +210,8 @@ class ConversionCache:
 CACHE = ConversionCache()
 
 
-def cubies_to_facelets(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def cubies_to_facelets(
         cp: CornerPermutation,
         co: CornerOrientation,
         ep: EdgePermutation,
@@ -290,7 +291,8 @@ def cubies_to_facelets(  # noqa: PLR0913, PLR0917
     return result
 
 
-def facelets_to_cubies(  # noqa: C901, PLR0912, PLR0914
+# ruff: ignore[complex-structure, too-many-branches, too-many-locals]
+def facelets_to_cubies(
         facelets: CubeFacelets,
 ) -> CubeCubiesOriented:
     """

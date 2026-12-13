@@ -102,7 +102,8 @@ def try_context(
 
     try:
         return moderngl.create_context(**asked), ''
-    except Exception as error:  # noqa: BLE001
+    # ruff: ignore[catch-exception-or-base-exception]
+    except Exception as error:
         # glcontext, the loader behind moderngl, raises bare exceptions
         # for a missing library as for a context it cannot create or
         # detect: nothing narrower would catch them.
@@ -226,7 +227,7 @@ def check_glfw_platform() -> None:
     raise GLContextError(GLFW_WAYLAND_LOCKED)
 
 
-def create_window(  # noqa: PLR0913
+def create_window(  # ruff: ignore[too-many-parameters]
         size: tuple[int, int],
         title: str = WINDOW_TITLE,
         *,

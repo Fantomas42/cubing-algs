@@ -39,7 +39,7 @@ from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.transform.invert import invert_moves
 
 
-class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
+class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
     """
     Virtual cube for tracking moves on facelets.
 
@@ -102,7 +102,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
 
     @property
     def state(self) -> CubeFacelets:
-        """Get the current state of the cube as a facelet string."""
+        """The current state of the cube as a facelet string."""
         return self._state
 
     @property
@@ -113,7 +113,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
     @cached_property
     def center_index(self) -> int:
         """
-        Return the center index for a face.
+        The center index for a face.
 
         For odd-sized cubes (3x3x3, 5x5x5, etc.), returns the index of the
         physical center facelet. For 2x2x2, returns 0 (top-left position).
@@ -134,7 +134,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
     @cached_property
     def facelet_piece_types(self) -> dict[int, list[FaceletPieceType]]:
         """
-        Get the piece types for every facelet index on the cube.
+        The piece types for every facelet index on the cube.
 
         Each value is a list ordered from most specific to least specific,
         e.g. ['midge', 'edge'] or ['fixed_center', 'center'].
@@ -191,7 +191,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
     @property
     def orientation(self) -> CubeOrientation:
         """
-        Get the cube's orientation as a two-character string.
+        The cube's orientation as a two-character string.
 
         Uses the top face center and front face center
         to determine the current orientation of the cube in space.
@@ -215,7 +215,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
     @property
     def face_center_colors(self) -> tuple[str, ...]:
         """
-        Get the center facelet colors for all faces.
+        The center facelet colors for all faces.
 
         For odd-sized cubes, returns the physical center facelet colors.
         For even-sized cubes, returns representative facelet colors at
@@ -264,7 +264,8 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
         raise NotSupportedCubeSizeError(msg)
 
     @staticmethod
-    def from_cubies(  # noqa: PLR0913 PLR0917
+    # ruff: ignore[too-many-parameters, too-many-positional-parameters]
+    def from_cubies(
             cp: CornerPermutation,
             co: CornerOrientation,
             ep: EdgePermutation,
@@ -457,7 +458,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
 
         return cube
 
-    def display(  # noqa: PLR0913
+    def display(  # ruff: ignore[too-many-parameters]
             self,
             *,
             mode: str = '',
@@ -500,7 +501,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             mask=mask,
         )
 
-    def show(  # noqa: PLR0913
+    def show(  # ruff: ignore[too-many-parameters]
             self,
             *,
             mode: str = '',
@@ -513,7 +514,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             style: str = '',
     ) -> None:
         """Print a visual representation of the cube."""
-        print(  # noqa: T201
+        print(  # ruff: ignore[print]
             self.display(
                 mode=mode,
                 layout=layout,
@@ -527,7 +528,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             end='',
         )
 
-    def image(  # noqa: PLR0913
+    def image(  # ruff: ignore[too-many-parameters]
             self,
             *,
             mode: str = '',
@@ -576,7 +577,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             arrows=arrows,
         )
 
-    def render(  # noqa: PLR0913
+    def render(  # ruff: ignore[too-many-parameters]
             self,
             *,
             mode: str = '',
@@ -612,11 +613,11 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             The bytes of a PNG image, its background left transparent.
 
         """
-        from cubing_algs.display.gl import Presentation  # noqa: PLC0415
-        from cubing_algs.display.gl import render  # noqa: PLC0415
-        from cubing_algs.display.gl.constants import (  # noqa: PLC0415
-            RENDER_SIZE,
-        )
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import render
+        from cubing_algs.display.gl.constants import RENDER_SIZE
+        # ruff: enable[import-outside-top-level]
 
         return render(
             self.oriented_copy(orientation, full=True)
@@ -631,7 +632,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             ),
         )
 
-    def view(  # noqa: PLR0913
+    def view(  # ruff: ignore[too-many-parameters]
             self,
             *,
             mode: str = '',
@@ -678,10 +679,10 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
                 and Z blue. F2 turns them on and off.
 
         """
-        from cubing_algs.display.gl import Viewer  # noqa: PLC0415
-        from cubing_algs.display.gl.constants import (  # noqa: PLC0415
-            VIEWER_SIZE,
-        )
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Viewer
+        from cubing_algs.display.gl.constants import VIEWER_SIZE
+        # ruff: enable[import-outside-top-level]
 
         Viewer(
             self.oriented_copy(orientation, full=True)
@@ -696,7 +697,7 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             show_axes=show_axes,
         ).run()
 
-    def animate(  # noqa: PLR0913
+    def animate(  # ruff: ignore[too-many-parameters]
             self,
             moves: Iterable[Move | str] | Move | str,
             path: str | Path,
@@ -738,11 +739,11 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
             The paths written to: the GIF alone, or one per frame.
 
         """
-        from cubing_algs.display.gl import Presentation  # noqa: PLC0415
-        from cubing_algs.display.gl import animate  # noqa: PLC0415
-        from cubing_algs.display.gl.constants import (  # noqa: PLC0415
-            RENDER_SIZE,
-        )
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import animate
+        from cubing_algs.display.gl.constants import RENDER_SIZE
+        # ruff: enable[import-outside-top-level]
 
         return animate(
             self.oriented_copy(orientation, full=True)

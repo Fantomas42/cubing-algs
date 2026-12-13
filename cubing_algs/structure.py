@@ -233,7 +233,8 @@ def inverse_sequence(algo: 'Algorithm') -> 'Algorithm':
         The inverted algorithm.
 
     """
-    from cubing_algs.transform.invert import invert_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.transform.invert import invert_moves
 
     return algo.transform(invert_moves)
 
@@ -786,7 +787,7 @@ def detect_structures(
     ]
 
 
-def compress_recursive(  # noqa: C901, PLR0912
+def compress_recursive(  # ruff: ignore[complex-structure, too-many-branches]
     algo: 'Algorithm',
     structures: list[Structure],
     offset: int = 0,
@@ -1107,7 +1108,8 @@ def calculate_efficiency_rating(
     return 'Poor'
 
 
-def compute_structure_stats(structures: list[Structure]) -> StructureStats:  # noqa: PLR0914
+# ruff: ignore[too-many-locals]
+def compute_structure_stats(structures: list[Structure]) -> StructureStats:
     """
     Compute aggregated metrics over a list of structures in a single pass.
 
@@ -1217,12 +1219,13 @@ def untime_algorithm(algo: 'Algorithm') -> 'Algorithm':
         The same algorithm without timestamps.
 
     """
-    from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.transform.timing import untime_moves
 
     return algo.transform(untime_moves)
 
 
-def compute_structure(  # noqa: PLR0914
+def compute_structure(  # ruff: ignore[too-many-locals]
     algo: 'Algorithm',
     max_setup_len: int | None = None,
     min_score: float | None = None,

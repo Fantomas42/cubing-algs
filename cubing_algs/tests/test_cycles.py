@@ -27,7 +27,8 @@ def simulate_cycles(algorithm: Algorithm) -> int:
     return cycles
 
 
-class ComputeCyclesTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class ComputeCyclesTestCase(unittest.TestCase):
     """Test cases for the compute_cycles function."""
 
     def test_empty_algorithm(self) -> None:
@@ -294,7 +295,8 @@ class ComputeCyclesTestCase(unittest.TestCase):  # noqa: PLR0904
             'M', 'E', 'S', 'x', 'y', 'z',
         )
         moves = [base + turn for base in bases for turn in ('', "'", '2')]
-        generator = random.Random(10)  # noqa: S311
+        # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        generator = random.Random(10)
 
         for length in range(1, 7):
             for _ in range(100):

@@ -1,4 +1,4 @@
-# ruff: noqa: S311
+# ruff: file-ignore[suspicious-non-cryptographic-random-usage]
 """Tests for step-based scramble generation."""
 import unittest
 from random import Random

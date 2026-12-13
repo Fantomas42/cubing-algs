@@ -1324,7 +1324,7 @@ def compute_cubie_complexity(
     return complexity, approach
 
 
-def compute_impacts(  # noqa: PLR0914, PLR0915
+def compute_impacts(  # ruff: ignore[too-many-locals, too-many-statements]
         algorithm: 'Algorithm',
         size: int = DEFAULT_CUBE_SIZE,
 ) -> ImpactData:
@@ -1343,12 +1343,14 @@ def compute_impacts(  # noqa: PLR0914, PLR0915
         Cubie metrics and distance metrics are None for non-3x3x3.
 
     """
-    from cubing_algs.masks import compute_algorithm_mask  # noqa: PLC0415
-    from cubing_algs.solved_state import get_unique_facelets  # noqa: PLC0415
-    from cubing_algs.transform.degrip import degrip_moves  # noqa: PLC0415
-    from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
-    from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
-    from cubing_algs.vcube import VCube  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.masks import compute_algorithm_mask
+    from cubing_algs.solved_state import get_unique_facelets
+    from cubing_algs.transform.degrip import degrip_moves
+    from cubing_algs.transform.pause import unpause_moves
+    from cubing_algs.transform.timing import untime_moves
+    from cubing_algs.vcube import VCube
+    # ruff: enable[import-outside-top-level]
 
     cleaned_algorithm = algorithm.transform(
         unpause_moves,

@@ -1019,7 +1019,7 @@ class ClassifyCommutatorTestCase(unittest.TestCase):
         candidate = find_commutator(build_move_index(algo), 0, max_part_len=4)
 
         self.assertIsNotNone(candidate)
-        assert candidate is not None  # noqa: S101
+        assert candidate is not None  # ruff: ignore[assert]
         self.assertTrue(build_structure(algo, candidate).has_cancellations)
 
 
@@ -1852,7 +1852,7 @@ class CommutatorScoreBranchTestCase(unittest.TestCase):
         result = find_commutator(build_move_index(algo), 0, max_part_len=4)
 
         self.assertIsNotNone(result)
-        assert result is not None  # noqa: S101
+        assert result is not None  # ruff: ignore[assert]
         self.assertEqual(result.setup_len, 2)
         self.assertGreater(result.score, 15.0)
 

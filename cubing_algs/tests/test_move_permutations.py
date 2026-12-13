@@ -258,7 +258,8 @@ class TestMovePermutations(unittest.TestCase):
                             f'The move { move } has failed',
                         )
 
-                    except Exception as e:  # noqa: BLE001
+                    # ruff: ignore[catch-exception-or-base-exception]
+                    except Exception as e:
                         self.fail(f'The move { move } has failed: { e }')
 
     def test_specific_move_permutations_u(self) -> None:

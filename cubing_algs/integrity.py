@@ -165,7 +165,7 @@ class VCubeIntegrityChecker(ABC):
     @abstractmethod
     def face_center_colors(self) -> tuple[str, ...]:
         """
-        Return the center facelet characters for each face.
+        The center facelet characters for each face.
 
         Must be implemented by subclass.
         """

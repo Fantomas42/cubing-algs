@@ -96,7 +96,8 @@ def invert_moves_str(old_moves: str) -> str:
         The inverted algorithm string.
 
     """
-    from cubing_algs.parsing import parse_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.parsing import parse_moves
 
     algo = parse_moves(old_moves, trust_input=False)
 

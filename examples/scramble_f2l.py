@@ -123,7 +123,8 @@ def main() -> None:
     """Run the F2L scramble demo."""
     args = parse_args()
 
-    rng = Random(args.seed)  # noqa: S311
+    # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    rng = Random(args.seed)
 
     section(
         f'F2L Scrambles - Slots {", ".join(args.slots)}',

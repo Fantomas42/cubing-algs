@@ -73,7 +73,7 @@ class CaseCollection:
     @property
     def size(self) -> int:
         """
-        Return the number of cases in the collection.
+        The number of cases in the collection.
 
         Returns:
             Total number of cases

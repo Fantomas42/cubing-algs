@@ -94,7 +94,7 @@ FACE_DEFS: list[tuple[Facelet, Point3D, list[int], int]] = [
 ]
 
 
-class ImageDisplay(ModeDisplay):  # noqa: PLR0904
+class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
     """
     Handle image representation and generation.
 
@@ -158,7 +158,7 @@ class ImageDisplay(ModeDisplay):  # noqa: PLR0904
 
         return palette
 
-    def render(  # noqa: PLR0913
+    def render(  # ruff: ignore[too-many-parameters]
             self,
             *,
             mode: str = '',
@@ -237,7 +237,9 @@ class ImageDisplay(ModeDisplay):  # noqa: PLR0904
             mirror=final_layout == 'mirror',
         )
 
-    def render_cube(  # noqa: PLR0913, PLR0914, PLR0917
+    # ruff: ignore[too-many-parameters, too-many-locals]
+    # ruff: ignore[too-many-positional-parameters]
+    def render_cube(
             self,
             image_size: int,
             state: CubeFacelets,
@@ -353,7 +355,7 @@ class ImageDisplay(ModeDisplay):  # noqa: PLR0904
 
         return self.assemble_svg(image_size, face_groups)
 
-    def render_mirror(  # noqa: PLR0913
+    def render_mirror(  # ruff: ignore[too-many-parameters]
             self,
             image_size: int,
             state: CubeFacelets,
@@ -394,7 +396,7 @@ class ImageDisplay(ModeDisplay):  # noqa: PLR0904
             mirror=True,
         )
 
-    def render_top(  # noqa: PLR0914
+    def render_top(  # ruff: ignore[too-many-locals]
             self,
             image_size: int,
             state: CubeFacelets,
@@ -938,7 +940,8 @@ class ImageDisplay(ModeDisplay):  # noqa: PLR0904
             (row + 1) / n - (gap if row == n - 1 else inner_gap),
         )
 
-    def build_strip_group(  # noqa: PLR0913, PLR0917
+    # ruff: ignore[too-many-parameters, too-many-positional-parameters]
+    def build_strip_group(
             self,
             face_name: str,
             top_row: FaceFacelets,
@@ -1160,7 +1163,8 @@ class ImageDisplay(ModeDisplay):  # noqa: PLR0904
         return (x, y, z)
 
     @staticmethod
-    def strip_corners(  # noqa: PLR0913, PLR0917
+    # ruff: ignore[too-many-parameters, too-many-positional-parameters]
+    def strip_corners(
             layout: str,
             u_left: float,
             u_top: float,

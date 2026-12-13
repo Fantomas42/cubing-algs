@@ -49,7 +49,7 @@ def layer_number(digits: str) -> int:
     return int(digits)
 
 
-class Move(UserString):  # noqa: PLR0904
+class Move(UserString):  # ruff: ignore[too-many-public-methods]
     """
     Represents a single move in a Rubik's cube algorithm.
 
@@ -512,7 +512,7 @@ class Move(UserString):  # noqa: PLR0904
     @cached_property
     def inverted(self) -> 'Move':
         """
-        Get the inverted version of this move.
+        The inverted version of this move.
 
         For a clockwise move, returns the counter-clockwise version.
         For a counter-clockwise move, returns the clockwise version.
@@ -527,7 +527,7 @@ class Move(UserString):  # noqa: PLR0904
     @cached_property
     def doubled(self) -> 'Move':
         """
-        Get the doubled version of this move.
+        The doubled version of this move.
 
         For a single move, returns the double version (180° turn).
         For a double move, returns the single version.

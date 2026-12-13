@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 SCALAR_TYPES = frozenset({int, float, str, bool, type(None)})
 
 
-class Algorithm(UserList[Move]):  # noqa: PLR0904
+class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
     """
     Represents a sequence of Rubik's cube moves.
 
@@ -74,7 +74,8 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             An Algorithm object containing the parsed moves.
 
         """
-        from cubing_algs.parsing import parse_moves  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.parsing import parse_moves
 
         return parse_moves(moves, trust_input=trust_input)
 
@@ -318,7 +319,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
     @property
     def cycles(self) -> int:
         """
-        Get the number of times this algorithm must be applied
+        The number of times this algorithm must be applied
         to return a 3x3x3 cube to its solved state.
 
         This property calculates the "order" of the algorithm - how many times
@@ -532,10 +533,12 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             by the algorithm or '' when impact_mask is False.
 
         """
-        from cubing_algs.masks import compute_algorithm_mask  # noqa: PLC0415
-        from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
-        from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.masks import compute_algorithm_mask
+        from cubing_algs.transform.pause import unpause_moves
+        from cubing_algs.transform.timing import untime_moves
+        from cubing_algs.vcube import VCube
+        # ruff: enable[import-outside-top-level]
 
         self.validate_cube_size(size)
 
@@ -556,7 +559,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
 
         return cube, moved_facelets_mask
 
-    def show(  # noqa: PLR0913
+    def show(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
@@ -609,7 +612,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
 
         return cube
 
-    def image(  # noqa: PLR0913
+    def image(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
@@ -663,7 +666,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             distance=distance,
         )
 
-    def render(  # noqa: PLR0913
+    def render(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
@@ -717,7 +720,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             distance=distance,
         )
 
-    def view(  # noqa: PLR0913
+    def view(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
@@ -781,7 +784,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
 
         return cube
 
-    def animate(  # noqa: PLR0913
+    def animate(  # ruff: ignore[too-many-parameters]
             self,
             path: str | Path,
             size: int = DEFAULT_CUBE_SIZE,
@@ -825,7 +828,8 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             The paths written to: the GIF alone, or one per frame.
 
         """
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
         self.validate_cube_size(size)
 
@@ -864,9 +868,10 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             properties and analyses.
 
         """
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
-        def flatten(obj: Any) -> Any:  # noqa: ANN401
+        def flatten(obj: Any) -> Any:  # ruff: ignore[any-type]
             if type(obj) in SCALAR_TYPES:  # most leaves, cheapest check
                 return obj
             if isinstance(obj, VCube | Algorithm | Move):

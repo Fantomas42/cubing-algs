@@ -330,7 +330,8 @@ class TestScrambleEffectivenessByLength(unittest.TestCase):
 
     def test_very_long_scrambles(self) -> None:
         """Test edge cases with very long scrambles (50+ moves)."""
-        rng = Random(42)  # noqa: S311
+        # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        rng = Random(42)
         long_lengths = [50, 75, 100]
 
         for length in long_lengths:
@@ -463,10 +464,11 @@ class TestScrambleEffectivenessByLength(unittest.TestCase):
 class TestRNGParameter(unittest.TestCase):
     """Tests for random number generator parameter functionality."""
 
+    # ruff: disable[suspicious-non-cryptographic-random-usage]
     def test_scramble_deterministic_with_seed(self) -> None:
         """Test that scramble produces identical results with same seed."""
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         result1 = scramble(3, 15, rng=rng1)
         result2 = scramble(3, 15, rng=rng2)
@@ -484,8 +486,8 @@ class TestRNGParameter(unittest.TestCase):
 
     def test_scramble_different_seeds_produce_different_results(self) -> None:
         """Test scramble produces different results with different seeds."""
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(999)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(999)
 
         result1 = scramble(3, 15, rng=rng1)
         result2 = scramble(3, 15, rng=rng2)
@@ -508,8 +510,8 @@ class TestRNGParameter(unittest.TestCase):
 
     def test_scramble_with_options_and_seeded_rng(self) -> None:
         """Test scramble with options using seeded RNG."""
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         result1 = scramble(
             5,
@@ -539,8 +541,8 @@ class TestRNGParameter(unittest.TestCase):
 
     def test_scramble_automatic_iterations_with_seeded_rng(self) -> None:
         """Test scramble with automatic iterations using seeded RNG."""
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         result1 = scramble(3, rng=rng1)
         result2 = scramble(3, rng=rng2)
@@ -558,7 +560,7 @@ class TestRNGParameter(unittest.TestCase):
 
     def test_rng_state_advances_with_multiple_calls(self) -> None:
         """Test RNG state advances correctly with multiple sequential calls."""
-        rng = Random(42)  # noqa: S311
+        rng = Random(42)
 
         result1 = scramble(3, 5, rng=rng)
         result2 = scramble(3, 5, rng=rng)
@@ -584,11 +586,11 @@ class TestRNGParameter(unittest.TestCase):
         """Test that resetting RNG seed produces the same sequence again."""
         seed = 42
 
-        rng1 = Random(seed)  # noqa: S311
+        rng1 = Random(seed)
         result1_first = scramble(3, 10, rng=rng1)
         result1_second = scramble(3, 10, rng=rng1)
 
-        rng2 = Random(seed)  # noqa: S311
+        rng2 = Random(seed)
         result2_first = scramble(3, 10, rng=rng2)
 
         self.assertEqual(
@@ -604,8 +606,8 @@ class TestRNGParameter(unittest.TestCase):
 
     def test_rng_parameter_edge_case_very_short_scramble(self) -> None:
         """Test RNG parameter with very short scrambles."""
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         result1 = scramble(3, 1, rng=rng1)
         result2 = scramble(3, 1, rng=rng2)
@@ -623,8 +625,8 @@ class TestRNGParameter(unittest.TestCase):
 
     def test_rng_parameter_edge_case_very_long_scramble(self) -> None:
         """Test RNG parameter with very long scrambles."""
-        rng1 = Random(42)  # noqa: S311
-        rng2 = Random(42)  # noqa: S311
+        rng1 = Random(42)
+        rng2 = Random(42)
 
         iterations = 100
         result1 = scramble(3, iterations, rng=rng1)
@@ -647,8 +649,8 @@ class TestRNGParameter(unittest.TestCase):
 
         for cube_size in [2, 3, 4, 5, 6]:
             with self.subTest(cube_size=cube_size):
-                rng1 = Random(seed)  # noqa: S311
-                rng2 = Random(seed)  # noqa: S311
+                rng1 = Random(seed)
+                rng2 = Random(seed)
 
                 result1 = scramble(cube_size, 10, rng=rng1)
                 result2 = scramble(cube_size, 10, rng=rng2)
@@ -659,6 +661,7 @@ class TestRNGParameter(unittest.TestCase):
                     f'Same seed should produce identical '
                     f'scrambles for {cube_size}x{cube_size}x{cube_size}',
                 )
+    # ruff: enable[suspicious-non-cryptographic-random-usage]
 
     def test_default_rng_produces_different_results_each_call(self) -> None:
         """Test that default RNG produces different results on each call."""

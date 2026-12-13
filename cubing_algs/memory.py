@@ -435,7 +435,7 @@ def get_memory_rating(score: float) -> str:
     return 'Very Hard'
 
 
-def compute_memory(  # noqa: PLR0914
+def compute_memory(  # ruff: ignore[too-many-locals]
         algorithm: 'Algorithm',
         *,
         structure: 'StructureData | None' = None,

@@ -619,7 +619,8 @@ class TestComputeOppositeFaceManhattanDistance(unittest.TestCase):
                 )
 
 
-class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestComputeQTMDistance(unittest.TestCase):
     """Test the compute_qtm_distance function."""
 
     def setUp(self) -> None:
@@ -2244,7 +2245,8 @@ class TestRotationOnlyAlgorithms(unittest.TestCase):
                 )
 
 
-class TestComputeImpacts(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestComputeImpacts(unittest.TestCase):
     """Test the compute_impacts function."""
 
     def test_empty_algorithm_no_impact(self) -> None:
@@ -3200,7 +3202,8 @@ class TestAnalyzeCycles(unittest.TestCase):
         self.assertEqual(result.four_plus_cycles, 0)
 
 
-class TestClassifyPattern(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestClassifyPattern(unittest.TestCase):
     """Test the classify_pattern function."""
 
     def test_solved_state(self) -> None:

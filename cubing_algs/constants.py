@@ -364,8 +364,8 @@ LAYER_RANGE: RegexPattern = re.compile(r'(\d+)(?:-(\d+))?')
 
 SYMMETRY_M = {
     'F': 'F', 'S': 'S', 'z': 'z',
-    'U': 'U',           'y': 'y',  # noqa: E241
-    'R': 'L',           'x': 'x',  # noqa: E241
+    'U': 'U',           'y': 'y',  # ruff: ignore[multiple-spaces-after-comma]
+    'R': 'L',           'x': 'x',  # ruff: ignore[multiple-spaces-after-comma]
     'B': 'B',
     'L': 'R', 'M': 'M',
     'D': 'D', 'E': 'E',
@@ -373,8 +373,8 @@ SYMMETRY_M = {
 
 SYMMETRY_S = {
     'F': 'B', 'S': 'S', 'z': 'z',
-    'U': 'U',           'y': 'y',  # noqa: E241
-    'R': 'R',           'x': 'x',  # noqa: E241
+    'U': 'U',           'y': 'y',  # ruff: ignore[multiple-spaces-after-comma]
+    'R': 'R',           'x': 'x',  # ruff: ignore[multiple-spaces-after-comma]
     'B': 'F',
     'L': 'L', 'M': 'M',
     'D': 'D', 'E': 'E',
@@ -382,8 +382,8 @@ SYMMETRY_S = {
 
 SYMMETRY_E = {
     'F': 'F', 'S': 'S', 'z': 'z',
-    'U': 'D',           'y': 'y',  # noqa: E241
-    'R': 'R',           'x': 'x',  # noqa: E241
+    'U': 'D',           'y': 'y',  # ruff: ignore[multiple-spaces-after-comma]
+    'R': 'R',           'x': 'x',  # ruff: ignore[multiple-spaces-after-comma]
     'B': 'B',
     'L': 'L', 'M': 'M',
     'D': 'U', 'E': 'E',

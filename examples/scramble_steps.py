@@ -363,7 +363,8 @@ def main() -> None:
     args = parse_args()
 
     # Initialize RNG with seed
-    rng = Random(args.seed)  # noqa: S311
+    # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    rng = Random(args.seed)
 
     auf = args.auf
     orientation = args.orientation

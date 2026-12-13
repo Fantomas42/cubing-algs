@@ -14,6 +14,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from unittest import mock
@@ -238,7 +239,7 @@ class TestScreenshotPath(unittest.TestCase):
         self.assertTrue(path.name.startswith(SCREENSHOT_NAME[:12]))
 
 
-class TestViewer(unittest.TestCase):  # noqa: PLR0904
+class TestViewer(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for the state a viewer keeps, without any window."""
 
     def setUp(self) -> None:
@@ -385,7 +386,8 @@ class TestViewer(unittest.TestCase):  # noqa: PLR0904
         clock = FakeClock()
 
         with mock.patch(
-                'cubing_algs.display.gl.viewer.time.perf_counter', clock,
+                'cubing_algs.display.gl.viewer.time',
+                SimpleNamespace(perf_counter=clock),
         ):
             self.viewer.push('R')
 
@@ -442,7 +444,8 @@ class TestViewerAgedMoves(unittest.TestCase):
         clock = FakeClock(now=1.0)
 
         with mock.patch(
-                'cubing_algs.display.gl.viewer.time.perf_counter', clock,
+                'cubing_algs.display.gl.viewer.time',
+                SimpleNamespace(perf_counter=clock),
         ):
             self.viewer.push('R')
             self.viewer.push('U', age=0.1)
@@ -456,7 +459,8 @@ class TestViewerAgedMoves(unittest.TestCase):
         clock = FakeClock(now=1.0)
 
         with mock.patch(
-                'cubing_algs.display.gl.viewer.time.perf_counter', clock,
+                'cubing_algs.display.gl.viewer.time',
+                SimpleNamespace(perf_counter=clock),
         ):
             self.viewer.push('R', age=-1.0)
             self.viewer.push('U')

@@ -13,8 +13,8 @@ framebuffer of a window and into an offscreen one, which is the whole
 point of the backend. moderngl is imported lazily, as everywhere else in
 this sub-module.
 """
+from collections.abc import Generator
 from collections.abc import Iterable
-from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from dataclasses import field
@@ -606,7 +606,7 @@ class GpuTimer:
             return None
 
     @contextmanager
-    def timing(self) -> Iterator[None]:
+    def timing(self) -> Generator[None]:
         """
         Time what is drawn inside, and read what the last frame took.
 

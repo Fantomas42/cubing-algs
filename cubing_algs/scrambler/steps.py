@@ -98,7 +98,9 @@ SUPPORTED_STEPS: Final[list[str]] = [
 ]
 
 
-def generate_step_state(  # noqa: C901, PLR0912, PLR0914, PLR0915
+# ruff: ignore[complex-structure, too-many-branches, too-many-locals]
+# ruff: ignore[too-many-statements]
+def generate_step_state(
         step: str,
         rng: Random | None = None,
 ) -> CubeCubies:
@@ -435,7 +437,7 @@ def scramble_easy_cross(
     return scramble, solution
 
 
-def scramble_x_cross(  # noqa: PLR0914
+def scramble_x_cross(  # ruff: ignore[too-many-locals]
         difficulty: str = 'normal',
         slots: list[str] | None = None,
         rng: Random | None = None,

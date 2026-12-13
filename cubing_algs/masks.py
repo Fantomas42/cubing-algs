@@ -150,9 +150,11 @@ def compute_algorithm_mask(
           computing permutations by the caller.
 
     """
-    from cubing_algs.solved_state import get_unique_facelets  # noqa: PLC0415
-    from cubing_algs.transform.degrip import degrip_moves  # noqa: PLC0415
-    from cubing_algs.vcube import VCube  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.solved_state import get_unique_facelets
+    from cubing_algs.transform.degrip import degrip_moves
+    from cubing_algs.vcube import VCube
+    # ruff: enable[import-outside-top-level]
 
     unique_facelets = get_unique_facelets(size)
     deoriented_algo = degrip_moves(algorithm)

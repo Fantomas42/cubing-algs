@@ -91,7 +91,7 @@ class CaseData(TypedDict):
     sarah: NotRequired[dict[str, str]]
 
 
-class Case:  # noqa: PLR0904
+class Case:  # ruff: ignore[too-many-public-methods]
     """
     Represents a single cubing case with its algorithms and properties.
 
@@ -203,7 +203,7 @@ class Case:  # noqa: PLR0904
 
     @cached_property
     def setup_algorithms(self) -> list[Algorithm]:
-        """Return setup algorithms."""
+        """The setup algorithms."""
         return [
             algorithm.transform(invert_moves)
             for algorithm in self.algorithms
@@ -259,7 +259,7 @@ class Case:  # noqa: PLR0904
 
     @cached_property
     def pretty_name(self) -> str:
-        """Return pretty name for case."""
+        """The pretty name of the case."""
         name = self.name
         if self.aliases:
             name += f' ({ self.aliases[0] })'
@@ -267,7 +267,7 @@ class Case:  # noqa: PLR0904
 
     @cached_property
     def cubing_fache_url(self) -> str:
-        """Return cubing.fache.fr URL."""
+        """The cubing.fache.fr URL."""
         if (
                 self.method == 'CFOP'
                 and self.step in {'OLL', 'PLL', 'F2L', 'AF2L'}

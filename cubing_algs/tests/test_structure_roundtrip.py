@@ -10,7 +10,8 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.structure import compress
 
 
-class CompressionRoundTripTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class CompressionRoundTripTestCase(unittest.TestCase):
     """Test that compressed algorithms round-trip correctly."""
 
     def test_simple_commutator_roundtrip(self) -> None:

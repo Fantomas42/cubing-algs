@@ -1,4 +1,4 @@
-# ruff: noqa: S311
+# ruff: file-ignore[suspicious-non-cryptographic-random-usage]
 """Tests for scrambler piece manipulation functions."""
 import unittest
 from random import Random
@@ -264,7 +264,8 @@ class TestOrientCorners(unittest.TestCase):
 
     def test_orient_pieces_no_buffer_fallback(self) -> None:
         """Test orient_pieces with no buffer."""
-        from cubing_algs.scrambler.pieces import orient_pieces  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.scrambler.pieces import orient_pieces
 
         # Start with valid constraint: sum([1, 2]) = 3 % 3 = 0
         # After orienting pieces [0] to 0, total = 1

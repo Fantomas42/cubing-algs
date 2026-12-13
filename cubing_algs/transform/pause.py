@@ -49,10 +49,10 @@ def pause_moves(
         threshold = speed * factor
 
         previous_time = old_moves[0].timed
-        assert previous_time is not None  # noqa: S101
+        assert previous_time is not None  # ruff: ignore[assert]
         for move in old_moves:
             time = move.timed
-            assert time is not None  # noqa: S101
+            assert time is not None  # ruff: ignore[assert]
             delta = time - previous_time
 
             if delta > threshold:

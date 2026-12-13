@@ -54,7 +54,7 @@ def stat(label: str, value: object, *, color: str = FG_CYAN) -> None:
     print(f'{label_part} {value_part}')
 
 
-def show_structure(algorithm: str) -> None:  # noqa: PLR0915
+def show_structure(algorithm: str) -> None:  # ruff: ignore[too-many-statements]
     """Display comprehensive structure analysis for an algorithm."""
     header(f'Algorithm: {algorithm}')
 
