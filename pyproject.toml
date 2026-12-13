@@ -37,9 +37,10 @@ repository = "https://github.com/Fantomas42/cubing-algs"
 dev = [
     "ruff>=0.16",
     "mypy",
-    "pytest",
+    "pytest>=9.1",
     "pytest-benchmark",
     "pytest-cov",
+    "pytest-xdist",
     "nbval",
     "pillow",
 ]

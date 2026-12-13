@@ -9,6 +9,7 @@ Also tests the floors the extras put on dependencies with known
 vulnerabilities.
 """
 import re
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -24,9 +25,30 @@ TYPED_MARKER = 'py.typed'
 JUPYTERLAB_FLOOR = (4, 5, 11)
 
 
-def data_files() -> list[Path]:
+def is_cache(path: Path) -> bool:
     """
-    List the data files of the package, relative to it.
+    Tell whether a file lies in the cache of a tool.
+
+    Args:
+        path: A file, relative to the package.
+
+    Returns:
+        True under __pycache__ or a hidden directory, where tools
+        such as mypy, ruff or pytest keep their caches.
+
+    """
+    return any(
+        part == '__pycache__' or part.startswith('.')
+        for part in path.parent.parts
+    )
+
+
+def data_files(root: Path = PACKAGE) -> list[Path]:
+    """
+    List the data files of a package, relative to it.
+
+    Args:
+        root: The directory of the package.
 
     Returns:
         Every file that is neither code, a build product,
@@ -34,12 +56,12 @@ def data_files() -> list[Path]:
 
     """
     return sorted(
-        path.relative_to(PACKAGE)
-        for path in PACKAGE.rglob('*')
+        path.relative_to(root)
+        for path in root.rglob('*')
         if path.is_file()
         and path.suffix not in CODE_SUFFIXES
         and path.name != TYPED_MARKER
-        and '__pycache__' not in path.parts
+        and not is_cache(path.relative_to(root))
     )
 
 
@@ -74,6 +96,26 @@ class TestPackageData(unittest.TestCase):
         self.assertIn('extensions/rotate.pyi', files)
         self.assertIn('tests/fixtures/rotate_permutations.json', files)
         self.assertIn('tests/fixtures/structure_golden.json', files)
+
+    def test_tool_caches_are_skipped(self) -> None:
+        """Test that the caches of the tools are not data files."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in (
+                    'cases/OLL/OLL.json',
+                    '__pycache__/move.cpython-312.pyc',
+                    '.mypy_cache/3.12/move.meta.json',
+                    '.ruff_cache/0.16.0/12345',
+                    'tests/.pytest_cache/v/cache/nodeids',
+            ):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('')
+
+            self.assertEqual(
+                data_files(root),
+                [Path('cases/OLL/OLL.json')],
+            )
 
 
 class TestExtrasFloors(unittest.TestCase):
