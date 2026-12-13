@@ -227,7 +227,7 @@ class VCubeDisplay(ModeDisplay):
                 'hidden_adjacent' if adjacent else 'hidden'
             ]
         else:
-            face_key = facelet
+            face_key: str = facelet
             if adjacent:
                 face_key += '_adjacent'
             elif mask == '0':

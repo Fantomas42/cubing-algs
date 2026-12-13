@@ -16,7 +16,7 @@ PYPROJECT = Path(__file__).parent.parent.parent / 'pyproject.toml'
 # First ruff to read the suppressions written by rule name
 NAMED_SUPPRESSIONS_RUFF = (0, 16)
 
-RUFF_FLOOR = re.compile(r'ruff\s*>=\s*(\d+)\.(\d+)')
+RUFF_VERSION = re.compile(r'ruff\s*(?:==|>=)\s*(\d+)\.(\d+)(?:\.\d+)?')
 
 
 class TestLintConfiguration(unittest.TestCase):
@@ -37,11 +37,11 @@ class TestLintConfiguration(unittest.TestCase):
     def test_ruff_reads_named_suppressions(self) -> None:
         """Test that the dev extra asks for a ruff reading rule names."""
         dev = self.config['project']['optional-dependencies']['dev']
-        floors = [
+        versions = [
             (int(match[1]), int(match[2]))
             for requirement in dev
-            if (match := RUFF_FLOOR.fullmatch(requirement))
+            if (match := RUFF_VERSION.fullmatch(requirement))
         ]
 
-        self.assertEqual(len(floors), 1, f'no ruff floor in { dev }')
-        self.assertGreaterEqual(floors[0], NAMED_SUPPRESSIONS_RUFF)
+        self.assertEqual(len(versions), 1, f'no ruff version in { dev }')
+        self.assertGreaterEqual(versions[0], NAMED_SUPPRESSIONS_RUFF)

@@ -35,14 +35,14 @@ repository = "https://github.com/Fantomas42/cubing-algs"
 
 [project.optional-dependencies]
 dev = [
-    "ruff>=0.16",
-    "mypy",
-    "pytest>=9.1",
-    "pytest-benchmark",
-    "pytest-cov",
-    "pytest-xdist",
-    "nbval",
-    "pillow",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-benchmark==5.3.1",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.9.0",
+    "nbval==0.11.0",
+    "pillow==13.0.0",
 ]
 notebooks = [
     "jupyterlab>=4.5.11",
