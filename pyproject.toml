@@ -64,7 +64,11 @@ ext-modules = [
 ]
 
 [tool.setuptools.package-data]
-cubing_algs = ["cases/*/*.json"]
+cubing_algs = [
+    "cases/*/*.json",
+    "extensions/*.pyi",
+    "tests/fixtures/*.json",
+]
 
 [tool.ruff]
 line-length = 80
