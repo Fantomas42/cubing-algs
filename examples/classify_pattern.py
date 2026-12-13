@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Compare classify_pattern() results across multiple algorithms."""
 import sys
 from typing import NamedTuple

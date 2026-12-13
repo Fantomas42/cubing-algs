@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """Tests for the image encoding of the GPU rendering backend."""
 import io
 import struct

@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate OLL (Orient Last Layer) visualization mode."""
 from cubing_algs.vcube import VCube
 

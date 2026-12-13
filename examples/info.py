@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Display a text resume of an algorithm based on its to_dict() data."""
 import argparse
 import json

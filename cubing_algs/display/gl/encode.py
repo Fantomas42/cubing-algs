@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 Image encoding for the GPU rendering backend.
 

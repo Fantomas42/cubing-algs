@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate all available visual effects for cube display."""
 from cubing_algs.display.effects import EFFECTS
 from cubing_algs.vcube import VCube

@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate cube pattern visualization using predefined letter patterns."""
 from cubing_algs.patterns import ALPHABET
 from cubing_algs.patterns import get_letter

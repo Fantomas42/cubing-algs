@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """Tests for the context creation of the GPU rendering backend."""
 import importlib
 import os

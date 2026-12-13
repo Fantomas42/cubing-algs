@@ -19,6 +19,9 @@ FACE_POSITIONS = {
     5: [1, 3],
 }
 
+# Shine above which a facelet turns to a bright metallic highlight
+METALLIC_HIGHLIGHT_THRESHOLD = 0.5
+
 type RGB = tuple[int, int, int]
 
 type EffectFunction = Callable[[RGB, RGB, int, int], tuple[RGB, RGB]]
@@ -329,7 +332,7 @@ def chrome(
 
     metallic = kw.get('metallic', 0.5)
 
-    if shine_factor > 0.5:  # noqa: PLR2004
+    if shine_factor > METALLIC_HIGHLIGHT_THRESHOLD:
         # Bright metallic highlight
         r = min(255, max(0, int(r * (1 - metallic) + 255 * metallic)))
         g = min(255, max(0, int(g * (1 - metallic) + 255 * metallic)))

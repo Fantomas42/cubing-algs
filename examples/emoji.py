@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate emoji facelet display mode for cube visualization."""
 from cubing_algs.annotations import CubeFacelets
 from cubing_algs.annotations import CubeMask

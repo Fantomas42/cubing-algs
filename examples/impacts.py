@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate comprehensive algorithm impact analysis."""
 import sys
 from typing import TYPE_CHECKING

@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate comprehensive algorithm ergonomics analysis."""
 import sys
 

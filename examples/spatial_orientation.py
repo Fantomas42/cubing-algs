@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """
 Demonstrate preservation of the cube spatial orientation
 when serializing/deserializing facelets to cubies.

@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """
 Example usage of scramble_easy_cross() function.
 

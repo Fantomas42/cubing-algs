@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate F2L (First Two Layers) visualization with special cases."""
 from cubing_algs.vcube import VCube
 

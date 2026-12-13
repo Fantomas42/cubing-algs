@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate algorithm visualization with different display options."""
 from cubing_algs.parsing import parse_moves
 

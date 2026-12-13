@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 The glfw host of the interactive viewer.
 

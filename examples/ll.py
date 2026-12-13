@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate PLL (Permute Last Layer) visualization mode."""
 from cubing_algs.vcube import VCube
 

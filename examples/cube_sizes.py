@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate cube visualization for different cube sizes."""
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube

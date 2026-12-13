@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 Tests for what a frame of the viewer costs, and how it is told.
 

@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 Tests for the public API of the GPU rendering backend.
 

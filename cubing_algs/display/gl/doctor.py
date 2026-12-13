@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 Diagnostic of the GPU rendering backend.
 

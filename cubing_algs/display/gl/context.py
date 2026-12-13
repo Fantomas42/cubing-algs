@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 Creation of the OpenGL context, headless or attached to a window.
 

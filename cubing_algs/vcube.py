@@ -315,11 +315,11 @@ class VCube(VCubeIntegrityChecker):  # noqa: PLR0904
 
         """
         if strict:
-            return self._state == other_cube._state  # noqa: SLF001
+            return self._state == other_cube.state
 
         oriented_copy = other_cube.oriented_copy(self.orientation)
 
-        return self._state == oriented_copy._state  # noqa: SLF001
+        return self._state == oriented_copy.state
 
     def rotate(
             self,

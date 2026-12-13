@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """
 Generate a stickering demo gallery, mirroring cubing.js' cube3d-stickering.
 

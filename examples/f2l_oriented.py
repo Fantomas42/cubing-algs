@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate F2L visualization with different cube orientations."""
 import argparse
 

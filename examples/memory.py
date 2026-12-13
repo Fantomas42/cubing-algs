@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate comprehensive algorithm memorability analysis."""
 from cubing_algs.algorithm import Algorithm
 

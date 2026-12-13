@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Compare the evolution of piece types across different cube sizes."""
 import argparse
 from collections import Counter

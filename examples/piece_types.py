@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate facelet piece types for different cube sizes."""
 import argparse
 from collections import Counter

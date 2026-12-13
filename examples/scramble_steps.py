@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """
 Example usage of step-based scramble generation functions.
 

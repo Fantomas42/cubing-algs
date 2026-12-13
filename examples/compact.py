@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate compact facelet display mode for cube visualization."""
 from cubing_algs.vcube import VCube
 

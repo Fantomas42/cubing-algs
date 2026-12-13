@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate cross visualization mode for CFOP method."""
 from cubing_algs.vcube import VCube
 

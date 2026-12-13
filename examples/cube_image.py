@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """
 Generate an SVG image of the cube.
 

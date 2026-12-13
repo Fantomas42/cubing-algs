@@ -32,6 +32,9 @@ from cubing_algs.vcube import VCube
 
 PARITY_BUFFER_SIZE = 2
 
+# Chance that a parity fix swaps two corners rather than two edges
+CORNER_PARITY_FIX_CHANCE = 0.5
+
 
 def cubies_to_scramble(cubies: CubeCubies) -> Algorithm:
     """
@@ -67,6 +70,22 @@ def swap_pieces(
     """
     perm[idx_a], perm[idx_b] = perm[idx_b], perm[idx_a]
     orient[idx_a], orient[idx_b] = orient[idx_b], orient[idx_a]
+
+
+def swap_keeps_unsolved(perm: Permutation, idx_a: int, idx_b: int) -> bool:
+    """
+    Tell whether swapping two pieces leaves both of them unsolved.
+
+    Args:
+        perm: Permutation array (cp or ep).
+        idx_a: First index to swap.
+        idx_b: Second index to swap.
+
+    Returns:
+        True if neither piece lands on its own slot after the swap.
+
+    """
+    return perm[idx_b] != idx_a and perm[idx_a] != idx_b
 
 
 def shuffle_in_place(
@@ -168,7 +187,7 @@ def random_permutation(
         if len(corners) == 0:
             # No corners - must swap edges
             swap_pieces(ep, eo, edges[0], edges[1])
-        elif len(edges) == 0 or rng.random() < 0.5:  # noqa: PLR2004
+        elif len(edges) == 0 or rng.random() < CORNER_PARITY_FIX_CHANCE:
             # Swap corners
             swap_pieces(cp, co, corners[0], corners[1])
         else:
@@ -412,7 +431,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         for j in range(i + 1, len(corners)):
             other_idx = corners[j]
             # Make sure swapping doesn't solve either piece
-            if cp[other_idx] != idx and cp[idx] != other_idx:  # pragma: no branch # noqa: E501
+            if swap_keeps_unsolved(cp, idx, other_idx):  # pragma: no branch
                 swap_pieces(cp, co, idx, other_idx)
                 even_swaps = not even_swaps
                 swapped = True
@@ -421,7 +440,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         # Try buffer corners if no swap found
         if not swapped:
             for other_idx in buffer_corners:  # pragma: no branch
-                if cp[other_idx] != idx and cp[idx] != other_idx:  # pragma: no branch # noqa: E501
+                if swap_keeps_unsolved(cp, idx, other_idx):  # pragma: no branch
                     swap_pieces(cp, co, idx, other_idx)
                     even_swaps = not even_swaps
                     break
@@ -436,7 +455,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         for j in range(i + 1, len(edges)):
             other_idx = edges[j]
             # Make sure swapping doesn't solve either piece
-            if ep[other_idx] != idx and ep[idx] != other_idx:  # pragma: no branch # noqa: E501
+            if swap_keeps_unsolved(ep, idx, other_idx):  # pragma: no branch
                 swap_pieces(ep, eo, idx, other_idx)
                 even_swaps = not even_swaps
                 swapped = True
@@ -445,7 +464,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         # Try buffer edges if no swap found
         if not swapped:
             for other_idx in buffer_edges:  # pragma: no branch
-                if ep[other_idx] != idx and ep[idx] != other_idx:  # pragma: no branch # noqa: E501
+                if swap_keeps_unsolved(ep, idx, other_idx):  # pragma: no branch
                     swap_pieces(ep, eo, idx, other_idx)
                     even_swaps = not even_swaps
                     break

@@ -1,3 +1,4 @@
+# ruff: file-ignore[import-outside-top-level]
 """
 Renderer of the GPU rendering backend.
 

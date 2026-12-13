@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate all available letter styles for cube display."""
 import argparse
 

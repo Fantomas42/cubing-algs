@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Display an algorithm with highlighted trigger patterns."""
 import argparse
 import re

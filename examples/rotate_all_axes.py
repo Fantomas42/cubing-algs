@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Generate an HTML file showing the cube rotating on X, Y, and Z axes."""
 import argparse
 import time

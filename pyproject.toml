@@ -35,7 +35,7 @@ repository = "https://github.com/Fantomas42/cubing-algs"
 
 [project.optional-dependencies]
 dev = [
-    "ruff",
+    "ruff>=0.16",
     "mypy",
     "pytest",
     "pytest-benchmark",
@@ -89,12 +89,6 @@ ignore = [
     "D212",
     "TD003",
 ]
-
-[tool.ruff.lint.per-file-ignores]
-"*.ipynb" = ["T201"]
-"examples/*.py" = ["T201"]
-"cubing_algs/display/gl/*.py" = ["PLC0415"]
-"cubing_algs/tests/test_display_gl_*.py" = ["PLC0415"]
 
 [tool.ruff.format]
 quote-style = "single"

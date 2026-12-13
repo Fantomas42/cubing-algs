@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate various cube masks for highlighting specific pieces."""
 from cubing_algs.masks import CENTERS_MASK
 from cubing_algs.masks import CORNERS_MASK

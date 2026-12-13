@@ -29,6 +29,7 @@ from cubing_algs.scrambler.pieces import random_orientation
 from cubing_algs.scrambler.pieces import random_permutation
 from cubing_algs.scrambler.pieces import scramble_with_piece_constraints
 from cubing_algs.scrambler.pieces import shuffle_in_place
+from cubing_algs.scrambler.pieces import swap_keeps_unsolved
 from cubing_algs.scrambler.pieces import swap_pieces
 from cubing_algs.vcube import VCube
 
@@ -565,6 +566,28 @@ class TestSwapPieces(unittest.TestCase):
         self.assertEqual(perm[7], 0)
         self.assertEqual(orient[0], 2)
         self.assertEqual(orient[7], 0)
+
+
+class TestSwapKeepsUnsolved(unittest.TestCase):
+    """Tests for swap_keeps_unsolved function."""
+
+    def test_swap_of_two_unrelated_pieces(self) -> None:
+        """Test a swap solving neither piece."""
+        perm = [2, 3, 0, 1]
+
+        self.assertTrue(swap_keeps_unsolved(perm, 0, 1))
+
+    def test_swap_solving_the_first_piece(self) -> None:
+        """Test a swap bringing the first piece home."""
+        perm = [1, 2, 0, 3]
+
+        self.assertFalse(swap_keeps_unsolved(perm, 0, 2))
+
+    def test_swap_solving_the_second_piece(self) -> None:
+        """Test a swap bringing the second piece home."""
+        perm = [2, 0, 1, 3]
+
+        self.assertFalse(swap_keeps_unsolved(perm, 0, 2))
 
 
 class TestShuffleInPlace(unittest.TestCase):

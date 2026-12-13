@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """Demonstrate various color palettes for cube visualization."""
 import argparse
 

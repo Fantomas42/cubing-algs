@@ -1,3 +1,4 @@
+# ruff: file-ignore[print]
 """
 Example usage of scramble_f2l() function.
 
