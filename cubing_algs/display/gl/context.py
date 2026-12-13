@@ -187,8 +187,17 @@ def select_glfw_variant() -> None:
     pyGLFW picks its variant at import time, from the session type, and
     moderngl cannot attach to a Wayland context. Doing nothing here would
     mean a working window holding a context nobody can talk to.
+
+    ``XDG_SESSION_TYPE`` is what pyGLFW itself reads, and is enough on
+    its own: a terminal keeping it without ``WAYLAND_DISPLAY`` still
+    gets the Wayland library. ``WAYLAND_DISPLAY`` covers the reverse,
+    a Wayland socket reached from a session typed otherwise.
     """
-    if os.environ.get('WAYLAND_DISPLAY'):
+    wayland = (
+        os.environ.get('WAYLAND_DISPLAY')
+        or os.environ.get('XDG_SESSION_TYPE') == 'wayland'
+    )
+    if wayland:
         os.environ.setdefault(
             GLFW_VARIANT_ENVIRONMENT,
             GLFW_VARIANT_FALLBACK,

@@ -390,6 +390,35 @@ class TestSelectGlfwVariant(unittest.TestCase):
 
             self.assertNotIn(GLFW_VARIANT_ENVIRONMENT, os.environ)
 
+    def test_wayland_session_without_display_selects_x11(self) -> None:
+        """
+        Test that the session type alone falls back on the X11 variant.
+
+        pyGLFW picks its Wayland library on ``XDG_SESSION_TYPE`` and never
+        reads ``WAYLAND_DISPLAY``: a terminal keeping the first without
+        the second (a tmux started outside the session, a user service)
+        got the Wayland variant, and a window refused with a diagnosis
+        blaming an import of glfw that never happened.
+        """
+        environment = {'XDG_SESSION_TYPE': 'wayland'}
+
+        with mock.patch.dict(os.environ, environment, clear=True):
+            select_glfw_variant()
+
+            self.assertEqual(
+                os.environ[GLFW_VARIANT_ENVIRONMENT],
+                GLFW_VARIANT_FALLBACK,
+            )
+
+    def test_x11_session_type_is_left_untouched(self) -> None:
+        """Test that a session type other than Wayland sets nothing."""
+        environment = {'XDG_SESSION_TYPE': 'x11', 'DISPLAY': ':0'}
+
+        with mock.patch.dict(os.environ, environment, clear=True):
+            select_glfw_variant()
+
+            self.assertNotIn(GLFW_VARIANT_ENVIRONMENT, os.environ)
+
 
 class TestDescribe(unittest.TestCase):
     """Tests for describe function."""

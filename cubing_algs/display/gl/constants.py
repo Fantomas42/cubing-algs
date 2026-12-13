@@ -36,7 +36,8 @@ WINDOW_LIBRARIES: tuple[str | None, ...] = (None, 'libGL.so.1')
 
 # glcontext, the loader behind moderngl, can only attach to a context
 # through GLX or WGL: it has no way to detect a Wayland one. On a
-# Wayland session, glfw is therefore asked for its X11 variant, which
+# Wayland session (WAYLAND_DISPLAY set, or XDG_SESSION_TYPE=wayland, the
+# one pyGLFW reads), glfw is therefore asked for its X11 variant, which
 # goes through XWayland. Set PYGLFW_LIBRARY_VARIANT yourself to override.
 GLFW_VARIANT_ENVIRONMENT = 'PYGLFW_LIBRARY_VARIANT'
 GLFW_VARIANT_FALLBACK = 'x11'
