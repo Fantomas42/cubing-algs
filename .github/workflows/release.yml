@@ -14,7 +14,7 @@ jobs:
     needs: Checks
     runs-on: "ubuntu-latest"
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
     - name: Check the tag against __version__
       run: |
         version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" cubing_algs/__init__.py)
@@ -23,7 +23,7 @@ jobs:
           exit 1
         fi
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: 3.12
     - name: Install dependencies
@@ -38,7 +38,7 @@ jobs:
         python -m pip install build==1.6.1
         python -m build --sdist
     - name: Build and test the wheels
-      uses: pypa/cibuildwheel@v4.4.0
+      uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
       env:
         CIBW_TEST_COMMAND: >-
           python -c "from cubing_algs import VCube; cube = VCube();
@@ -47,7 +47,7 @@ jobs:
       with:
         output-dir: dist
     - name: Keep the packages for the publication
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: dist
         path: dist/
@@ -61,11 +61,11 @@ jobs:
       name: pypi
       url: https://pypi.org/p/cubing-algs
     steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: dist
         path: dist/
     - name: Publish release to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         skip-existing: true

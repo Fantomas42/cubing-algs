@@ -1,4 +1,5 @@
 """Tests for the GitHub workflows guarding the repository."""
+import re
 import unittest
 from pathlib import Path
 
@@ -7,6 +8,12 @@ GITHUB = Path(__file__).parents[2] / '.github'
 WORKFLOWS = GITHUB / 'workflows'
 
 CALL = 'uses: ./.github/workflows/checks.yml'
+
+USES = re.compile(r'^\s*(?:- )?uses: (\S+)(.*)$', re.MULTILINE)
+
+PINNED = re.compile(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40}$')
+
+JOB = re.compile(r'^  ([\w-]+):$', re.MULTILINE)
 
 
 def read_workflow(name: str) -> str:
@@ -21,6 +28,27 @@ def read_workflow(name: str) -> str:
 
     """
     return (WORKFLOWS / name).read_text(encoding='utf-8')
+
+
+def split_jobs(workflow: str) -> dict[str, str]:
+    """
+    Split the jobs of a workflow into their own texts.
+
+    Args:
+        workflow: The content of the workflow.
+
+    Returns:
+        The text of each job, by its name.
+
+    """
+    jobs = workflow[workflow.index('\njobs:\n'):]
+    names = list(JOB.finditer(jobs))
+    ends = [match.start() for match in names[1:]] + [len(jobs)]
+
+    return {
+        match.group(1): jobs[match.end():end]
+        for match, end in zip(names, ends, strict=True)
+    }
 
 
 @unittest.skipUnless(
@@ -70,3 +98,26 @@ class TestWorkflows(unittest.TestCase):
 
         self.assertIn(CALL, release)
         self.assertIn('needs: Checks', release)
+
+    def test_actions_pinned_by_sha(self) -> None:
+        """Test that each outer action is pinned by a commit, tag noted."""
+        for path in WORKFLOWS.glob('*.yml'):
+            for ref, comment in USES.findall(read_workflow(path.name)):
+                if ref.startswith('./'):
+                    continue
+                with self.subTest(workflow=path.name, action=ref):
+                    self.assertRegex(ref, PINNED)
+                    self.assertRegex(comment, r'^ # v\d')
+
+    def test_only_publish_holds_id_token(self) -> None:
+        """Test that the job holding the PyPI token runs no installed code."""
+        release = read_workflow('release.yml')
+        jobs = split_jobs(release)
+
+        self.assertEqual(release.count('id-token'), 1)
+        self.assertIn('id-token: write', jobs['Publish'])
+        self.assertNotIn('run:', jobs['Publish'])
+        self.assertEqual(
+            [ref.split('@')[0] for ref, _ in USES.findall(jobs['Publish'])],
+            ['actions/download-artifact', 'pypa/gh-action-pypi-publish'],
+        )
