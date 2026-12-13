@@ -10,16 +10,18 @@ on:
 jobs:
   Checks:
     uses: ./.github/workflows/checks.yml
-  Release:
+  Build:
     needs: Checks
     runs-on: "ubuntu-latest"
-    permissions:
-      id-token: write
-    environment:
-      name: pypi
-      url: https://pypi.org/p/cubing-algs
     steps:
     - uses: actions/checkout@v7
+    - name: Check the tag against __version__
+      run: |
+        version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" cubing_algs/__init__.py)
+        if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          echo "::error::Tag $GITHUB_REF_NAME does not match __version__ '$version'"
+          exit 1
+        fi
     - name: Set up Python
       uses: actions/setup-python@v7
       with:
@@ -31,10 +33,39 @@ jobs:
     - name: Running the tests
       run: |
         pytest cubing_algs
-    - name: Build packages
+    - name: Build the source distribution
       run: |
-        python -m pip install build cibuildwheel
+        python -m pip install build==1.6.1
         python -m build --sdist
-        python -m cibuildwheel --output-dir dist
+    - name: Build and test the wheels
+      uses: pypa/cibuildwheel@v4.4.0
+      env:
+        CIBW_TEST_COMMAND: >-
+          python -c "from cubing_algs import VCube; cube = VCube();
+          cube.rotate('R'); assert not cube.is_solved;
+          cube.rotate('R R R'); assert cube.is_solved"
+      with:
+        output-dir: dist
+    - name: Keep the packages for the publication
+      uses: actions/upload-artifact@v4
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+  Publish:
+    needs: Build
+    runs-on: "ubuntu-latest"
+    permissions:
+      id-token: write
+    environment:
+      name: pypi
+      url: https://pypi.org/p/cubing-algs
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: dist
+        path: dist/
     - name: Publish release to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        skip-existing: true

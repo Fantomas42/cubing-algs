@@ -1104,3 +1104,8 @@ mypy --strict cubing_algs
 # Linting
 ruff check cubing_algs
 ```
+
+Publishing a version is described in
+[RELEASING.md](https://github.com/Fantomas42/cubing-algs/blob/develop/RELEASING.md),
+and the changes of each version in
+[CHANGELOG.md](https://github.com/Fantomas42/cubing-algs/blob/develop/CHANGELOG.md).

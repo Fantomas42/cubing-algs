@@ -1,0 +1,74 @@
+# Changelog
+
+Notable changes of cubing-algs, newest first. How a version is published
+is described in [RELEASING.md](RELEASING.md).
+
+## Unreleased
+
+Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
+
+### Changed (may break callers)
+
+- `parse_moves_cfop` is renamed `parse_moves_last_layer`.
+- The memory analysis scores from 0.0 to 1.0, higher meaning easier to
+  memorize (it was 0 to 100, lower meaning easier);
+  `face_diversity_score` is renamed `face_familiarity_score`.
+- The C extension is one module, `cubing_algs.extensions.rotate`, for
+  every cube size, in place of `rotate_2x2x2`, `rotate_3x3x3` and
+  `rotate_dynamic`.
+- The AF2L cases no longer give a probability: the uniform 1/42 they
+  claimed summed to 131 %.
+
+### Added
+
+- GPU rendering in `cubing_algs.display.gl` (`opengl` extra): PNG
+  pictures, GIF animations and an interactive viewer, reached through
+  `VCube.render()` / `.view()` / `.animate()` and the same three on
+  `Algorithm`; masks that hide centers, corners or edges, an exploded
+  view, the ballcore style, orientation tracking from a gyroscope.
+- A command line, `python -m cubing_algs`: `parse`, `metrics`, `apply`,
+  `animate`, `transform`, `cases`, `case` and `info` (the whole
+  analysis as JSON).
+- Display masks: oriented pieces, EO, L6EO, L10P, F2L by slot,
+  alternate F2L and AF2L, reviewed CLL, ELL and last layer modes;
+  dimmed facelets lose luminance instead of becoming transparent.
+- A mirror mode for the isometric SVG/PNG pictures.
+- Python 3.13 and 3.14 are supported and tested.
+
+### Improved
+
+- Ergonomics: triggers integrated, a temporal model, hand dominance
+  made symmetric; timed algorithms handled by the ergonomics, memory
+  and structure analyses.
+- Speed: a faster analysis layer and C extension, `optimize_triple_moves`
+  and the undo of moves.
+- Case data: new and refined OLL, PLL, F2L and AF2L algorithms; every
+  case algorithm solves its own case; the Winter and Summer Variation
+  preparations are no longer swapped.
+- Typing: full type hints, checked by `mypy --strict` and pyright.
+
+### Fixed
+
+- Parsing: listed moves are joined with a space, the layer prefix of a
+  move is validated as the native kernel does, refused input is escaped
+  in logs and error messages.
+- `VCube`: `undo(0)` is a no-op, `to_algorithm` brings a rotated source
+  back to UF, the facelets are checked before reaching kociemba,
+  `check_moves` joins the logged moves with a space.
+- Bounded work: the cache of `Move` instances, the slopes of structure
+  detection and the bracket expansion have a ceiling.
+- Scrambles spare the constrained pieces; cycles are counted up to a
+  whole cube rotation.
+
+### Tooling
+
+- The CI runs weekly, mypy and ruff block it, Dependabot watches the
+  actions; the GL tests are skipped without the `opengl` extra.
+- The release checks the tag against `__version__`, tests the built
+  wheels, and publishes from a separate job that can be run again.
+
+## 1.0.20 and earlier
+
+No changelog was kept. Each version is a git tag, `v1.0.20` down to the
+first: `git log v1.0.19..v1.0.20` lists the changes of `1.0.20`, and
+`git tag --list 'v*'` lists the versions.
