@@ -1,6 +1,8 @@
 """Tests for algorithm parsing functions."""
+import ast
 import unicodedata
 import unittest
+from pathlib import Path
 
 from cubing_algs.exceptions import InvalidBracketError
 from cubing_algs.exceptions import InvalidMoveError
@@ -12,6 +14,8 @@ from cubing_algs.parsing import clean_multiline_and_comments
 from cubing_algs.parsing import parse_moves
 from cubing_algs.parsing import parse_moves_last_layer
 from cubing_algs.parsing import split_moves
+
+README = Path(__file__).resolve().parents[2] / 'README.md'
 
 
 class CleanMovesTestCase(unittest.TestCase):
@@ -706,6 +710,51 @@ class ParseMovesControlCharactersTestCase(unittest.TestCase):
 
         self.assertIn('Invalid operator', str(context.exception))
         self.assertEqual(control_characters(str(context.exception)), [])
+
+
+def readme_calls(title: str) -> list[ast.Call]:
+    """
+    Collect the parse_moves calls of a commented block of the README.
+
+    Args:
+        title: The comment that opens the block, without its `# `.
+
+    Returns:
+        The parse_moves calls of the block, up to its first blank line.
+
+    """
+    text = README.read_text(encoding='utf-8')
+    block = text.split(f'# {title}\n', 1)[1].split('\n\n', 1)[0]
+
+    return [
+        node
+        for node in ast.walk(ast.parse(block))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == 'parse_moves'
+    ]
+
+
+class ReadmeParsingExamplesTestCase(unittest.TestCase):
+    """The parsing examples of the README keep their promise."""
+
+    def test_multiple_formats_give_valid_moves(self) -> None:
+        """Each multiple formats example parses into valid moves only."""
+        calls = readme_calls('Parsing multiple formats')
+        self.assertEqual(len(calls), 4)
+
+        for call in calls:
+            args = [ast.literal_eval(arg) for arg in call.args]
+            kwargs = {
+                str(keyword.arg): ast.literal_eval(keyword.value)
+                for keyword in call.keywords
+            }
+            with self.subTest(args=args, kwargs=kwargs):
+                algo = parse_moves(*args, **kwargs)
+                self.assertTrue(
+                    all(move.is_valid for move in algo),
+                    [str(move) for move in algo],
+                )
 
 
 class ParseMovesLastLayerTestCase(unittest.TestCase):

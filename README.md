@@ -81,7 +81,13 @@ Both representations can be converted bidirectionally with caching for performan
 
 ## Parsing
 
-Parse a string of moves into an `Algorithm` object:
+Parse a string of moves into an `Algorithm` object.
+
+`parse_moves` trusts its input by default: it neither cleans nor
+validates it, which keeps it fast on moves already known to be well
+formed. Pass `trust_input=False`, or use `Algorithm.parse_moves`, for
+text typed by a person: alternative notations are normalized and an
+invalid move raises `InvalidMoveError`.
 
 ```python
 from cubing_algs.parsing import parse_moves
@@ -90,10 +96,11 @@ from cubing_algs.parsing import parse_moves
 algo = parse_moves("R U R' U'")
 
 # Parsing multiple formats
-algo = parse_moves("R U R` U`")       # Backtick notation
-algo = parse_moves("R:U:R':U'")       # With colons
-algo = parse_moves("R(U)R'[U']")      # With brackets/parentheses
-algo = parse_moves("3Rw 3-4u' 2R2")   # For big cubes
+# (trust_input=False cleans and validates the input, as Algorithm.parse_moves)
+algo = parse_moves("R U R` U`", trust_input=False)    # Backtick notation
+algo = parse_moves("R:U:R':U'", trust_input=False)    # With colons
+algo = parse_moves("R(U)R'(U')", trust_input=False)   # With parentheses
+algo = parse_moves("3Rw 3-4u' 2R2", trust_input=False)  # For big cubes
 
 # Parse last layer style (removes starting/ending U and y moves)
 from cubing_algs.parsing import parse_moves_last_layer

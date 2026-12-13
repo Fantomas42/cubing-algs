@@ -149,12 +149,13 @@ def parse_moves(
     """
     Parse raw move data into an Algorithm object.
 
-    This function handles different input types and performs
-    cleaning and validation:
+    This function handles different input types; it cleans and
+    validates them only when trust_input is False:
     - If raw_moves is already an Algorithm, it's returned as-is
     - If raw_moves is a list, its items are joined by spaces into a string
-    - Strings are cleaned, split into moves, validated, and converted
-      to an Algorithm
+    - Strings are split into moves and converted to an Algorithm;
+      with trust_input=False they are first cleaned (backticks, colons,
+      2' ...) and the moves are validated
     - Supports multiline input and removes comments starting with //
     - Supports parenthesis inversions (R U)'
     - Supports parenthesis multipliers (R U)3
@@ -186,7 +187,8 @@ def parse_moves(
          D' R D     // second part" becomes R U R' U' D' R D
 
     Raises:
-        InvalidMoveError: If the input contains invalid moves.
+        InvalidMoveError: If trust_input is False and the input contains
+            invalid moves.
 
     """
     if isinstance(raw_moves, Algorithm):
