@@ -2,7 +2,9 @@
 import unittest
 from pathlib import Path
 
-WORKFLOWS = Path(__file__).parents[2] / '.github' / 'workflows'
+GITHUB = Path(__file__).parents[2] / '.github'
+
+WORKFLOWS = GITHUB / 'workflows'
 
 CALL = 'uses: ./.github/workflows/checks.yml'
 
@@ -47,6 +49,20 @@ class TestWorkflows(unittest.TestCase):
     def test_kwalitee_calls_checks(self) -> None:
         """Test that the CI runs the checks."""
         self.assertIn(CALL, read_workflow('kwalitee.yml'))
+
+    def test_kwalitee_runs_on_schedule(self) -> None:
+        """Test that the CI also runs without a push, to catch outer breaks."""
+        kwalitee = read_workflow('kwalitee.yml')
+
+        self.assertIn('schedule:', kwalitee)
+        self.assertIn('- cron: ', kwalitee)
+
+    def test_dependabot_watches_actions(self) -> None:
+        """Test that Dependabot keeps the actions of the workflows current."""
+        dependabot = (GITHUB / 'dependabot.yml').read_text(encoding='utf-8')
+
+        self.assertIn('package-ecosystem: "github-actions"', dependabot)
+        self.assertIn('target-branch: "develop"', dependabot)
 
     def test_release_needs_checks(self) -> None:
         """Test that nothing is published before the checks pass."""
