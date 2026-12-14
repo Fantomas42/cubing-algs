@@ -924,3 +924,25 @@ class TransformSliceEquivalenceTestCase(unittest.TestCase):
                 cube_b.rotate(parse_moves(equivalence))
 
                 self.assertEqual(cube_a.state, cube_b.state)
+
+
+class TransformSliceCubeSizeTestCase(unittest.TestCase):
+    """Tests that the slice conversions say they hold on a 3x3x3 only."""
+
+    def test_docstrings_say_3x3x3_only(self) -> None:
+        """Each conversion built on the 3x3x3 tables says so."""
+        functions = (
+            unslice_wide_moves,
+            unslice_rotation_moves,
+            reslice_m_moves,
+            reslice_s_moves,
+            reslice_e_moves,
+            reslice_moves,
+            reslice_m_timed_moves,
+            reslice_s_timed_moves,
+            reslice_e_timed_moves,
+            reslice_timed_moves,
+        )
+        for function in functions:
+            with self.subTest(function=function.__name__):
+                self.assertIn('3x3x3 only', function.__doc__ or '')

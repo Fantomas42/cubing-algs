@@ -450,3 +450,19 @@ class TransformWideEquivalenceTestCase(unittest.TestCase):
                 cube_b.rotate(parse_moves(equivalence))
 
                 self.assertEqual(cube_a.state, cube_b.state)
+
+
+class TransformWideCubeSizeTestCase(unittest.TestCase):
+    """Tests that the wide conversions say they hold on a 3x3x3 only."""
+
+    def test_docstrings_say_3x3x3_only(self) -> None:
+        """Each conversion built on the 3x3x3 tables says so."""
+        functions = (
+            unwide_slice_moves,
+            unwide_rotation_moves,
+            rewide_moves,
+            rewide_timed_moves,
+        )
+        for function in functions:
+            with self.subTest(function=function.__name__):
+                self.assertIn('3x3x3 only', function.__doc__ or '')

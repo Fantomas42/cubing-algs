@@ -16,6 +16,9 @@ def unwide_slice_moves(old_moves: Algorithm) -> Algorithm:
     """
     Expand wide moves into outer face and slice moves.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         old_moves: Algorithm to process.
 
@@ -29,6 +32,9 @@ def unwide_slice_moves(old_moves: Algorithm) -> Algorithm:
 def unwide_rotation_moves(old_moves: Algorithm) -> Algorithm:
     """
     Expand wide moves into outer face and rotation moves.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -105,6 +111,9 @@ def rewide_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move sequences back into wide moves where possible.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         old_moves: Algorithm to process.
 
@@ -121,6 +130,9 @@ def rewide_timed_moves(
     """
     Create a timed rewiding function
     for all slice moves with configurable threshold.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         threshold: Maximum time difference for grouping moves.

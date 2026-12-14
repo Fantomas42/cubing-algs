@@ -19,6 +19,9 @@ def unslice_wide_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert slice moves to wide moves.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         old_moves: Algorithm to process.
 
@@ -32,6 +35,9 @@ def unslice_wide_moves(old_moves: Algorithm) -> Algorithm:
 def unslice_rotation_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert slice moves to outer face and rotation moves.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -206,6 +212,9 @@ def reslice_m_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to M slice moves.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         old_moves: Algorithm to process.
 
@@ -219,6 +228,9 @@ def reslice_m_moves(old_moves: Algorithm) -> Algorithm:
 def reslice_s_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to S slice moves.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -234,6 +246,9 @@ def reslice_e_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to E slice moves.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         old_moves: Algorithm to process.
 
@@ -247,6 +262,9 @@ def reslice_e_moves(old_moves: Algorithm) -> Algorithm:
 def reslice_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to all slice moves.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -293,6 +311,9 @@ def reslice_m_timed_moves(
     """
     Create a timed M-slice reslicing function with configurable threshold.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         threshold: Maximum time difference for grouping moves.
         pattern_lengths: Tuple of pattern lengths to try matching.
@@ -310,6 +331,9 @@ def reslice_s_timed_moves(
 ) -> Callable[[Algorithm], Algorithm]:
     """
     Create a timed S-slice reslicing function with configurable threshold.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         threshold: Maximum time difference for grouping moves.
@@ -329,6 +353,9 @@ def reslice_e_timed_moves(
     """
     Create a timed E-slice reslicing function with configurable threshold.
 
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
+
     Args:
         threshold: Maximum time difference for grouping moves.
         pattern_lengths: Tuple of pattern lengths to try matching.
@@ -347,6 +374,9 @@ def reslice_timed_moves(
     """
     Create a timed reslicing function
     for all slice moves with configurable threshold.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         threshold: Maximum time difference for grouping moves.
