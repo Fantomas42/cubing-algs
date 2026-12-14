@@ -1,7 +1,9 @@
 """Tests for slice move transformation functions."""
 import unittest
 
+from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import RESLICE_MOVES
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.slice import reslice
@@ -16,6 +18,26 @@ from cubing_algs.transform.slice import reslice_timed_moves
 from cubing_algs.transform.slice import unslice_rotation_moves
 from cubing_algs.transform.slice import unslice_wide_moves
 from cubing_algs.vcube import VCube
+
+
+def final_state(algorithm: Algorithm, size: int) -> str | None:
+    """
+    Play an algorithm on a solved cube of the given size.
+
+    Args:
+        algorithm: The moves to play.
+        size: The size of the cube.
+
+    Returns:
+        The facelets of the cube, or None when the cube refuses a move.
+
+    """
+    cube = VCube(size=size)
+    try:
+        cube.rotate(algorithm)
+    except InvalidMoveError:
+        return None
+    return cube.state
 
 
 class TransformSliceTestCase(unittest.TestCase):
@@ -929,6 +951,15 @@ class TransformSliceEquivalenceTestCase(unittest.TestCase):
 class TransformSliceCubeSizeTestCase(unittest.TestCase):
     """Tests that the slice conversions say they hold on a 3x3x3 only."""
 
+    CASES = (
+        (unslice_wide_moves, "M U S'"),
+        (unslice_rotation_moves, "M U S'"),
+        (reslice_m_moves, "R L' x'"),
+        (reslice_s_moves, "F' B z"),
+        (reslice_e_moves, "U D' y'"),
+        (reslice_moves, "R L' x' F' B z U D' y'"),
+    )
+
     def test_docstrings_say_3x3x3_only(self) -> None:
         """Each conversion built on the 3x3x3 tables says so."""
         functions = (
@@ -946,3 +977,35 @@ class TransformSliceCubeSizeTestCase(unittest.TestCase):
         for function in functions:
             with self.subTest(function=function.__name__):
                 self.assertIn('3x3x3 only', function.__doc__ or '')
+
+    def test_same_state_on_3x3x3(self) -> None:
+        """Each conversion keeps the state of a 3x3x3."""
+        for function, moves in self.CASES:
+            with self.subTest(function=function.__name__, moves=moves):
+                algorithm = parse_moves(moves)
+                expected = final_state(algorithm, 3)
+
+                self.assertIsNotNone(expected)
+                self.assertEqual(
+                    final_state(function(algorithm), 3), expected,
+                )
+
+    def test_other_state_on_bigger_cubes(self) -> None:
+        """
+        Each conversion changes or breaks the state of a bigger cube.
+
+        This pins the 3x3x3 limit the docstrings state: turn it round
+        the day the conversions learn the size of the cube.
+        """
+        for function, moves in self.CASES:
+            for size in (4, 5, 6):
+                with self.subTest(
+                        function=function.__name__, moves=moves, size=size,
+                ):
+                    algorithm = parse_moves(moves)
+                    expected = final_state(algorithm, size)
+                    result = final_state(function(algorithm), size)
+
+                    self.assertFalse(
+                        expected is not None and result == expected,
+                    )
