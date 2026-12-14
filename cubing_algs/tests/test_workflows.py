@@ -1,5 +1,6 @@
 """Tests for the GitHub workflows guarding the repository."""
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -15,6 +16,10 @@ PINNED = re.compile(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40}$')
 
 JOB = re.compile(r'^  ([\w-]+):$', re.MULTILINE)
 
+CLASSIFIER = re.compile(r'^Programming Language :: Python :: (3\.\d+)$')
+
+MATRIX = re.compile(r'^\s*python-version: \[(.*)\]$', re.MULTILINE)
+
 
 def read_workflow(name: str) -> str:
     """
@@ -28,6 +33,27 @@ def read_workflow(name: str) -> str:
 
     """
     return (WORKFLOWS / name).read_text(encoding='utf-8')
+
+
+def read_latest_classified_python() -> str:
+    """
+    Read the latest Python version named by the classifiers.
+
+    Returns:
+        The latest version, as written in its classifier.
+
+    """
+    pyproject = (GITHUB.parent / 'pyproject.toml').read_text(encoding='utf-8')
+    versions = [
+        match.group(1)
+        for classifier in tomllib.loads(pyproject)['project']['classifiers']
+        if (match := CLASSIFIER.match(classifier))
+    ]
+
+    return max(
+        versions,
+        key=lambda version: tuple(int(part) for part in version.split('.')),
+    )
 
 
 def split_jobs(workflow: str) -> dict[str, str]:
@@ -91,6 +117,29 @@ class TestWorkflows(unittest.TestCase):
 
         self.assertIn('package-ecosystem: "github-actions"', dependabot)
         self.assertIn('target-branch: "develop"', dependabot)
+
+    def test_dependabot_watches_pip(self) -> None:
+        """Test that Dependabot proposes the updates of the pinned packages."""
+        dependabot = (GITHUB / 'dependabot.yml').read_text(encoding='utf-8')
+        updates = [
+            update
+            for update in dependabot.split('\n  - ')[1:]
+            if update.startswith('package-ecosystem: "pip"')
+        ]
+
+        self.assertEqual(len(updates), 1)
+        self.assertIn('directory: "/"', updates[0])
+        self.assertIn('target-branch: "develop"', updates[0])
+        self.assertIn('interval: "weekly"', updates[0])
+
+    def test_kwalitee_tries_latest_classified_python(self) -> None:
+        """Test that the matrix runs the latest Python of the classifiers."""
+        matrices = MATRIX.findall(read_workflow('kwalitee.yml'))
+
+        self.assertEqual(len(matrices), 1)
+        self.assertIn(
+            f'"{read_latest_classified_python()}"', matrices[0].split(', '),
+        )
 
     def test_release_needs_checks(self) -> None:
         """Test that nothing is published before the checks pass."""
