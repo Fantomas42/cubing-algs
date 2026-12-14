@@ -1,10 +1,15 @@
 """Degrip transformations for converting rotation moves into face moves."""
 from collections.abc import Callable
+from functools import lru_cache
 from functools import partial
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.move import Move
+from cubing_algs.transform.offset import PARSED_OFFSET_TABLES
+from cubing_algs.transform.offset import ParsedTable
+from cubing_algs.transform.offset import compose_offset_tables
 from cubing_algs.transform.offset import offset_moves
+from cubing_algs.transform.offset import rotate_move
 from cubing_algs.transform.rotation import remove_ending_rotations
 
 DEGRIP_X: dict[str, Callable[[Algorithm], Algorithm]] = {
@@ -31,6 +36,44 @@ DEGRIP_FULL: dict[str, Callable[[Algorithm], Algorithm]] = {
     **DEGRIP_Y,
     **DEGRIP_Z,
 }
+
+PROBE_MOVES = Algorithm(
+    Move(base)
+    for base in sorted({
+        base
+        for table in PARSED_OFFSET_TABLES.values()
+        for base in table
+    })
+)
+
+
+@lru_cache(maxsize=64)
+def grip_table(
+        offset: Callable[[Algorithm], Algorithm],
+) -> ParsedTable:
+    """
+    Read back the offset table that a grip function applies to each move.
+
+    The function is run once on one move of every base it may rename,
+    so that ``degrip`` can compose the tables of successive grips
+    instead of rewriting the rest of the algorithm at each grip.
+
+    Args:
+        offset: A grip function of a degrip config, such as
+            ``DEGRIP_X['x']``.
+
+    Returns:
+        The parsed table of the bases the function renames or turns.
+
+    """
+    table: ParsedTable = {}
+
+    for probe, moved in zip(PROBE_MOVES, offset(PROBE_MOVES), strict=True):
+        entry = (moved.base_move, moved.is_counter_clockwise)
+        if entry != (probe.base_move, False):
+            table[probe.base_move] = entry
+
+    return table
 
 
 def has_grip(
@@ -89,7 +132,10 @@ def degrip(
     rotation that can later be stripped by ``remove_ending_rotations``).
 
     If the result still contains grips, the process repeats until none
-    remain.
+    remain. The passes are made in one walk: the offset tables of the
+    grips met so far are composed into one, applied to each move as it
+    comes, and the absorbed rotations are rewritten by the grips that
+    follow them, so the cost is linear in the length of the algorithm.
 
     Example::
 
@@ -128,20 +174,38 @@ def degrip(
         Trailing rotations are preserved to maintain cube-state equivalence.
 
     """
-    result = old_moves
+    names = [str(move.untimed) for move in old_moves]
+    last_turn = max(
+        (index for index, name in enumerate(names) if name not in config),
+        default=-1,
+    )
 
-    while True:
-        _gripped, prefix, suffix, gripper = has_grip(result, config)
+    composed: ParsedTable = {}
+    moves: list[Move] = []
+    grips: list[tuple[str, ParsedTable]] = []
 
-        if not suffix:
-            return result
+    for index, move in enumerate(old_moves):
+        moved = rotate_move(move, composed) if composed else move
+        gripper = str(moved.untimed) if composed else names[index]
 
-        degripped = Algorithm([*config[gripper](suffix), Move(gripper)])
+        if index < last_turn and gripper in config:
+            table = grip_table(config[gripper])
+            composed = compose_offset_tables(composed, table)
+            grips.append((gripper, table))
+        else:
+            moves.append(moved)
 
-        if not has_grip(degripped, config)[0]:
-            return Algorithm(prefix + degripped)
+    if not grips:
+        return old_moves
 
-        result = prefix + degripped
+    trailing: list[Move] = []
+    following: ParsedTable = {}
+
+    for gripper, table in reversed(grips):
+        trailing.append(rotate_move(Move(gripper), following))
+        following = compose_offset_tables(table, following)
+
+    return Algorithm([*moves, *reversed(trailing)])
 
 
 def degrip_x_moves(old_moves: Algorithm) -> Algorithm:
