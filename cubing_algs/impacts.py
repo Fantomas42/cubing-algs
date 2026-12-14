@@ -1344,7 +1344,7 @@ def compute_impacts(  # ruff: ignore[too-many-locals, too-many-statements]
 
     """
     # ruff: disable[import-outside-top-level]
-    from cubing_algs.masks import compute_algorithm_mask
+    from cubing_algs.masks import compute_degripped_mask
     from cubing_algs.solved_state import get_unique_facelets
     from cubing_algs.transform.degrip import degrip_moves
     from cubing_algs.transform.pause import unpause_moves
@@ -1360,8 +1360,11 @@ def compute_impacts(  # ruff: ignore[too-many-locals, too-many-statements]
     cube = VCube(size=size)
     cube.rotate(cleaned_algorithm)
 
-    mask, transformed_state = compute_algorithm_mask(
-        cleaned_algorithm, size,
+    # Degripped once: the mask and the cubie cube both need it
+    degripped_algorithm = degrip_moves(cleaned_algorithm)
+
+    mask, transformed_state = compute_degripped_mask(
+        degripped_algorithm, size,
     )
 
     unique_facelets = get_unique_facelets(size)
@@ -1415,11 +1418,7 @@ def compute_impacts(  # ruff: ignore[too-many-locals, too-many-statements]
     if size == 3:
         cubie_cube = VCube(size=size)
         # Keep cube in absolute frame
-        cubie_cube.rotate(
-            degrip_moves(
-                cleaned_algorithm,
-            ),
-        )
+        cubie_cube.rotate(degripped_algorithm)
 
         manhattan_distance = compute_distance_metrics(
             permutations, cubie_cube, compute_manhattan_distance,

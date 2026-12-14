@@ -2,6 +2,7 @@
 import unittest
 from typing import TYPE_CHECKING
 from typing import cast
+from unittest import mock
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import FACE_NUMBER
@@ -31,6 +32,7 @@ from cubing_algs.impacts import facelet_position
 from cubing_algs.impacts import parse_facelet_position
 from cubing_algs.impacts import positions_on_adjacent_corners
 from cubing_algs.parsing import parse_moves
+from cubing_algs.transform import degrip
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:
@@ -2617,6 +2619,33 @@ class TestComputeImpacts(unittest.TestCase):
         self.assertEqual(manhattan.mean, 0.0)
         self.assertEqual(manhattan.max, 0)
         self.assertEqual(manhattan.sum, 0)
+
+
+class TestComputeImpactsDegripOnce(unittest.TestCase):
+    """Test that compute_impacts degrips the algorithm only once."""
+
+    def test_degrip_called_once_on_3x3x3(self) -> None:
+        """The mask and the cubie cube share a single degrip."""
+        algorithm = parse_moves("x R U y R' U'")
+
+        with mock.patch.object(
+                degrip, 'degrip_moves', wraps=degrip.degrip_moves,
+        ) as spy:
+            compute_impacts(algorithm)
+
+        self.assertEqual(spy.call_count, 1)
+
+    def test_degrip_called_once_on_other_sizes(self) -> None:
+        """Sizes without a cubie cube degrip once too."""
+        algorithm = parse_moves("y Rw U Rw'")
+
+        for size in (2, 4):
+            with self.subTest(size=size), mock.patch.object(
+                    degrip, 'degrip_moves', wraps=degrip.degrip_moves,
+            ) as spy:
+                compute_impacts(algorithm, size=size)
+
+                self.assertEqual(spy.call_count, 1)
 
 
 class TestComputeImpactsEdgeCases(unittest.TestCase):

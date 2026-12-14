@@ -151,20 +151,47 @@ def compute_algorithm_mask(
 
     """
     # ruff: disable[import-outside-top-level]
-    from cubing_algs.solved_state import get_unique_facelets
     from cubing_algs.transform.degrip import degrip_moves
+    # ruff: enable[import-outside-top-level]
+
+    return compute_degripped_mask(degrip_moves(algorithm), size)
+
+
+def compute_degripped_mask(
+        degripped: 'Algorithm',
+        size: int = DEFAULT_CUBE_SIZE,
+) -> tuple[CubeMask, CubeFacelets]:
+    """
+    Compute the binary mask of an algorithm already degripped.
+
+    The work of ``compute_algorithm_mask`` once ``degrip_moves``
+    has run: for a caller that needs the degripped algorithm
+    anyway and would otherwise degrip it twice.  The input is
+    applied as given, a leading rotation included.
+
+    Args:
+        degripped: The algorithm, already passed through
+            ``degrip_moves``.
+        size: Size of the cube.
+
+    Returns:
+        The same tuple as ``compute_algorithm_mask``: the binary
+        mask and the transformed unique facelets state.
+
+    """
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.solved_state import get_unique_facelets
     from cubing_algs.vcube import VCube
     # ruff: enable[import-outside-top-level]
 
     unique_facelets = get_unique_facelets(size)
-    deoriented_algo = degrip_moves(algorithm)
 
     cube_mask = VCube(
         initial=unique_facelets,
         size=size,
         check=False,
     )
-    cube_mask.rotate(deoriented_algo)
+    cube_mask.rotate(degripped)
 
     mask = ''.join(
         '0' if f1 == f2 else '1'

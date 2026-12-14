@@ -3,10 +3,12 @@ import unittest
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.masks import compute_algorithm_mask
+from cubing_algs.masks import compute_degripped_mask
 from cubing_algs.masks import intersection_masks
 from cubing_algs.masks import negate_mask
 from cubing_algs.masks import union_masks
 from cubing_algs.solved_state import get_unique_facelets
+from cubing_algs.transform.degrip import degrip_moves
 
 
 class TestBinaryMasks(unittest.TestCase):
@@ -189,3 +191,27 @@ class TestComputeAlgorithmMask(unittest.TestCase):
 
         mobilized = mask.count('1')
         self.assertEqual(mobilized, 18)
+
+
+class TestComputeDegrippedMask(unittest.TestCase):
+    """Tests for compute_degripped_mask."""
+
+    def test_matches_algorithm_mask_once_degripped(self) -> None:
+        """A degripped algorithm gives the mask of the original."""
+        for moves in ('', 'R', "y R U R' U'", "x2 F' U2 F U2", 'z F x2 D'):
+            for size in (2, 3, 4):
+                with self.subTest(moves=moves, size=size):
+                    algo = Algorithm.parse_moves(moves)
+
+                    self.assertEqual(
+                        compute_degripped_mask(degrip_moves(algo), size),
+                        compute_algorithm_mask(algo, size),
+                    )
+
+    def test_does_not_degrip_its_input(self) -> None:
+        """A leading rotation is applied as given, not absorbed."""
+        algo = Algorithm.parse_moves('y R')
+        mask, _ = compute_degripped_mask(algo, 3)
+
+        # y moves every facelet but the U and D centers
+        self.assertEqual(mask.count('0'), 2)
