@@ -1102,7 +1102,7 @@ pytest cubing_algs
 mypy --strict cubing_algs
 
 # Linting
-ruff check cubing_algs
+ruff check
 ```
 
 Publishing a version is described in

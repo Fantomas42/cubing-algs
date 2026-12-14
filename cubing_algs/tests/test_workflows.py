@@ -92,13 +92,19 @@ class TestWorkflows(unittest.TestCase):
                 )
 
     def test_checks_run_mypy_and_ruff(self) -> None:
-        """Test that the checks run both tools, with the GL extra typed."""
+        """
+        Test that the checks run both tools, with the GL extra typed.
+
+        Ruff runs over the whole tree, as the documented `ruff check`
+        (QUA-006): a narrower scope let the notebooks drift.
+        """
         checks = read_workflow('checks.yml')
+        lines = [line.strip() for line in checks.splitlines()]
 
         self.assertIn('workflow_call:', checks)
         self.assertIn('pip install -e .[dev,opengl]', checks)
         self.assertIn('mypy cubing_algs --strict', checks)
-        self.assertIn('ruff check $(git ls-files', checks)
+        self.assertIn('ruff check', lines)
 
     def test_kwalitee_calls_checks(self) -> None:
         """Test that the CI runs the checks."""

@@ -24,4 +24,4 @@ jobs:
         mypy cubing_algs --strict
     - name: Analysing the code with Ruff
       run: |
-        ruff check $(git ls-files 'cubing_algs/*.py')
+        ruff check
