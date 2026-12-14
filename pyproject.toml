@@ -50,7 +50,7 @@ notebooks = [
 ]
 opengl = [
     "moderngl>=5.12",
-    "glfw>=2.10",
+    "glfw>=2.11.1",
 ]
 
 [tool.setuptools.packages.find]
