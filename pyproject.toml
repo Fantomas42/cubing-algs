@@ -1,7 +1,7 @@
 [build-system]
 # The ceiling guards the experimental ext-modules table: lift it to the
 # next major once a wheel and an sdist install have been tried with it.
-requires = ["setuptools>=74.1,<83"]
+requires = ["setuptools>=84.2.1,<85"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -46,7 +46,7 @@ dev = [
     "pytest-xdist==3.9.0",
     "nbval==0.11.0",
     "pillow==13.0.0",
-    "setuptools==82.0.1",
+    "setuptools==84.2.1",
 ]
 notebooks = [
     "jupyterlab>=4.5.11",
