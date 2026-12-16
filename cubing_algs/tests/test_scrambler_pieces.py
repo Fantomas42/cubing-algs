@@ -34,15 +34,15 @@ from cubing_algs.scrambler.pieces import swap_pieces
 from cubing_algs.vcube import VCube
 
 
-def fake_solve(*_args: str) -> str:
+def fake_solve(*_args: object) -> tuple[str, str]:
     """
-    Fake solve to bypass kociemba solver.
+    Fake solve to bypass the native solver.
 
     Returns:
-      Fake solve string.
+      Fake phases of a solution.
 
     """
-    return 'R U'
+    return 'R U', ''
 
 
 class TestCubiesToScramble(unittest.TestCase):

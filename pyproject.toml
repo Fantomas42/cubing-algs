@@ -29,9 +29,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = [
-    "kociemba==1.2.1",
-]
+dependencies = []
 
 [project.urls]
 repository = "https://github.com/Fantomas42/cubing-algs"

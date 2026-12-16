@@ -24,15 +24,15 @@ from cubing_algs.scrambler.steps import scramble_x_cross
 from cubing_algs.vcube import VCube
 
 
-def fake_solve(*_args: str) -> str:
+def fake_solve(*_args: object) -> tuple[str, str]:
     """
-    Fake solve to bypass kociemba solver.
+    Fake solve to bypass the native solver.
 
     Returns:
-      Fake solve string.
+      Fake phases of a solution.
 
     """
-    return 'R U'
+    return 'R U', ''
 
 
 class TestGenerateStepState(unittest.TestCase):
