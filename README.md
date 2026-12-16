@@ -606,6 +606,57 @@ The default orientation is **'UF'**, following the **WCA (World Cube Association
 
 This standard orientation is used consistently across the library for cube initialization, display, and algorithm application.
 
+## Solving
+
+`VCube.to_algorithm()` finds the moves leading from one cube state to
+another, with the Two-Phase Algorithm of Herbert Kociemba, implemented
+natively (`cubing_algs.extensions.twophase`) with no dependency:
+
+```python
+from cubing_algs import VCube
+from cubing_algs.solver import facelets_to_facelets_phases
+
+scrambled = VCube()
+scrambled.rotate("D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U")
+
+# From the scrambled cube to the solved one
+print(scrambled.to_algorithm(VCube()))
+# U2 F' R B2 R2 D R2 D2 F2 D' R' D' B2 R2 U' B2 U R2 D2 F2 D'
+
+# Between any two states, the pattern mode
+pattern = VCube()
+pattern.rotate("R U R' U'")
+print(VCube().to_algorithm(pattern))  # R U R' U'
+
+# Shorter solutions: at most 20 moves, searching for 0.5 second
+print(scrambled.to_algorithm(VCube(), max_length=20, time_budget=0.5))
+
+# The two phases apart: phase 1 brings the cube into <U, D, R2, F2, L2, B2>
+phase1, phase2 = facelets_to_facelets_phases(
+    scrambled.state,
+    VCube().state,
+)
+```
+
+- **`max_length`** (24 by default, up to 30): the maximal number of
+  face moves. Below about 20 moves, the search may last for minutes and
+  cannot be interrupted: give it a `time_budget`.
+- **`time_budget`** (seconds, `None` by default): without one, the first
+  solution found is returned, the same on every machine, and the same as
+  `kociemba` 1.2.1 gave. With one, the search goes on for shorter
+  solutions until the budget runs out: the result then depends on the
+  speed of the machine.
+- **Errors**: every error derives from `InvalidFaceletsSolveError` and
+  names the faulty cube, `source` or `destination`:
+  `FaceletsColorCountError`, `FaceletsOrientationError` (the cube is not
+  held in UF), `MissingEdgeError`, `MissingCornerError`, `EdgeFlipError`,
+  `CornerTwistError`, `PermutationParityError`, and
+  `SolutionNotFoundError` when no solution was found within `max_length`
+  moves or within the time budget.
+- **Tables**: about 4.3 MB, computed in memory on the first solve (about
+  0.4 second), never written to disk. Solves can run in parallel threads:
+  the search releases the GIL.
+
 ## Image Rendering
 
 Generate SVG images of cube states using the `render_cube` function or the `.image()` method available on both `VCube` and `Algorithm` objects:
@@ -918,6 +969,7 @@ The library is optimized for performance:
 - Algorithm execution: ~0.7 microseconds on 3x3x3, ~1.5 on 7x7x7 with `VCube.rotate()` on a string, ~1.7 microseconds on an `Algorithm` (serialized first)
 - Algorithm analysis: ~0.1 milliseconds for `.structure`, ~0.5 milliseconds for the complete `to_dict()`; on an 80 moves solve, ~0.7 and ~1.9 milliseconds
 - Facelet/cubie conversion: ~10-20 microseconds uncached, ~0.1 microseconds cached
+- Solving a scrambled cube: ~5 milliseconds, ~0.4 second more on the first solve of a process, which builds the tables
 - Reproduce with `pytest benchmarks --no-cov`
 
 ## Examples
@@ -1119,3 +1171,8 @@ under the terms of the GNU General Public License as published by the
 Free Software Foundation, either version 3 of the License, or (at your
 option) any later version. The full text is in
 [LICENSE](https://github.com/Fantomas42/cubing-algs/blob/develop/LICENSE).
+
+The solver implements the Two-Phase Algorithm of Herbert Kociemba, after
+his Java package `org.kociemba.twophase` and his pages on the algorithm
+([kociemba.org](https://kociemba.org/download.htm)): Two-Phase Algorithm
+and its Java reference implementation © Herbert Kociemba.

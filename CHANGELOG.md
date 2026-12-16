@@ -18,6 +18,11 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `rotate_dynamic`.
 - The AF2L cases no longer give a probability: the uniform 1/42 they
   claimed summed to 131 %.
+- `kociemba` is no longer a dependency: the solver is native,
+  `cubing_algs.extensions.twophase`. Its solutions are the same as
+  `kociemba` 1.2.1 gave, but from a solved cube to itself it returns no
+  move instead of 13. `KOCIEMBA_SOLVED_SPECIAL_CASE` is removed, and the
+  messages of the solver errors change.
 
 ### Added
 
@@ -33,6 +38,17 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   alternate F2L and AF2L, reviewed CLL, ELL and last layer modes;
   dimmed facelets lose luminance instead of becoming transparent.
 - A mirror mode for the isometric SVG/PNG pictures.
+- A native two-phase solver, after the Two-Phase Algorithm and the Java
+  package of Herbert Kociemba (credit: Two-Phase Algorithm and its Java
+  reference implementation © Herbert Kociemba, kociemba.org): no
+  dependency, no table written to disk, solves in parallel threads.
+  `VCube.to_algorithm`, `facelets_to_facelets_algorithm` and
+  `cubies_to_cubies_algorithm` take a `max_length` and a `time_budget`;
+  `facelets_to_facelets_phases` returns the two phases apart; one error
+  per cause, deriving from `InvalidFaceletsSolveError` and naming the
+  faulty cube (`FaceletsColorCountError`, `FaceletsOrientationError`,
+  `MissingEdgeError`, `MissingCornerError`, `EdgeFlipError`,
+  `CornerTwistError`, `PermutationParityError`, `SolutionNotFoundError`).
 - Python 3.13 and 3.14 are supported and tested.
 
 ### Improved
