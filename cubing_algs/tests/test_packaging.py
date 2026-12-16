@@ -169,7 +169,8 @@ class TestLicenseNotice(unittest.TestCase):
         holder = self.project['authors'][0]['name']
 
         self.assertIn(
-            f'Copyright © { COPYRIGHT_START } { holder }', self.readme,
+            f'Copyright © { COPYRIGHT_START } { holder } and contributors',
+            self.readme,
         )
 
     def test_readme_states_the_license(self) -> None:

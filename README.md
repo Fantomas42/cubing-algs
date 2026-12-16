@@ -1112,7 +1112,7 @@ and the changes of each version in
 
 ## License
 
-Copyright © 2025 Fantomas42 — `GPL-3.0-or-later`.
+Copyright © 2025 Fantomas42 and contributors — `GPL-3.0-or-later`.
 
 cubing-algs is free software: you can redistribute it and/or modify it
 under the terms of the GNU General Public License as published by the
