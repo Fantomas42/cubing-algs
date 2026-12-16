@@ -6,7 +6,8 @@ a data file left out is missing from the wheel and the source archive,
 and the tests that read it fail there.
 
 Also tests the floors the extras put on dependencies with known
-vulnerabilities.
+vulnerabilities, and the copyright notice of the README, which is the
+long description of the package on PyPI.
 """
 import re
 import tempfile
@@ -16,6 +17,7 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).parent.parent
 PYPROJECT = PACKAGE.parent / 'pyproject.toml'
+README = PACKAGE.parent / 'README.md'
 
 # Code and build products, shipped by setuptools on its own
 CODE_SUFFIXES = {'.py', '.c', '.so'}
@@ -23,6 +25,8 @@ CODE_SUFFIXES = {'.py', '.c', '.so'}
 TYPED_MARKER = 'py.typed'
 # First jupyterlab free of the advisories of SEC-009 (GHSA-6966-vjj6-99xv)
 JUPYTERLAB_FLOOR = (4, 5, 11)
+# Year of the first commit, start of the copyright
+COPYRIGHT_START = 2025
 
 
 def is_cache(path: Path) -> bool:
@@ -144,3 +148,30 @@ class TestExtrasFloors(unittest.TestCase):
         )
         floor = tuple(int(part) for part in floors[0].split('.'))
         self.assertGreaterEqual(floor, JUPYTERLAB_FLOOR)
+
+
+class TestLicenseNotice(unittest.TestCase):
+    """Tests of the copyright notice the README carries to PyPI."""
+
+    def setUp(self) -> None:
+        """Read the README and the metadata of pyproject.toml."""
+        if not PYPROJECT.is_file() or not README.is_file():
+            self.skipTest('pyproject.toml absent: installed package')
+        self.project = tomllib.loads(PYPROJECT.read_text())['project']
+        self.readme = README.read_text()
+
+    def test_readme_has_license_section(self) -> None:
+        """Test that the README has a License section."""
+        self.assertIn('\n## License\n', self.readme)
+
+    def test_readme_names_the_holder(self) -> None:
+        """Test that the README names the holder of the copyright."""
+        holder = self.project['authors'][0]['name']
+
+        self.assertIn(
+            f'Copyright © { COPYRIGHT_START } { holder }', self.readme,
+        )
+
+    def test_readme_states_the_license(self) -> None:
+        """Test that the README states the license of the metadata."""
+        self.assertIn(self.project['license'], self.readme)

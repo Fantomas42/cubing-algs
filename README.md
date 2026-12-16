@@ -1109,3 +1109,13 @@ Publishing a version is described in
 [RELEASING.md](https://github.com/Fantomas42/cubing-algs/blob/develop/RELEASING.md),
 and the changes of each version in
 [CHANGELOG.md](https://github.com/Fantomas42/cubing-algs/blob/develop/CHANGELOG.md).
+
+## License
+
+Copyright © 2025 Fantomas42 — `GPL-3.0-or-later`.
+
+cubing-algs is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. The full text is in
+[LICENSE](https://github.com/Fantomas42/cubing-algs/blob/develop/LICENSE).
