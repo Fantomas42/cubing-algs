@@ -1,5 +1,7 @@
 [build-system]
-requires = ["setuptools>=74.1"]
+# The ceiling guards the experimental ext-modules table: lift it to the
+# next major once a wheel and an sdist install have been tried with it.
+requires = ["setuptools>=74.1,<83"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -55,7 +57,9 @@ opengl = [
 
 [tool.setuptools.packages.find]
 include = ["cubing_algs*"]
-namespaces = false
+# The data directories (cases/*, extensions, tests/fixtures) have no
+# __init__.py: list them as packages so their files ship unambiguously
+namespaces = true
 
 [tool.setuptools.dynamic]
 version = {attr = "cubing_algs.__version__"}

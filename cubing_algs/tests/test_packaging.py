@@ -6,13 +6,21 @@ a data file left out is missing from the wheel and the source archive,
 and the tests that read it fail there.
 
 Also tests the floors the extras put on dependencies with known
-vulnerabilities, and the copyright notice of the README, which is the
-long description of the package on PyPI.
+vulnerabilities, the copyright notice of the README, which is the
+long description of the package on PyPI, and builds the wheel with
+the setuptools at hand: no package left out of the configuration, the
+data files inside.
 """
+import importlib.util
+import json
 import re
+import shutil
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
 import tempfile
 import tomllib
 import unittest
+import zipfile
 from pathlib import Path
 
 PACKAGE = Path(__file__).parent.parent
@@ -27,6 +35,36 @@ TYPED_MARKER = 'py.typed'
 JUPYTERLAB_FLOOR = (4, 5, 11)
 # Year of the first commit, start of the copyright
 COPYRIGHT_START = 2025
+# Files of the project a wheel is built from, beside the package
+PROJECT_FILES = ('pyproject.toml', 'README.md', 'LICENSE')
+# Warning of setuptools on a directory left out of `packages`
+IGNORED_PACKAGE = 'absent from the `packages` configuration'
+SETUPTOOLS_CAP = re.compile(r'setuptools\s*>=\s*[\d.]+\s*,\s*<\s*\d+')
+
+# Builds a wheel in argv[1], writes its name and the warnings of
+# setuptools as JSON in argv[2]. Read argv first: build_meta rewrites it.
+BUILD_SCRIPT = """
+import json
+import sys
+import warnings
+
+from setuptools import build_meta
+from setuptools.warnings import SetuptoolsWarning
+
+output, report = sys.argv[1:3]
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter('always')
+    wheel = build_meta.build_wheel(output)
+with open(report, 'w', encoding='utf-8') as handle:
+    json.dump({
+        'wheel': wheel,
+        'warnings': [
+            str(warning.message)
+            for warning in caught
+            if issubclass(warning.category, SetuptoolsWarning)
+        ],
+    }, handle)
+"""
 
 
 def is_cache(path: Path) -> bool:
@@ -176,3 +214,82 @@ class TestLicenseNotice(unittest.TestCase):
     def test_readme_states_the_license(self) -> None:
         """Test that the README states the license of the metadata."""
         self.assertIn(self.project['license'], self.readme)
+
+
+class TestBuildSystem(unittest.TestCase):
+    """Tests of the build requirements declared in pyproject.toml."""
+
+    def test_setuptools_is_capped(self) -> None:
+        """Test that setuptools has a ceiling as well as a floor."""
+        if not PYPROJECT.is_file():
+            self.skipTest('pyproject.toml absent: installed package')
+        config = tomllib.loads(PYPROJECT.read_text())
+        requires = config['build-system']['requires']
+
+        self.assertTrue(
+            any(SETUPTOOLS_CAP.fullmatch(item) for item in requires),
+            f'setuptools has no ceiling in { requires }',
+        )
+
+
+@unittest.skipUnless(
+    PYPROJECT.is_file(), 'pyproject.toml absent: installed package',
+)
+@unittest.skipUnless(
+    importlib.util.find_spec('setuptools'),
+    'setuptools absent from the environment',
+)
+class TestWheelBuild(unittest.TestCase):
+    """Tests of a wheel built with the setuptools at hand, offline."""
+
+    warnings: list[str]
+    names: set[str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Build the wheel once from a copy of the sources."""
+        directory = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, directory)
+        root = Path(directory)
+        source = root / 'source'
+        source.mkdir()
+        for name in PROJECT_FILES:
+            shutil.copy(PACKAGE.parent / name, source)
+        shutil.copytree(
+            PACKAGE, source / PACKAGE.name,
+            ignore=shutil.ignore_patterns('__pycache__', '.*', '*.so'),
+        )
+        report = root / 'report.json'
+        subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            [sys.executable, '-I', '-c', BUILD_SCRIPT, root, report],
+            cwd=source, check=True, capture_output=True,
+            stdin=subprocess.DEVNULL, timeout=600,
+        )
+        built = json.loads(report.read_text(encoding='utf-8'))
+        cls.warnings = built['warnings']
+        with zipfile.ZipFile(root / built['wheel']) as wheel:
+            cls.names = set(wheel.namelist())
+
+    def test_no_package_is_ignored(self) -> None:
+        """Test that setuptools leaves no data directory out."""
+        ignored = [
+            message.splitlines()[0]
+            for message in self.warnings
+            if IGNORED_PACKAGE in message
+        ]
+
+        self.assertEqual(ignored, [])
+
+    def test_wheel_ships_the_collections(self) -> None:
+        """Test that the wheel holds every collection of cases."""
+        collections = {
+            f'{ PACKAGE.name }/{ path.relative_to(PACKAGE) }'
+            for path in PACKAGE.glob('cases/*/*.json')
+        }
+
+        self.assertEqual(len(collections), 8)
+        self.assertLessEqual(collections, self.names)
+
+    def test_wheel_ships_the_stub(self) -> None:
+        """Test that the wheel holds the stub of the C extension."""
+        self.assertIn('cubing_algs/extensions/rotate.pyi', self.names)
