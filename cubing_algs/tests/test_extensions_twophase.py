@@ -381,6 +381,25 @@ class TestOrientations(unittest.TestCase):
             first_solution(SOLVED, SOLVED, orientations=6), ('', ''),
         )
 
+    def test_near_solved_cubes(self) -> None:
+        """
+        A cube a few moves away gets a solution as short.
+
+        The first solution reaches G1 in the fewest moves, then accepts
+        up to 10 moves of phase 2: B' U' D B got B U D, then 10 moves of
+        phase 2 (muodov/kociemba#44). The search goes on for a budget of
+        nodes after it, which finds the short one.
+        """
+        for moves, expected in (
+                ("B' U' D B", 4), ("R B' F' R", 4), ("B' R' L F", 4),
+                ("U' F' B' D", 4), ('U2 D2 L2', 3),
+        ):
+            source = rotate_moves(SOLVED, moves)
+            with self.subTest(moves):
+                phases = first_solution(source, SOLVED, orientations=6)
+                self.assertEqual(length(phases), expected)
+                self.assertEqual(rotate_moves(source, joined(phases)), SOLVED)
+
     def test_deterministic(self) -> None:
         """Without a time budget, the same cube gets the same solution."""
         first = first_solution(SCRAMBLED, SOLVED, orientations=6)

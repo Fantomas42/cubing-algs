@@ -272,11 +272,11 @@ class TestScrambleOCLLCase(unittest.TestCase):
         expected = {
             'T': "R U R D R' U' R B2 U' L2 U L2 D' B2 R2 U'",
             'U': "U F R2 F L2 F' R2 F L2 F2",
-            'L': "L2 U2 R' U2 R B2 L' B2 U2 L2 U' L U' L'",
-            'H': "F2 U R2 B2 L2 D B' D2 B' R2 U2 R2 B D2 B' R2",
-            'Pi': "U2 R B2 R' U2 R' U2 R B2 U R' U R U'",
+            'L': "L U2 L' B2 R B2 R' U' R' U R U'",
+            'H': "R2 B' U' B2 R2 B2 U B2 D2 L2 U2 F L2 D2",
+            'Pi': "R U2 R' U2 R' F2 R F2 U L' U L U",
             'Sune': "R L' U' L U R' U2 L' U2 L U2",
-            'AntiSune': "F R2 B' D B' D' R2 F R2 F L2 F' B2 R2 F2 L2",
+            'AntiSune': "F' B' U2 B2 U B' U' B' U2 F2 R2 B R2 F'",
             'Solved': "U' L2 D' R2 F2 D' F2 U F2 U' L R' D2 L R'",
         }
         rng = Random(42)
@@ -308,7 +308,7 @@ class TestScrambleOCLLCase(unittest.TestCase):
         )
         self.assertEqual(
             str(sune_lower),
-            "L' U B2 U' B2 U B2 L D2 R' U2 R D2 L' U2 L",
+            "L' U' L2 U L2 U' F2 L B2 R' D2 R' F2 R2 B2",
         )
 
     def test_solved_case(self) -> None:
@@ -785,7 +785,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "R U' R U B U' B U' F2 L2 D L2 F2 U2 B2 U' R2",
+            "U2 B2 F2 L D2 L' B2 F2 R' U' B' D' R D B U",
         )
 
     def test_scramble_f2l_slot_fl(self) -> None:
@@ -796,7 +796,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U F U2 R U R2 F R' F2 U' R2 D R2 D' F2 U R2 F2",
+            "U' F U2 F2 R2 L' B L' D B' R2 L2 F U2",
         )
 
     def test_scramble_f2l_slot_br(self) -> None:
@@ -807,7 +807,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U' B' R B R F D' F' D2 L2 D' F2 R2 U B2 R2 F2 R2",
+            "R' U2 R U2 R2 F R F' L U' R U L'",
         )
 
     def test_scramble_f2l_slot_bl(self) -> None:
@@ -855,7 +855,7 @@ class TestScrambleF2L(unittest.TestCase):
         )
         self.assertEqual(
             str(scramble_1),
-            "R U' R U B U' B U' F2 L2 D L2 F2 U2 B2 U' R2",
+            "U2 B2 F2 L D2 L' B2 F2 R' U' B' D' R D B U",
         )
 
     def test_scramble_f2l_different_seeds_produce_different_results(

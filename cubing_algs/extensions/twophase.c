@@ -25,9 +25,11 @@
  * That search raises the limit of phase 2 once phase 2 has taken a
  * budget of nodes: on cubes far in phase 2, such as the superflip, it
  * ends at once on a solution a move longer, instead of trying thousands
- * of phase 1 paths. The search can also go on for shorter solutions
- * until none can exist, within a time budget or not, and stops on a
- * signal such as Ctrl-C.
+ * of phase 1 paths. After its first solution, that search goes on for a
+ * fixed budget of nodes, the same on every machine: a cube a few moves
+ * away then gets a solution as short, not one with a phase 2 of 10 moves.
+ * The search can also go on for shorter solutions until none can exist,
+ * within a time budget or not, and stops on a signal such as Ctrl-C.
  *
  * The tables (about 6.6 MB) are computed in memory on the first call, by
  * a few native threads while the GIL is held, then only read: the search
@@ -75,6 +77,7 @@ enum {
     SEARCH_NOT_FOUND = -1,
     SEARCH_TIMEOUT = -2,
     SEARCH_INTERRUPTED = -3,
+    SEARCH_POLISHED = -4,  /* the nodes to shorten the first solution ran out */
 };
 
 typedef struct {
@@ -961,6 +964,18 @@ static double monotonic_seconds(void) {
 /* Seconds between two checks of the signals, which take the GIL */
 #define SIGNAL_INTERVAL 0.05
 
+/*
+ * Nodes searched for shorter solutions once the first one is found, by
+ * the search with the rotations and the inverse. The first solution
+ * reaches G1 in the fewest moves, then takes up to 10 moves of phase 2:
+ * 3 % of 4-move scrambles and 26 % of 8-move ones got a longer solution,
+ * up to 9 moves longer. With this budget, none of 600 scrambles of 4, 6
+ * or 8 moves does, 0.2 % of 10-move ones; a scrambled cube takes about
+ * 1 ms more. Four times as many nodes cost 2 ms more and only help from
+ * 12-move scrambles on.
+ */
+#define POLISH_BUDGET CHECK_NODES
+
 /* What stops the searches of one call from outside */
 typedef struct {
     double deadline;            /* 0 for no deadline */
@@ -968,8 +983,11 @@ typedef struct {
     int (*interrupted)(void* context);  /* nonzero to stop, or NULL */
     void* context;
     unsigned nodes;             /* nodes since the last check */
+    uint64_t checked_nodes;     /* nodes of the call up to the last check */
+    uint64_t node_limit;        /* 0 for no limit */
     uint64_t phase2_nodes;      /* phase 2 nodes of the call */
-    int stop;                   /* SEARCH_TIMEOUT or SEARCH_INTERRUPTED */
+    int stop;                   /* SEARCH_TIMEOUT, SEARCH_INTERRUPTED or
+                                   SEARCH_POLISHED */
 } Control;
 
 /* What a call looks for */
@@ -980,6 +998,8 @@ typedef struct {
     int raised_phase2;  /* the same, once phase 2 took PHASE2_BUDGET */
     int orientations;   /* 1 for the cube alone, 6 with its rotations
                            and its inverse */
+    unsigned polish_nodes;  /* nodes searched for shorter solutions once
+                               the first one is found, or 0 */
 } Goal;
 
 /* State of one search, allocated per call: tables are only read */
@@ -1003,11 +1023,22 @@ typedef struct {
     Control* control;
 } Search;
 
-/* True once the deadline passed or a signal asks to stop */
+/*
+ * True once the nodes of the call reach their limit, the deadline passed
+ * or a signal asks to stop. The nodes are counted here, every CHECK_NODES
+ * phase 1 nodes, and not in the search: their limit is reached a little
+ * late, but on the same node on every machine.
+ */
 static int must_stop(Control* control) {
     double now;
 
+    control->checked_nodes += control->nodes;
     control->nodes = 0;
+    if (control->node_limit > 0
+        && control->checked_nodes >= control->node_limit) {
+        control->stop = SEARCH_POLISHED;
+        return 1;
+    }
     if (control->deadline == 0 && control->interrupted == NULL) {
         return 0;
     }
@@ -1332,7 +1363,9 @@ static void keep(const Orientation* o, int length, Solution* solution) {
  * Solve a cube: the depths of phase 1 one after the other, each searched
  * in every orientation, until a solution of at most target_length moves
  * is found. Each solution lowers the bound of the next ones, so the
- * search ends on its own once no shorter solution can exist. Returns the
+ * search ends on its own once no shorter solution can exist. With
+ * polish_nodes, the first solution does not end the search: it goes on
+ * for shorter ones until that many more nodes are searched. Returns the
  * length of the solution kept, SEARCH_NOT_FOUND, SEARCH_TIMEOUT when the
  * deadline passed before any solution, or SEARCH_INTERRUPTED.
  */
@@ -1341,6 +1374,7 @@ static int solve_cube(const CubieCube* cube, const Goal* goal,
     Orientation orientations[6];
     int count = 0;
     int bound = goal->max_length;
+    int target = goal->target_length;
     int found = SEARCH_NOT_FOUND;
 
     if (memcmp(cube, &IDENTITY, sizeof(IDENTITY)) == 0) {
@@ -1379,17 +1413,22 @@ static int solve_cube(const CubieCube* cube, const Goal* goal,
                     || (length == SEARCH_TIMEOUT && found < 0)) {
                     return length;
                 }
-                if (length == SEARCH_TIMEOUT) {
+                if (length == SEARCH_TIMEOUT || length == SEARCH_POLISHED) {
                     return found;
                 }
                 keep(&orientations[i], length, solution);
+                if (found < 0 && goal->polish_nodes > 0) {
+                    control->node_limit = control->checked_nodes
+                        + control->nodes + goal->polish_nodes;
+                    target = 0;
+                }
                 found = length;
                 bound = length - 1;
-                if (length <= goal->target_length || depth > bound) {
+                if (length <= target || depth > bound) {
                     break;
                 }
             }
-            if (found >= 0 && found <= goal->target_length) {
+            if (found >= 0 && found <= target) {
                 return found;
             }
         }
@@ -1540,6 +1579,10 @@ static PyObject* twophase_solve(PyObject* self, PyObject* args) {
     goal.raised_phase2 = goal.orientations == 1
         || goal.max_phase2 > RAISED_PHASE2
         ? goal.max_phase2 : RAISED_PHASE2;
+    /* The first solution of the classic search stays that of the Java
+       package */
+    goal.polish_nodes = goal.orientations == 6
+        && goal.target_length >= goal.max_length ? POLISH_BUDGET : 0;
     now = monotonic_seconds();
     control.next_signal_check = now + SIGNAL_INTERVAL;
     if (time_budget > 0) {
@@ -1589,7 +1632,9 @@ static PyMethodDef TwophaseMethods[] = {
      "phases, and the first solution is the one of kociemba 1.2.1. With\n"
      "orientations 6, its rotations along the three axes and its inverse\n"
      "are searched together, for shorter solutions found sooner: the\n"
-     "parts then only matter joined.\n\n"
+     "parts then only matter joined. There, a target_length of at least\n"
+     "max_length returns the shortest solution found within a fixed\n"
+     "budget of nodes after the first one, the same on every machine.\n\n"
      "Raises ValueError((cause, side)) on an invalid cube, where side is\n"
      "'source' or 'destination', or (cause, None) when no solution is\n"
      "found, cause being 'not-found' or 'timeout'."},

@@ -24,7 +24,8 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   the `kociemba` transform search the cube together with its rotations
   and its inverse: their solutions differ from those of `kociemba`
   1.2.1, shorter on average (about 20 moves instead of 20.7 on scrambled
-  cubes). `facelets_to_facelets_phases` keeps the solutions of 1.2.1,
+  cubes), and a cube a few moves away gets a solution as short: after
+  its first solution, the search goes on for a fixed budget of nodes. `facelets_to_facelets_phases` keeps the solutions of 1.2.1,
   but from a solved cube to itself it returns no move instead of 13.
   `KOCIEMBA_SOLVED_SPECIAL_CASE` is removed, and the messages of the
   solver errors change.

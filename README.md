@@ -613,7 +613,9 @@ another, with the Two-Phase Algorithm of Herbert Kociemba, implemented
 natively (`cubing_algs.extensions.twophase`) with no dependency. The cube
 is searched together with its rotations along the other two axes and its
 inverse: the first solution comes sooner and is shorter, about 20 moves
-on a scrambled cube.
+on a scrambled cube. The search then goes on for a fixed budget of nodes
+(about a millisecond) for a shorter one, so that a cube a few moves away
+gets a solution as short, not 13 moves as `kociemba` sometimes gave.
 
 ```python
 import math
@@ -652,8 +654,9 @@ phase1, phase2 = facelets_to_facelets_phases(
 - **`max_length`** (24 by default, up to 30): the maximal number of
   face moves. Below about 20 moves, the search may last for minutes:
   give it a `time_budget`.
-- **`time_budget`** (seconds, `None` by default): without one, the first
-  solution found is returned, the same on every machine. With one, the
+- **`time_budget`** (seconds, `None` by default): without one, the
+  shortest solution found within the budget of nodes is returned, the
+  same on every machine. With one, the
   search goes on for shorter solutions until the budget runs out, or
   until none shorter can exist: the result then depends on the speed of
   the machine. `math.inf` sets no limit, for the shortest solution.

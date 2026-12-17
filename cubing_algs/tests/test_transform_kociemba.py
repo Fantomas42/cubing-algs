@@ -340,7 +340,7 @@ class TransformKociembaTestCase(unittest.TestCase):
         cube2.rotate(result)
 
         self.assertEqual(cube1.state, cube2.state)
-        self.assertEqual(str(result), "R2 U R2 U' R' F R2 F' R'")
+        self.assertEqual(str(result), "R U R' U' R' F R F'")
 
         for m in result:
             self.assertTrue(isinstance(m, Move))
@@ -357,7 +357,7 @@ class TransformKociembaTestCase(unittest.TestCase):
         cube2.rotate(result)
 
         self.assertEqual(cube1.state, cube2.state)
-        self.assertEqual(str(result), "U2 F2 R2 U R2 U' R2 D R2 D' F2")
+        self.assertEqual(str(result), "R2 U R2 D' R2 D B2 U' B2 R2")
 
         for m in result:
             self.assertTrue(isinstance(m, Move))
@@ -428,7 +428,7 @@ class TransformKociembaTestCase(unittest.TestCase):
         self.assertEqual(cube1.state, cube2.state)
         self.assertEqual(
             str(result),
-            "L' U2 L' F2 R' F2 L2 F2 R' B2 D B2 R2 F2 U L2",
+            "L' U2 L' F2 R B2 R' L2 U L2 F2 R2 D R2 L2",
         )
 
         for m in result:
@@ -537,7 +537,7 @@ class TransformKociembaTestCase(unittest.TestCase):
         cube2.rotate(result)
 
         self.assertEqual(cube1.state, cube2.state)
-        self.assertEqual(str(result), "R2 U R2 U' R' F R2 F' R'")
+        self.assertEqual(str(result), "R U R' U' R' F R F'")
 
         for m in result:
             self.assertTrue(isinstance(m, Move))

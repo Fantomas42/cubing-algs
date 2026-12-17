@@ -181,8 +181,9 @@ def search_solution(  # ruff: ignore[too-many-parameters]
     Run the native solver after checking its arguments.
 
     Without a target length, the search stops on the first solution,
-    unless a time budget asks for shorter ones: it then goes on until
-    the shortest one.
+    after a fixed budget of nodes for shorter ones when the rotations
+    and the inverse are searched, unless a time budget asks for shorter
+    ones: it then goes on until the shortest one.
 
     Args:
         source: state of the cube.
@@ -299,7 +300,9 @@ def facelets_to_facelets_algorithm(
     The cube is searched together with its rotations along the other two
     axes and its inverse: the first solution comes sooner and is shorter
     on average than the one of facelets_to_facelets_phases, about 20
-    moves on a scrambled cube.
+    moves on a scrambled cube. The search goes on for a fixed budget of
+    nodes after it, the same on every machine, for a shorter one: a cube
+    a few moves away gets a solution as short.
 
     Args:
         source: state of the cube.
@@ -309,8 +312,9 @@ def facelets_to_facelets_algorithm(
             for no limit, or None.
         target_length: the search stops on the first solution of at most
             this many moves, shortening it meanwhile; 0 asks for the
-            shortest solution. None stops on the first solution, or with
-            a time budget, on the shortest.
+            shortest solution. None stops on the shortest solution found
+            within a fixed budget of nodes after the first, or with a
+            time budget, on the shortest.
 
     Returns:
         Algorithm that transforms cube from source to destination.
