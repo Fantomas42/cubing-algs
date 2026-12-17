@@ -22,8 +22,12 @@
  * Beyond the Java package, the cube can be searched together with its
  * rotations along the other two axes and its inverse, one phase 1 depth
  * at a time: the first solution comes sooner and is shorter on average.
- * The search can also go on for shorter solutions until none can exist,
- * within a time budget or not, and stops on a signal such as Ctrl-C.
+ * That search raises the limit of phase 2 once phase 2 has taken a
+ * budget of nodes: on cubes far in phase 2, such as the superflip, it
+ * ends at once on a solution a move longer, instead of trying thousands
+ * of phase 1 paths. The search can also go on for shorter solutions
+ * until none can exist, within a time budget or not, and stops on a
+ * signal such as Ctrl-C.
  *
  * The tables (about 6.6 MB) are computed in memory on the first call, by
  * a few native threads while the GIL is held, then only read: the search
@@ -58,6 +62,7 @@ enum {
     N_MOVE = 18,
     N_FACELETS = 54,
     MAX_PHASE2 = 10,
+    RAISED_PHASE2 = 12,  /* 11 is slower on the superflip, 14 longer */
     MAX_LENGTH = 30,
 };
 
@@ -945,6 +950,14 @@ static double monotonic_seconds(void) {
 /* Phase 1 nodes between two checks of the clock */
 #define CHECK_NODES (1u << 16)
 
+/*
+ * Phase 2 nodes of a call before its limit of phase 2 is raised: 1 of
+ * 80 000 random cubes takes more than 2 million, none more than 2.3
+ * million; the superflip takes 26 million. At 1 million, 11 did, and
+ * their solutions got longer without being found sooner.
+ */
+#define PHASE2_BUDGET 2000000u
+
 /* Seconds between two checks of the signals, which take the GIL */
 #define SIGNAL_INTERVAL 0.05
 
@@ -955,6 +968,7 @@ typedef struct {
     int (*interrupted)(void* context);  /* nonzero to stop, or NULL */
     void* context;
     unsigned nodes;             /* nodes since the last check */
+    uint64_t phase2_nodes;      /* phase 2 nodes of the call */
     int stop;                   /* SEARCH_TIMEOUT or SEARCH_INTERRUPTED */
 } Control;
 
@@ -963,6 +977,7 @@ typedef struct {
     int max_length;     /* no solution longer than this */
     int target_length;  /* the first solution this short ends the search */
     int max_phase2;     /* moves of phase 2 at most */
+    int raised_phase2;  /* the same, once phase 2 took PHASE2_BUDGET */
     int orientations;   /* 1 for the cube alone, 6 with its rotations
                            and its inverse */
 } Goal;
@@ -984,6 +999,7 @@ typedef struct {
     int min_dist_phase2[SLOTS];
     int phase1_length;
     int max_phase2;
+    int raised_phase2;
     Control* control;
 } Search;
 
@@ -1024,6 +1040,12 @@ static int phase2_prune(const Search* s, int i) {
     return edges > corners ? edges : corners;
 }
 
+/* The nodes of one phase 2 search, added to those of the call */
+static inline void count_phase2(Control* control, unsigned nodes) {
+    control->nodes += nodes;
+    control->phase2_nodes += nodes;
+}
+
 /*
  * Phase 2 from the end of a phase 1 of depth_phase1 moves: the total
  * length, or -1 when phase 2 needs more than the moves left.
@@ -1032,6 +1054,9 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
     int max_phase2 = max_length - depth_phase1;
     int mv;
 
+    if (s->control->phase2_nodes > PHASE2_BUDGET) {
+        s->max_phase2 = s->raised_phase2;
+    }
     if (max_phase2 > s->max_phase2) {
         max_phase2 = s->max_phase2;
     }
@@ -1079,6 +1104,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
     int depth_phase2 = 1;
     int n = depth_phase1;
     int busy = 0;
+    unsigned nodes = 0;  /* counted here: through control, 17 % slower */
     s->po[depth_phase1] = 0;
     s->ax[depth_phase1] = 0;
     s->min_dist_phase2[n + 1] = 1;
@@ -1102,6 +1128,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
                     if (++s->ax[n] > 5) {
                         if (n == depth_phase1) {
                             if (depth_phase2 >= max_phase2) {
+                                count_phase2(s->control, nodes);
                                 return -1;
                             }
                             depth_phase2++;
@@ -1122,7 +1149,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
             }
         } while (busy);
 
-        s->control->nodes++;
+        nodes++;
         mv = 3 * s->ax[n] + s->po[n] - 1;
         s->URFtoDLF[n + 1] = URFtoDLF_move[s->URFtoDLF[n]][mv];
         s->FRtoBR[n + 1] = FRtoBR_move[s->FRtoBR[n]][mv];
@@ -1131,6 +1158,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
         s->min_dist_phase2[n + 1] = phase2_prune(s, n + 1);
     } while (s->min_dist_phase2[n + 1] != 0);
 
+    count_phase2(s->control, nodes);
     return depth_phase1 + depth_phase2;
 }
 
@@ -1210,7 +1238,7 @@ static int search_depth(Search* s, int depth_phase1, int max_length) {
     }
 }
 
-static void start_search(Search* s, const CubieCube* cube, int max_phase2,
+static void start_search(Search* s, const CubieCube* cube, const Goal* goal,
                          Control* control) {
     memset(s, 0, sizeof(*s));
     s->flip[0] = get_flip(cube);
@@ -1221,7 +1249,8 @@ static void start_search(Search* s, const CubieCube* cube, int max_phase2,
     s->URFtoDLF[0] = get_URFtoDLF(cube);
     s->URtoUL[0] = get_three_edges(cube, UR);
     s->UBtoDF[0] = get_three_edges(cube, UB);
-    s->max_phase2 = max_phase2;
+    s->max_phase2 = goal->max_phase2;
+    s->raised_phase2 = goal->raised_phase2;
     s->control = control;
 }
 
@@ -1332,7 +1361,7 @@ static int solve_cube(const CubieCube* cube, const Goal* goal,
                                 sizeof(CubieCube)) == 0;
         }
         if (!duplicate) {
-            start_search(&o->search, &o->cube, goal->max_phase2, control);
+            start_search(&o->search, &o->cube, goal, control);
             count++;
         }
     }
@@ -1501,11 +1530,16 @@ static PyObject* twophase_solve(PyObject* self, PyObject* args) {
     edge_multiply(&inverse, &source_cube);
 
     /*
-     * The first solution keeps the phase 2 limit of the Java package; a
-     * search for shorter ones lifts it, so that it ends on the shortest.
+     * The first solution keeps the phase 2 limit of the Java package,
+     * raised after a while when the rotations and the inverse are
+     * searched too; a search for shorter ones lifts it, so that it ends
+     * on the shortest.
      */
     goal.max_phase2 = goal.target_length >= goal.max_length
         ? MAX_PHASE2 : MAX_LENGTH;
+    goal.raised_phase2 = goal.orientations == 1
+        || goal.max_phase2 > RAISED_PHASE2
+        ? goal.max_phase2 : RAISED_PHASE2;
     now = monotonic_seconds();
     control.next_signal_check = now + SIGNAL_INTERVAL;
     if (time_budget > 0) {

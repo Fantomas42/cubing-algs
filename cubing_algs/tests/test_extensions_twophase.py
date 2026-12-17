@@ -358,6 +358,23 @@ class TestOrientations(unittest.TestCase):
 
         self.assertEqual(rotate_moves(SUPERFLIP, joined(phases)), SOLVED)
 
+    def test_phase2_limit_raised_on_a_long_search(self) -> None:
+        """
+        A cube far in phase 2 gets a longer phase 2 after a while.
+
+        Every phase 1 of the superflip leaves more than 10 moves of
+        phase 2: the limit of 10 makes the search try thousands of them,
+        the raised limit ends it at once. The classic search keeps the
+        limit of the Java package.
+        """
+        classic = first_solution(SUPERFLIP, SOLVED)
+        oriented = first_solution(SUPERFLIP, SOLVED, orientations=6)
+
+        self.assertLessEqual(length(('', classic[1])), 10)
+        self.assertGreater(length(('', oriented[1])), 10)
+        self.assertLessEqual(length(oriented), MAX_LENGTH)
+        self.assertEqual(rotate_moves(SUPERFLIP, joined(oriented)), SOLVED)
+
     def test_solved_cube(self) -> None:
         """A solved cube needs no move."""
         self.assertEqual(
