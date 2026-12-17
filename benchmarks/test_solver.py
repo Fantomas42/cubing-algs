@@ -18,6 +18,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solver import facelets_to_facelets_algorithm
+from cubing_algs.solver import facelets_to_facelets_phases
 
 # Facelets of "D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U"
 SCRAMBLED = 'RRDBUULDFRLBURFDRUUFDLFBDDLLLBFDFUDFURFRLBBLFRDBUBURBL'
@@ -27,6 +28,23 @@ SUPERFLIP = 'UBULURUFURURFRBRDRFUFLFRFDFDFDLDRDBDLULBLFLDLBUBRBLBDB'
 
 # Facelets of "F U2 L2 B2 D' R' U B D L2 B D L2 D2 L' D L' U R D"
 PATTERN = 'DRBFUUDDRBLLRRRDDFLBDUFDRBRULFRDLFUUBDFFLBRBBUFLUBLLFU'
+
+# Twelve random cubes, from scrambles of the package scrambler: one cube
+# can be far easier or harder than the average
+RANDOM = (
+    'UDRLULDRDFFDDRBUULLFRLFRBBLURFDDRUFBRBFBLURFLBLFUBDDUB',
+    'ULFFURLUBUDLBRUFUBDBLDFRDFRRDULDLRBUFUBFLBFFBDDLRBRRLD',
+    'RLBFUFURUBRDDRLFRBRBRLFBFRDDURBDDFLLBDFULDUULLFDBBFUUL',
+    'RRLLUUURLUBDDRRFUUBBFLFBRDRBFUFDFDUBDBRDLULLDFFFDBLLRB',
+    'BRDDUFDRDLULRRLFDBRBFDFFFUURLLLDFUBUUBBFLRFBDBULDBLRUR',
+    'DBBFUBFRFDDLLRULRBUFLRFFDUFBBULDDBFUFDRRLBRDLULRLBURUD',
+    'UDRFUFRBURUDLRUFFDUUFDFUULLLBDDDLDFLFDBBLBRLBBRLRBRBRF',
+    'FLUBUDUDRFFRDRLBFLLRUBFLLLRDFDRDRFBDLDBFLUDUBBBUUBUFRR',
+    'LUFFUURUDFLLBRLRBLFBRLFDBFDRDBBDRBRFDUURLDLLUDRBFBFUDU',
+    'RLFFUDDDBUBUBRLDRRFRLBFLDFBLRRFDULDBFLRBLRBUFLDUUBUUFD',
+    'URDUUDLLURFLRRUDFLBBFDFDRURBRFLDRLFDBFUBLLFUDBBRBBDFLU',
+    'LFBUUFDDLDLRRRFFLUFLBBFUUFRFUURDBLDRFLRRLUUDLDRDDBBBBB',
+)
 
 CUBES = {
     'scrambled': (SCRAMBLED, SOLVED_FACELETS_3x3x3),
@@ -67,6 +85,26 @@ def test_solve(benchmark: BenchmarkFixture, cube: str) -> None:
     facelets_to_facelets_algorithm(source, destination)
 
     benchmark(facelets_to_facelets_algorithm, source, destination)
+
+
+def solve_all(cubes: tuple[str, ...]) -> None:
+    """Solve cubes one after the other."""
+    for cube in cubes:
+        facelets_to_facelets_algorithm(cube, SOLVED_FACELETS_3x3x3)
+
+
+def test_solve_random(benchmark: BenchmarkFixture) -> None:
+    """The first solutions of twelve random cubes."""
+    solve_all(RANDOM[:1])
+
+    benchmark(solve_all, RANDOM)
+
+
+def test_solve_phases(benchmark: BenchmarkFixture) -> None:
+    """The first solution of the classic search, the cube alone."""
+    facelets_to_facelets_phases(SCRAMBLED, SOLVED_FACELETS_3x3x3)
+
+    benchmark(facelets_to_facelets_phases, SCRAMBLED, SOLVED_FACELETS_3x3x3)
 
 
 def test_solve_time_budget(benchmark: BenchmarkFixture) -> None:

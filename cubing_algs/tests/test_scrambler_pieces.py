@@ -1191,7 +1191,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
         # Apply and verify all corners are oriented
@@ -1211,7 +1211,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
         # Apply and verify all edges are oriented
@@ -1232,7 +1232,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
         # Apply and verify U layer is oriented
@@ -1259,7 +1259,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "D2 R' D2 B2 U' R F2 L' D' R' U D F2 U B2 L2 D B2 U' F2",
+            "D' R' D2 R' F2 R F2 U' R' F2 L B2 R2 F2 L' D2 L D2",
         )
 
         # Apply and verify U corners are not all solved
@@ -1325,7 +1325,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U2 F U2 D' F2 D' B L D F B2 R L2 U' R2 D' F2 U' F2 U R2",
+            "F' D2 R' B' L D' R' F' U' B' U2 R U2 R U2 R2 D2 B2 U2 R",
         )
 
         # Apply and verify U edges are not all oriented
@@ -1384,7 +1384,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
     def test_empty_constraints(self) -> None:
@@ -1394,7 +1394,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
     def test_all_parameters(self) -> None:

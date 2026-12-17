@@ -1,7 +1,9 @@
 """Tests for solver functions."""
+import math
 import unittest
 from unittest.mock import patch
 
+from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
@@ -306,6 +308,7 @@ class FaceletsToFaceletsAlgorithmTestCase(unittest.TestCase):
 
         solve.assert_called_once_with(
             facelets, SOLVED_FACELETS_3x3x3, DEFAULT_MAX_LENGTH, 0.0,
+            DEFAULT_MAX_LENGTH, 6,
         )
         self.assertEqual(str(algorithm), 'R U2')
 
@@ -318,7 +321,7 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
         self.scrambled = rotate_moves(SOLVED_FACELETS_3x3x3, SCRAMBLE)
 
     def test_phases(self) -> None:
-        """Test that the phases join into the algorithm."""
+        """Test that the phases are those of kociemba 1.2.1."""
         phase1, phase2 = facelets_to_facelets_phases(
             self.scrambled,
             SOLVED_FACELETS_3x3x3,
@@ -326,12 +329,26 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
 
         self.assertEqual(str(phase1), "U2 F' R B2 R2 D R2 D2 F2 D' R'")
         self.assertEqual(str(phase2), "D' B2 R2 U' B2 U R2 D2 F2 D'")
+
+    def test_algorithm_searches_every_orientation(self) -> None:
+        """Test that the algorithm comes from a wider search."""
+        phase1, phase2 = facelets_to_facelets_phases(
+            self.scrambled,
+            SOLVED_FACELETS_3x3x3,
+        )
+        algorithm = facelets_to_facelets_algorithm(
+            self.scrambled,
+            SOLVED_FACELETS_3x3x3,
+        )
+
         self.assertEqual(
-            facelets_to_facelets_algorithm(
-                self.scrambled,
-                SOLVED_FACELETS_3x3x3,
-            ),
-            phase1 + phase2,
+            str(algorithm),
+            "U' R2 D' U2 L2 B2 U F2 D F2 R D2 R2 D' B' F2 D R D2",
+        )
+        self.assertLess(len(algorithm), len(phase1 + phase2))
+        self.assertEqual(
+            rotate_moves(self.scrambled, str(algorithm)),
+            SOLVED_FACELETS_3x3x3,
         )
 
     def test_solved_phases(self) -> None:
@@ -430,13 +447,14 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
 
     def test_invalid_limits(self) -> None:
         """Test that out of range limits raise ValueError."""
-        for max_length, time_budget in (
-                (-1, None), (31, None), (24, -1.0),
-                (24, float('nan')), (24, float('inf')),
+        for max_length, time_budget, target_length in (
+                (-1, None, None), (31, None, None), (24, -1.0, None),
+                (24, math.nan, None), (24, None, -1), (24, None, 31),
         ):
             with (
                     self.subTest(max_length=max_length,
-                                 time_budget=time_budget),
+                                 time_budget=time_budget,
+                                 target_length=target_length),
                     self.assertRaises(ValueError),
             ):
                 facelets_to_facelets_phases(
@@ -444,7 +462,58 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
                     SOLVED_FACELETS_3x3x3,
                     max_length=max_length,
                     time_budget=time_budget,
+                    target_length=target_length,
                 )
+
+    def test_unlimited_time_budget(self) -> None:
+        """Test that math.inf searches until the shortest solution."""
+        source = rotate_moves(SOLVED_FACELETS_3x3x3, "R U F' L D2")
+
+        for function in (
+                facelets_to_facelets_algorithm,
+                facelets_to_facelets_phases,
+        ):
+            with self.subTest(function=function.__name__):
+                solution = function(
+                    source,
+                    SOLVED_FACELETS_3x3x3,
+                    time_budget=math.inf,
+                )
+                moves = (
+                    solution if isinstance(solution, Algorithm)
+                    else solution[0] + solution[1]
+                )
+                self.assertEqual(len(moves), 5)
+                self.assertEqual(
+                    rotate_moves(source, str(moves)),
+                    SOLVED_FACELETS_3x3x3,
+                )
+
+    def test_target_length(self) -> None:
+        """Test that the search stops on a solution short enough."""
+        phase1, phase2 = facelets_to_facelets_phases(
+            self.scrambled,
+            SOLVED_FACELETS_3x3x3,
+            target_length=20,
+        )
+
+        self.assertLessEqual(len(phase1 + phase2), 20)
+        self.assertEqual(
+            rotate_moves(self.scrambled, str(phase1 + phase2)),
+            SOLVED_FACELETS_3x3x3,
+        )
+
+    def test_shortest_solution(self) -> None:
+        """Test that a target length of 0 asks for the shortest one."""
+        source = rotate_moves(SOLVED_FACELETS_3x3x3, "R U R' U'")
+
+        algorithm = facelets_to_facelets_algorithm(
+            source,
+            SOLVED_FACELETS_3x3x3,
+            target_length=0,
+        )
+
+        self.assertEqual(len(algorithm), 4)
 
     def test_vcube_relays_the_limits(self) -> None:
         """Test that VCube.to_algorithm relays the limits."""
@@ -455,6 +524,9 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
             VCube().to_algorithm(cube, max_length=3)
 
         algorithm = VCube().to_algorithm(cube, time_budget=0.05)
+        self.assertEqual(str(algorithm), "R U F' L")
+
+        algorithm = VCube().to_algorithm(cube, target_length=0)
         self.assertEqual(str(algorithm), "R U F' L")
 
 
@@ -530,3 +602,8 @@ class CubiesToCubiesAlgorithmTestCase(unittest.TestCase):
             cubies_to_cubies_algorithm(
                 (cp, co, ep, eo), destination, max_length=3,
             )
+
+        algorithm = cubies_to_cubies_algorithm(
+            (cp, co, ep, eo), destination, target_length=0,
+        )
+        self.assertEqual(len(algorithm), 4)

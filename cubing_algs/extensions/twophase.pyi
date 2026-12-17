@@ -3,6 +3,8 @@ def solve(
     destination: str,
     max_length: int,
     time_budget: float,
+    target_length: int,
+    orientations: int,
     /,
 ) -> tuple[str, str]:
     ...

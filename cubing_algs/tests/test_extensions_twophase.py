@@ -3,10 +3,14 @@ Tests for the native two-phase solver.
 
 The reference fixture was recorded from kociemba 1.2.1, the solver it
 replaces, used as a black box: random cubes, short scrambles, single face
-turns, the superflip, and pairs of random cubes for the pattern mode.
+turns, the superflip, and pairs of random cubes for the pattern mode. The
+classic search, the cube alone, gives the same first solutions; the
+search with the rotations and the inverse gives other ones, shorter on
+average.
 """
 import json
 import math
+import signal
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import textwrap
@@ -75,6 +79,50 @@ def joined(phases: tuple[str, str]) -> str:
     return ' '.join(phase for phase in phases if phase)
 
 
+def first_solution(
+        source: str,
+        destination: str,
+        max_length: int = MAX_LENGTH,
+        orientations: int = 1,
+) -> tuple[str, str]:
+    """
+    Solve with no time budget and no target length.
+
+    Returns:
+        The two parts of the first solution of at most max_length moves.
+
+    """
+    return solve(
+        source, destination, max_length, 0.0, max_length, orientations,
+    )
+
+
+def shortest_solution(
+        source: str,
+        destination: str,
+        orientations: int = 1,
+) -> tuple[str, str]:
+    """
+    Solve until no shorter solution can exist.
+
+    Returns:
+        The two parts of the shortest solution.
+
+    """
+    return solve(source, destination, MAX_LENGTH, math.inf, 0, orientations)
+
+
+def length(phases: tuple[str, str]) -> int:
+    """
+    Count the moves of a solution.
+
+    Returns:
+        The number of moves of both parts.
+
+    """
+    return len(joined(phases).split())
+
+
 def in_g1(facelets: str) -> bool:
     """
     Tell whether a cube is in G1 = <U, D, R2, F2, L2, B2>.
@@ -105,8 +153,8 @@ class TestReference(unittest.TestCase):
                 # 1.2.1 returned 13 moves here (muodov/kociemba#56)
                 expected = ''
             with self.subTest(case['kind'], source=case['source']):
-                phases = solve(
-                    case['source'], case['destination'], MAX_LENGTH, 0.0,
+                phases = first_solution(
+                    case['source'], case['destination'],
                 )
                 self.assertEqual(joined(phases), expected)
 
@@ -127,8 +175,8 @@ class TestSolutions(unittest.TestCase):
         """Applied to the source, the solution gives the destination."""
         for case in REFERENCE[::10]:
             with self.subTest(case['kind'], source=case['source']):
-                phases = solve(
-                    case['source'], case['destination'], MAX_LENGTH, 0.0,
+                phases = first_solution(
+                    case['source'], case['destination'],
                 )
                 self.assertEqual(
                     rotate_moves(case['source'], joined(phases)),
@@ -137,17 +185,17 @@ class TestSolutions(unittest.TestCase):
 
     def test_solved_to_solved(self) -> None:
         """A solved cube needs no move."""
-        self.assertEqual(solve(SOLVED, SOLVED, MAX_LENGTH, 0.0), ('', ''))
+        self.assertEqual(first_solution(SOLVED, SOLVED), ('', ''))
 
     def test_same_scrambled_cube(self) -> None:
         """A cube needs no move to reach itself."""
         self.assertEqual(
-            solve(SCRAMBLED, SCRAMBLED, MAX_LENGTH, 0.0), ('', ''),
+            first_solution(SCRAMBLED, SCRAMBLED), ('', ''),
         )
 
     def test_solved_cube_with_no_move_allowed(self) -> None:
         """A solved cube is solved with a max_length of 0."""
-        self.assertEqual(solve(SOLVED, SOLVED, 0, 0.0), ('', ''))
+        self.assertEqual(first_solution(SOLVED, SOLVED, 0), ('', ''))
 
     def test_phase1_reaches_g1(self) -> None:
         """Phase 1 brings the cube into G1, phase 2 stays in it."""
@@ -155,8 +203,8 @@ class TestSolutions(unittest.TestCase):
             if case['source'] == case['destination']:
                 continue
             with self.subTest(case['kind'], source=case['source']):
-                phase1, phase2 = solve(
-                    case['source'], SOLVED, MAX_LENGTH, 0.0,
+                phase1, phase2 = first_solution(
+                    case['source'], SOLVED,
                 )
                 self.assertTrue(phase1)
                 self.assertTrue(in_g1(rotate_moves(case['source'], phase1)))
@@ -172,8 +220,8 @@ class TestSolutions(unittest.TestCase):
         """
         opposite = dict(zip('DLB', 'URF', strict=True))
         for case in REFERENCE[::10]:
-            phase1, phase2 = solve(
-                case['source'], case['destination'], MAX_LENGTH, 0.0,
+            phase1, phase2 = first_solution(
+                case['source'], case['destination'],
             )
             if not phase1 or not phase2:
                 continue
@@ -184,9 +232,9 @@ class TestSolutions(unittest.TestCase):
 
     def test_deterministic(self) -> None:
         """Without a time budget, the same cube gets the same solution."""
-        first = solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.0)
+        first = first_solution(SCRAMBLED, SOLVED)
 
-        self.assertEqual(solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.0), first)
+        self.assertEqual(first_solution(SCRAMBLED, SOLVED), first)
 
 
 class TestLimits(unittest.TestCase):
@@ -196,7 +244,7 @@ class TestLimits(unittest.TestCase):
         """No solution is longer than max_length."""
         for max_length in (20, 21, 22):
             with self.subTest(max_length=max_length):
-                phases = solve(SCRAMBLED, SOLVED, max_length, 0.0)
+                phases = first_solution(SCRAMBLED, SOLVED, max_length)
                 self.assertLessEqual(len(joined(phases).split()), max_length)
                 self.assertEqual(
                     rotate_moves(SCRAMBLED, joined(phases)), SOLVED,
@@ -207,21 +255,21 @@ class TestLimits(unittest.TestCase):
         source = rotate_moves(SOLVED, "R U F' L")
 
         with self.assertRaises(ValueError) as context:
-            solve(source, SOLVED, 3, 0.0)
+            first_solution(source, SOLVED, 3)
 
         self.assertEqual(context.exception.args, ('not-found', None))
 
     def test_no_move_allowed(self) -> None:
         """A scrambled cube has no solution of 0 moves."""
         with self.assertRaises(ValueError) as context:
-            solve(SCRAMBLED, SOLVED, 0, 0.0)
+            first_solution(SCRAMBLED, SOLVED, 0)
 
         self.assertEqual(context.exception.args, ('not-found', None))
 
     def test_time_budget_shortens(self) -> None:
         """A time budget gives a solution no longer than the first one."""
-        first = solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.0)
-        improved = solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.2)
+        first = first_solution(SCRAMBLED, SOLVED)
+        improved = solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.2, 0, 1)
 
         self.assertLessEqual(
             len(joined(improved).split()), len(joined(first).split()),
@@ -236,22 +284,23 @@ class TestLimits(unittest.TestCase):
         and the search would last for hours without a budget.
         """
         with self.assertRaises(ValueError) as context:
-            solve(SUPERFLIP, SOLVED, 19, 0.05)
+            solve(SUPERFLIP, SOLVED, 19, 0.05, 0, 1)
 
         self.assertEqual(context.exception.args, ('timeout', None))
 
     def test_invalid_arguments(self) -> None:
         """Out of range limits are refused."""
-        for max_length, time_budget in (
-                (-1, 0.0), (31, 0.0), (MAX_LENGTH, -1.0),
-                (MAX_LENGTH, math.nan),
+        for arguments in (
+                (-1, 0.0, 0, 1), (31, 0.0, 0, 1), (MAX_LENGTH, -1.0, 0, 1),
+                (MAX_LENGTH, math.nan, 0, 1), (MAX_LENGTH, 0.0, -1, 1),
+                (MAX_LENGTH, 0.0, 31, 1), (MAX_LENGTH, 0.0, 0, 0),
+                (MAX_LENGTH, 0.0, 0, 3),
         ):
             with (
-                    self.subTest(max_length=max_length,
-                                 time_budget=time_budget),
+                    self.subTest(arguments=arguments),
                     self.assertRaises(ValueError),
             ):
-                solve(SCRAMBLED, SOLVED, max_length, time_budget)
+                solve(SCRAMBLED, SOLVED, *arguments)
 
     def test_wrong_types(self) -> None:
         """Facelets must be strings."""
@@ -260,7 +309,174 @@ class TestLimits(unittest.TestCase):
                     self.subTest(source=source),
                     self.assertRaises(TypeError),
             ):
-                solve(source, SOLVED, MAX_LENGTH, 0.0)  # type: ignore[arg-type]
+                solve(source, SOLVED, MAX_LENGTH, 0.0, MAX_LENGTH, 1)  # type: ignore[arg-type]
+
+
+class TestOrientations(unittest.TestCase):
+    """The cube searched with its rotations and its inverse."""
+
+    def test_solutions_reach_the_destination(self) -> None:
+        """Applied to the source, every solution gives the destination."""
+        for case in REFERENCE[::5]:
+            with self.subTest(case['kind'], source=case['source']):
+                phases = first_solution(
+                    case['source'], case['destination'], orientations=6,
+                )
+                self.assertEqual(
+                    rotate_moves(case['source'], joined(phases)),
+                    case['destination'],
+                )
+
+    def test_shorter_on_average(self) -> None:
+        """The solutions are shorter on average than the classic ones."""
+        cases = [case for case in REFERENCE if case['kind'] == 'random']
+        classic = sum(len(case['solution'].split()) for case in cases)
+        oriented = sum(
+            length(first_solution(
+                case['source'], case['destination'], orientations=6,
+            ))
+            for case in cases
+        )
+
+        self.assertLess(oriented, classic)
+
+    def test_max_length_is_respected(self) -> None:
+        """No solution is longer than max_length."""
+        for max_length in (19, 20, 21):
+            with self.subTest(max_length=max_length):
+                phases = first_solution(
+                    SCRAMBLED, SOLVED, max_length, orientations=6,
+                )
+                self.assertLessEqual(length(phases), max_length)
+                self.assertEqual(
+                    rotate_moves(SCRAMBLED, joined(phases)), SOLVED,
+                )
+
+    def test_symmetric_cube(self) -> None:
+        """The superflip looks the same in every orientation."""
+        phases = first_solution(SUPERFLIP, SOLVED, orientations=6)
+
+        self.assertEqual(rotate_moves(SUPERFLIP, joined(phases)), SOLVED)
+
+    def test_solved_cube(self) -> None:
+        """A solved cube needs no move."""
+        self.assertEqual(
+            first_solution(SOLVED, SOLVED, orientations=6), ('', ''),
+        )
+
+    def test_deterministic(self) -> None:
+        """Without a time budget, the same cube gets the same solution."""
+        first = first_solution(SCRAMBLED, SOLVED, orientations=6)
+
+        self.assertEqual(
+            first_solution(SCRAMBLED, SOLVED, orientations=6), first,
+        )
+
+
+class TestShortest(unittest.TestCase):
+    """The search going on until no shorter solution can exist."""
+
+    def test_both_searches_agree(self) -> None:
+        """
+        The classic and the oriented searches end on the same length.
+
+        Both prove that no shorter solution exists, by different paths:
+        a disagreement would show a solution missed by one of them.
+        """
+        for case in REFERENCE:
+            if case['kind'] != 'short' or length(
+                    (case['solution'], ''),
+            ) > 10:
+                continue
+            with self.subTest(source=case['source']):
+                classic = shortest_solution(case['source'], SOLVED)
+                oriented = shortest_solution(
+                    case['source'], SOLVED, orientations=6,
+                )
+                self.assertEqual(length(classic), length(oriented))
+                self.assertLessEqual(
+                    length(classic), length((case['solution'], '')),
+                )
+                self.assertEqual(
+                    rotate_moves(case['source'], joined(oriented)), SOLVED,
+                )
+
+    def test_known_lengths(self) -> None:
+        """Scrambles whose shortest solutions are known."""
+        for moves, expected in (
+                ('R', 1), ("U2 F'", 2), ("R U R' U'", 4),
+                ("R U F' L D2", 5),
+        ):
+            source = rotate_moves(SOLVED, moves)
+            for orientations in (1, 6):
+                with self.subTest(moves, orientations=orientations):
+                    self.assertEqual(
+                        length(shortest_solution(
+                            source, SOLVED, orientations,
+                        )),
+                        expected,
+                    )
+
+    def test_target_length_ends_the_search(self) -> None:
+        """
+        The search stops on a solution short enough.
+
+        The classic search first finds 21 moves; reaching 18 would take
+        minutes.
+        """
+        first = length(first_solution(SCRAMBLED, SOLVED))
+        for target in (first, first - 1, first - 2):
+            with self.subTest(target=target):
+                phases = solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.0, target, 1)
+                self.assertLessEqual(length(phases), target)
+                self.assertEqual(
+                    rotate_moves(SCRAMBLED, joined(phases)), SOLVED,
+                )
+
+    def test_target_above_max_length(self) -> None:
+        """A target above max_length keeps the first solution."""
+        self.assertEqual(
+            solve(SCRAMBLED, SOLVED, 22, 0.0, MAX_LENGTH, 1),
+            first_solution(SCRAMBLED, SOLVED, 22),
+        )
+
+    def test_time_budget_with_a_target(self) -> None:
+        """The budget stops a search for a target out of reach."""
+        phases = solve(SCRAMBLED, SOLVED, MAX_LENGTH, 0.05, 0, 6)
+
+        self.assertEqual(rotate_moves(SCRAMBLED, joined(phases)), SOLVED)
+
+    @unittest.skipIf(sys.platform == 'win32', 'SIGINT is a POSIX signal')
+    def test_interrupted(self) -> None:
+        """
+        Ctrl-C stops a search that would last for hours.
+
+        No solution of 19 moves exists for the superflip.
+        """
+        script = textwrap.dedent(f"""
+            import math
+            from cubing_algs.extensions.twophase import solve
+
+            solve({ SOLVED !r}, { SOLVED !r}, 24, 0.0, 24, 1)
+            try:
+                print('searching', flush=True)
+                solve({ SUPERFLIP !r}, { SOLVED !r}, 19, math.inf, 0, 6)
+            except KeyboardInterrupt:
+                print('interrupted', flush=True)
+        """)
+        with subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
+                [sys.executable, '-c', script],
+                stdout=subprocess.PIPE,
+                text=True,
+        ) as process:
+            if process.stdout is None:
+                self.fail('no output of the search')
+            self.assertEqual(process.stdout.readline(), 'searching\n')
+            process.send_signal(signal.SIGINT)
+            output, _ = process.communicate(timeout=60)
+
+        self.assertEqual(output, 'interrupted\n')
+        self.assertEqual(process.returncode, 0)
 
 
 class TestInvalidCubes(unittest.TestCase):
@@ -296,7 +512,7 @@ class TestInvalidCubes(unittest.TestCase):
                             self.subTest(cause, side=side, cube=cube),
                             self.assertRaises(ValueError) as context,
                     ):
-                        solve(source, destination, MAX_LENGTH, 0.0)
+                        first_solution(source, destination)
                     self.assertEqual(
                         context.exception.args, (cause, side),
                     )
@@ -304,7 +520,7 @@ class TestInvalidCubes(unittest.TestCase):
     def test_source_checked_first(self) -> None:
         """With both cubes invalid, the source is reported."""
         with self.assertRaises(ValueError) as context:
-            solve('U' * 54, swap(SOLVED, 5, 10), MAX_LENGTH, 0.0)
+            first_solution('U' * 54, swap(SOLVED, 5, 10))
 
         self.assertEqual(context.exception.args, ('colors', 'source'))
 
@@ -327,7 +543,7 @@ class TestConcurrency(unittest.TestCase):
             cases = json.loads(sys.stdin.read())
 
             def run(case):
-                return solve(case[0], case[1], 24, 0.0)
+                return solve(case[0], case[1], 24, 0.0, 24, 1)
 
             with ThreadPoolExecutor(8) as pool:
                 concurrent = list(pool.map(run, cases))

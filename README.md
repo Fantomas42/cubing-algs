@@ -610,9 +610,14 @@ This standard orientation is used consistently across the library for cube initi
 
 `VCube.to_algorithm()` finds the moves leading from one cube state to
 another, with the Two-Phase Algorithm of Herbert Kociemba, implemented
-natively (`cubing_algs.extensions.twophase`) with no dependency:
+natively (`cubing_algs.extensions.twophase`) with no dependency. The cube
+is searched together with its rotations along the other two axes and its
+inverse: the first solution comes sooner and is shorter, about 20 moves
+on a scrambled cube.
 
 ```python
+import math
+
 from cubing_algs import VCube
 from cubing_algs.solver import facelets_to_facelets_phases
 
@@ -621,7 +626,7 @@ scrambled.rotate("D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U")
 
 # From the scrambled cube to the solved one
 print(scrambled.to_algorithm(VCube()))
-# U2 F' R B2 R2 D R2 D2 F2 D' R' D' B2 R2 U' B2 U R2 D2 F2 D'
+# U' R2 D' U2 L2 B2 U F2 D F2 R D2 R2 D' B' F2 D R D2
 
 # Between any two states, the pattern mode
 pattern = VCube()
@@ -631,6 +636,12 @@ print(VCube().to_algorithm(pattern))  # R U R' U'
 # Shorter solutions: at most 20 moves, searching for 0.5 second
 print(scrambled.to_algorithm(VCube(), max_length=20, time_budget=0.5))
 
+# Searching until a solution of at most 19 moves
+print(scrambled.to_algorithm(VCube(), target_length=19))
+
+# The shortest solution, however long it takes: Ctrl-C stops it
+print(pattern.to_algorithm(VCube(), time_budget=math.inf))  # U R U' R'
+
 # The two phases apart: phase 1 brings the cube into <U, D, R2, F2, L2, B2>
 phase1, phase2 = facelets_to_facelets_phases(
     scrambled.state,
@@ -639,13 +650,22 @@ phase1, phase2 = facelets_to_facelets_phases(
 ```
 
 - **`max_length`** (24 by default, up to 30): the maximal number of
-  face moves. Below about 20 moves, the search may last for minutes and
-  cannot be interrupted: give it a `time_budget`.
+  face moves. Below about 20 moves, the search may last for minutes:
+  give it a `time_budget`.
 - **`time_budget`** (seconds, `None` by default): without one, the first
-  solution found is returned, the same on every machine, and the same as
-  `kociemba` 1.2.1 gave. With one, the search goes on for shorter
-  solutions until the budget runs out: the result then depends on the
-  speed of the machine.
+  solution found is returned, the same on every machine. With one, the
+  search goes on for shorter solutions until the budget runs out, or
+  until none shorter can exist: the result then depends on the speed of
+  the machine. `math.inf` sets no limit, for the shortest solution.
+- **`target_length`** (`None` by default): the search goes on for shorter
+  solutions until one of at most that many moves is found, within the
+  time budget if any. `0` asks for the shortest solution. Proving that
+  no shorter solution exists can take hours on a scrambled cube: Ctrl-C
+  stops any search, with `KeyboardInterrupt`.
+- **Phases**: `facelets_to_facelets_phases` searches the cube alone, so
+  that phase 1 always brings it into `<U, D, R2, F2, L2, B2>`; without a
+  time budget nor a target length, its solution is the one `kociemba`
+  1.2.1 gave.
 - **Errors**: every error derives from `InvalidFaceletsSolveError` and
   names the faulty cube, `source` or `destination`:
   `FaceletsColorCountError`, `FaceletsOrientationError` (the cube is not
@@ -653,8 +673,8 @@ phase1, phase2 = facelets_to_facelets_phases(
   `CornerTwistError`, `PermutationParityError`, and
   `SolutionNotFoundError` when no solution was found within `max_length`
   moves or within the time budget.
-- **Tables**: about 4.3 MB, computed in memory on the first solve (about
-  0.4 second), never written to disk. Solves can run in parallel threads:
+- **Tables**: about 6.6 MB, computed in memory on the first solve (about
+  0.15 second, on a few threads), never written to disk. Solves can run in parallel threads:
   the search releases the GIL.
 
 ## Image Rendering

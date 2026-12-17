@@ -817,6 +817,7 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             *,
             max_length: int = DEFAULT_MAX_LENGTH,
             time_budget: float | None = None,
+            target_length: int | None = None,
     ) -> Algorithm:
         """
         Build Algorithm to pass from a cube state to another.
@@ -824,9 +825,13 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         Args:
             other: Another VCube instance.
             max_length: maximal number of face moves, up to 30.
-            time_budget: seconds to spend shortening the solution, or
-                None for the first solution found, the same on every
-                machine.
+            time_budget: seconds to spend shortening the solution,
+                math.inf for no limit, or None for the first solution
+                found, the same on every machine.
+            target_length: the search stops on the first solution of at
+                most this many face moves, shortening it meanwhile; 0
+                asks for the shortest solution. None stops on the first
+                solution, or with a time budget, on the shortest.
 
         Returns:
             An algorithm to apply to the cube as it is held: it starts
@@ -852,6 +857,7 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             other_uf.state,
             max_length=max_length,
             time_budget=time_budget,
+            target_length=target_length,
         )
 
         # The solution holds from UF, the cube may be held otherwise

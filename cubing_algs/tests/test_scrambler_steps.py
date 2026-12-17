@@ -271,13 +271,13 @@ class TestScrambleOCLLCase(unittest.TestCase):
         """Test all OCLL case types."""
         expected = {
             'T': "R U R D R' U' R B2 U' L2 U L2 D' B2 R2 U'",
-            'U': "R F2 L' D2 L F2 R D' F2 U F2 U2 R2 D B2 U2",
-            'L': "R' B L' F2 L B' R U' F2 L2 U2 F2 U' L2 F2 U L2",
-            'H': "R' U' R2 U' R U2 R2 U' R' U B2 U B2 D' R2 D R2 U2",
-            'Pi': "U2 F U2 F' U L2 B' U' B L2 B2 U F2 D' R2 B2 D F2 L2",
-            'Sune': "L' U' L U' L' U2 L' U' F2 U F2 L2 D F2 D' F2 U2",
-            'AntiSune': "F2 R U' R' U' R U2 R' D F2 D' F2 U' F2 L2 U L2 U2",
-            'Solved': "U F2 R L B2 R L' D B2 R2 U' B2 U F2 U' B2 L2",
+            'U': "U F R2 F L2 F' R2 F L2 F2",
+            'L': "L2 U2 R' U2 R B2 L' B2 U2 L2 U' L U' L'",
+            'H': "F2 U R2 B2 L2 D B' D2 B' R2 U2 R2 B D2 B' R2",
+            'Pi': "U2 R B2 R' U2 R' U2 R B2 U R' U R U'",
+            'Sune': "R L' U' L U R' U2 L' U2 L U2",
+            'AntiSune': "F R2 B' D B' D' R2 F R2 F L2 F' B2 R2 F2 L2",
+            'Solved': "U' L2 D' R2 F2 D' F2 U F2 U' L R' D2 L R'",
         }
         rng = Random(42)
 
@@ -308,7 +308,7 @@ class TestScrambleOCLLCase(unittest.TestCase):
         )
         self.assertEqual(
             str(sune_lower),
-            "B' U' B U' F' L2 F' D B2 L2 U B2 U' F2 U R2 U",
+            "L' U B2 U' B2 U B2 L D2 R' U2 R D2 L' U2 L",
         )
 
     def test_solved_case(self) -> None:
@@ -552,7 +552,7 @@ class TestScrambleXCross(unittest.TestCase):
         self.assertIsInstance(solution, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U' R2 F B U' F U2 R2 U2 D L U2 F2 U2 F2 R2 D' L2 U L2 F2",
+            "R' U' B' R2 U2 B U F' R2 B' R2 D2 L' U2 D2 L B2 R' L' F2",
         )
         self.assertEqual(
             str(solution),
@@ -584,7 +584,7 @@ class TestScrambleXCross(unittest.TestCase):
         self.assertIsInstance(solution, Algorithm)
         self.assertEqual(
             str(scramble),
-            "R' B2 U' F' B' D2 F' L2 D' B' R L2 D' F2 L2 D R2 L2 U L2 U2",
+            "D2 R L D' L B R2 U' F2 D R' U2 L2 B2 R' U2 F2 L' F2 R",
         )
         self.assertEqual(
             str(solution),
@@ -818,7 +818,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "L2 U2 L B D L D2 B' D L2 B2 L2 U' L2 U B2 U2 L2",
+            "B2 F2 R D2 R' B2 F2 L' U' F' D' L D F U'",
         )
 
     @patch('cubing_algs.solver.solve', new=fake_solve)
