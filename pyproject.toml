@@ -50,7 +50,7 @@ notebooks = [
     "jupyterlab>=4.6.7",
 ]
 opengl = [
-    "moderngl>=5.12",
+    "moderngl>=5.13.0",
     "glfw>=2.11.1",
 ]
 
