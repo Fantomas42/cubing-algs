@@ -8,8 +8,8 @@ and the tests that read it fail there.
 Also tests the floors the extras put on dependencies with known
 vulnerabilities, the copyright notice of the README, which is the
 long description of the package on PyPI, and builds the wheel with
-the setuptools at hand: no package left out of the configuration, the
-data files inside.
+the setuptools at hand: no package left out of the wheel, the data
+files inside.
 """
 import importlib.util
 import json
@@ -27,8 +27,10 @@ PACKAGE = Path(__file__).parent.parent
 PYPROJECT = PACKAGE.parent / 'pyproject.toml'
 README = PACKAGE.parent / 'README.md'
 
+# Extensions built on POSIX and on Windows, never copied to a build
+BUILD_SUFFIXES = {'.so', '.pyd'}
 # Code and build products, shipped by setuptools on its own
-CODE_SUFFIXES = {'.py', '.c', '.so'}
+CODE_SUFFIXES = {'.py', '.c', *BUILD_SUFFIXES}
 # Marker of PEP 561, shipped by setuptools on its own
 TYPED_MARKER = 'py.typed'
 # First jupyterlab free of the advisories of SEC-009 (GHSA-6966-vjj6-99xv)
@@ -38,7 +40,9 @@ COPYRIGHT_START = 2025
 # Files of the project a wheel is built from, beside the package
 PROJECT_FILES = ('pyproject.toml', 'README.md', 'LICENSE')
 # Warning of setuptools on a directory left out of `packages`
-IGNORED_PACKAGE = 'absent from the `packages` configuration'
+IGNORED_PACKAGE = re.compile(
+    r"Package '([\w.]+)' is absent from the `packages` configuration",
+)
 SETUPTOOLS_CAP = re.compile(r'setuptools\s*>=\s*[\d.]+\s*,\s*<\s*\d+')
 
 # Builds a wheel in argv[1], writes its name and the warnings of
@@ -114,7 +118,7 @@ class TestPackageData(unittest.TestCase):
         """Resolve the package-data patterns as setuptools does."""
         if not PYPROJECT.is_file():
             self.skipTest('pyproject.toml absent: installed package')
-        config = tomllib.loads(PYPROJECT.read_text())
+        config = tomllib.loads(PYPROJECT.read_text(encoding='utf-8'))
         patterns = config['tool']['setuptools']['package-data']['cubing_algs']
         self.declared = {
             path.relative_to(PACKAGE)
@@ -133,7 +137,7 @@ class TestPackageData(unittest.TestCase):
 
     def test_known_data_files_are_found(self) -> None:
         """Test that the walk sees the files the tests read."""
-        files = {str(path) for path in data_files()}
+        files = {path.as_posix() for path in data_files()}
 
         self.assertIn('extensions/rotate.pyi', files)
         self.assertIn('tests/fixtures/rotate_permutations.json', files)
@@ -159,6 +163,25 @@ class TestPackageData(unittest.TestCase):
                 [Path('cases/OLL/OLL.json')],
             )
 
+    def test_build_products_are_skipped(self) -> None:
+        """Test that the extensions built on any platform are not data."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in (
+                    'extensions/rotate.pyi',
+                    'extensions/rotate.c',
+                    'extensions/rotate.cpython-312-x86_64-linux-gnu.so',
+                    'extensions/rotate.cp312-win_amd64.pyd',
+            ):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('')
+
+            self.assertEqual(
+                data_files(root),
+                [Path('extensions/rotate.pyi')],
+            )
+
 
 class TestExtrasFloors(unittest.TestCase):
     """Tests of the version floors of the optional dependencies."""
@@ -167,7 +190,7 @@ class TestExtrasFloors(unittest.TestCase):
         """Read the optional dependencies of pyproject.toml."""
         if not PYPROJECT.is_file():
             self.skipTest('pyproject.toml absent: installed package')
-        config = tomllib.loads(PYPROJECT.read_text())
+        config = tomllib.loads(PYPROJECT.read_text(encoding='utf-8'))
         self.extras = config['project']['optional-dependencies']
 
     def test_notebooks_floors_jupyterlab(self) -> None:
@@ -195,8 +218,9 @@ class TestLicenseNotice(unittest.TestCase):
         """Read the README and the metadata of pyproject.toml."""
         if not PYPROJECT.is_file() or not README.is_file():
             self.skipTest('pyproject.toml absent: installed package')
-        self.project = tomllib.loads(PYPROJECT.read_text())['project']
-        self.readme = README.read_text()
+        config = tomllib.loads(PYPROJECT.read_text(encoding='utf-8'))
+        self.project = config['project']
+        self.readme = README.read_text(encoding='utf-8')
 
     def test_readme_has_license_section(self) -> None:
         """Test that the README has a License section."""
@@ -223,7 +247,7 @@ class TestBuildSystem(unittest.TestCase):
         """Test that setuptools has a ceiling as well as a floor."""
         if not PYPROJECT.is_file():
             self.skipTest('pyproject.toml absent: installed package')
-        config = tomllib.loads(PYPROJECT.read_text())
+        config = tomllib.loads(PYPROJECT.read_text(encoding='utf-8'))
         requires = config['build-system']['requires']
 
         self.assertTrue(
@@ -257,7 +281,9 @@ class TestWheelBuild(unittest.TestCase):
             shutil.copy(PACKAGE.parent / name, source)
         shutil.copytree(
             PACKAGE, source / PACKAGE.name,
-            ignore=shutil.ignore_patterns('__pycache__', '.*', '*.so'),
+            ignore=shutil.ignore_patterns(
+                '__pycache__', '.*', '*.so', '*.pyd',
+            ),
         )
         report = root / 'report.json'
         subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
@@ -271,19 +297,37 @@ class TestWheelBuild(unittest.TestCase):
             cls.names = set(wheel.namelist())
 
     def test_no_package_is_ignored(self) -> None:
-        """Test that setuptools leaves no data directory out."""
-        ignored = [
-            message.splitlines()[0]
-            for message in self.warnings
-            if IGNORED_PACKAGE in message
-        ]
+        """
+        Test that setuptools leaves no data directory out.
 
-        self.assertEqual(ignored, [])
+        A package setuptools warns of as absent from `packages` must
+        still have every file of its directory in the wheel. On Windows
+        it warns of `cubing_algs.extensions`, which it ships: it matches
+        the paths of SOURCES.txt, written with slashes, against package
+        directories joined with backslashes.
+        """
+        ignored = sorted({
+            match.group(1)
+            for message in self.warnings
+            if (match := IGNORED_PACKAGE.search(message))
+        })
+        for name in ignored:
+            directory = PACKAGE.joinpath(*name.split('.')[1:])
+            files = {
+                f'{ PACKAGE.name }/{ path.relative_to(PACKAGE).as_posix() }'
+                for path in directory.rglob('*')
+                if path.is_file()
+                and path.suffix not in BUILD_SUFFIXES
+                and not is_cache(path.relative_to(PACKAGE))
+            }
+            with self.subTest(package=name):
+                self.assertTrue(files, f'{ name } has no file')
+                self.assertEqual(sorted(files - self.names), [])
 
     def test_wheel_ships_the_collections(self) -> None:
         """Test that the wheel holds every collection of cases."""
         collections = {
-            f'{ PACKAGE.name }/{ path.relative_to(PACKAGE) }'
+            f'{ PACKAGE.name }/{ path.relative_to(PACKAGE).as_posix() }'
             for path in PACKAGE.glob('cases/*/*.json')
         }
 

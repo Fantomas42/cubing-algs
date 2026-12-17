@@ -18,6 +18,18 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `rotate_dynamic`.
 - The AF2L cases no longer give a probability: the uniform 1/42 they
   claimed summed to 131 %.
+- `kociemba` is no longer a dependency: the solver is native,
+  `cubing_algs.extensions.twophase`. `VCube.to_algorithm`,
+  `facelets_to_facelets_algorithm`, `cubies_to_cubies_algorithm` and
+  the `kociemba` transform search the cube together with its rotations
+  and its inverse: their solutions differ from those of `kociemba`
+  1.2.1, shorter on average (about 20 moves instead of 20.7 on scrambled
+  cubes), and a cube a few moves away gets a solution as short: after
+  its first solution, the search goes on for a fixed budget of nodes.
+  `facelets_to_facelets_phases` keeps the solutions of 1.2.1, but from
+  a solved cube to itself it returns no move instead of 13.
+  `KOCIEMBA_SOLVED_SPECIAL_CASE` is removed, and the messages of the
+  solver errors change.
 
 ### Added
 
@@ -33,6 +45,21 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   alternate F2L and AF2L, reviewed CLL, ELL and last layer modes;
   dimmed facelets lose luminance instead of becoming transparent.
 - A mirror mode for the isometric SVG/PNG pictures.
+- A native two-phase solver, after the Two-Phase Algorithm and the Java
+  package of Herbert Kociemba (credit: Two-Phase Algorithm and its Java
+  reference implementation © Herbert Kociemba, kociemba.org): no
+  dependency, no table written to disk, solves in parallel threads,
+  about twice as fast as `kociemba` 1.2.1, and Ctrl-C stops a search.
+  `VCube.to_algorithm`, `facelets_to_facelets_algorithm`,
+  `cubies_to_cubies_algorithm` and `facelets_to_facelets_phases` take a
+  `max_length`, a `time_budget` (`math.inf` for no limit) and a
+  `target_length`, the search going on for shorter solutions until one
+  is short enough, or with `0`, until the shortest;
+  `facelets_to_facelets_phases` returns the two phases apart; one error
+  per cause, deriving from `InvalidFaceletsSolveError` and naming the
+  faulty cube (`FaceletsColorCountError`, `FaceletsOrientationError`,
+  `MissingEdgeError`, `MissingCornerError`, `EdgeFlipError`,
+  `CornerTwistError`, `PermutationParityError`, `SolutionNotFoundError`).
 - Python 3.13 and 3.14 are supported and tested.
 
 ### Improved

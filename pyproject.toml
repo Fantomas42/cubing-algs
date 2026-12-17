@@ -29,9 +29,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = [
-    "kociemba==1.2.1",
-]
+dependencies = []
 
 [project.urls]
 repository = "https://github.com/Fantomas42/cubing-algs"
@@ -67,7 +65,8 @@ version = {attr = "cubing_algs.__version__"}
 
 [tool.setuptools]
 ext-modules = [
-    {name = "cubing_algs.extensions.rotate", sources = ["cubing_algs/extensions/rotate.c"], extra-compile-args = ["-O3", "-Wall"]}
+    {name = "cubing_algs.extensions.rotate", sources = ["cubing_algs/extensions/rotate.c"], extra-compile-args = ["-O3", "-Wall"]},
+    {name = "cubing_algs.extensions.twophase", sources = ["cubing_algs/extensions/twophase.c"], extra-compile-args = ["-O3", "-Wall"]},
 ]
 
 [tool.setuptools.package-data]

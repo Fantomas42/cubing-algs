@@ -43,7 +43,10 @@ jobs:
         CIBW_TEST_COMMAND: >-
           python -c "from cubing_algs import VCube; cube = VCube();
           cube.rotate('R'); assert not cube.is_solved;
-          cube.rotate('R R R'); assert cube.is_solved"
+          cube.rotate('R R R'); assert cube.is_solved;
+          cube.rotate('R U F'); solution = cube.to_algorithm(VCube());
+          assert len(solution) == 3; cube.rotate(solution);
+          assert cube.is_solved"
       with:
         output-dir: dist
     - name: Keep the packages for the publication

@@ -35,6 +35,7 @@ from cubing_algs.integrity import VCubeIntegrityChecker
 from cubing_algs.move import Move
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solved_state import get_solved_facelets
+from cubing_algs.solver import DEFAULT_MAX_LENGTH
 from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.transform.invert import invert_moves
 
@@ -810,12 +811,28 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
 
         return self._state[index * self.face_size: (index + 1) * self.face_size]
 
-    def to_algorithm(self, other: 'VCube') -> Algorithm:
+    def to_algorithm(
+            self,
+            other: 'VCube',
+            *,
+            max_length: int = DEFAULT_MAX_LENGTH,
+            time_budget: float | None = None,
+            target_length: int | None = None,
+    ) -> Algorithm:
         """
         Build Algorithm to pass from a cube state to another.
 
         Args:
             other: Another VCube instance.
+            max_length: maximal number of face moves, up to 30.
+            time_budget: seconds to spend shortening the solution,
+                math.inf for no limit, or None for the shortest
+                solution found within a fixed budget of nodes after the
+                first, the same on every machine.
+            target_length: the search stops on the first solution of at
+                most this many face moves, shortening it meanwhile; 0
+                asks for the shortest solution. None stops after the
+                budget of nodes, or with a time budget, on the shortest.
 
         Returns:
             An algorithm to apply to the cube as it is held: it starts
@@ -823,6 +840,10 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
 
         Raises:
             NotSupportedCubeSizeError: If cube.size != 3 or other.size != 3
+
+        Note:
+            Raises the errors of
+            cubing_algs.solver.facelets_to_facelets_phases.
 
         """
         if self.size != 3 or other.size != 3:
@@ -835,6 +856,9 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         algorithm = facelets_to_facelets_algorithm(
             self_uf.state,
             other_uf.state,
+            max_length=max_length,
+            time_budget=time_budget,
+            target_length=target_length,
         )
 
         # The solution holds from UF, the cube may be held otherwise
