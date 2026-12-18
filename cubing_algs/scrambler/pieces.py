@@ -9,6 +9,7 @@ This module provides functions to manipulate individual cube pieces
 
 All functions use buffer pieces to absorb necessary fixes.
 """
+from itertools import combinations
 from random import Random
 
 from cubing_algs.algorithm import Algorithm
@@ -30,7 +31,7 @@ from cubing_algs.scrambler.constants import DEFAULT_RNG
 from cubing_algs.scrambler.parse import parse_piece_spec
 from cubing_algs.vcube import VCube
 
-PARITY_BUFFER_SIZE = 2
+UNSATISFIABLE = 'No cube satisfies the constraints: '
 
 # Chance that a parity fix swaps two corners rather than two edges
 CORNER_PARITY_FIX_CHANCE = 0.5
@@ -696,6 +697,150 @@ def free_buffers(
     return [piece for piece in buffers if piece not in constrained]
 
 
+def repair_derangement(
+        perm: Permutation,
+        orient: Orientation,
+        solved: Permutation,
+        deranged: Permutation,
+        rng: Random,
+) -> None:
+    """
+    Move in place the deranged pieces left at home for want of a buffer.
+
+    Args:
+        perm: Permutation array (cp or ep).
+        orient: Orientation array (co or eo).
+        solved: Indices of the pieces to keep solved.
+        deranged: Indices of the pieces that must not be solved.
+        rng: Random number generator.
+
+    Raises:
+        InvalidPieceSpecError: If every other piece must stay solved.
+
+    """
+    for idx in deranged:
+        if perm[idx] != idx:
+            continue
+        partners = free_buffers(list(range(len(perm))), [*solved, idx])
+        if not partners:
+            msg = f'{UNSATISFIABLE}a piece to derange has no free slot'
+            raise InvalidPieceSpecError(msg)
+        # Out of its slot, idx solves neither this slot nor the other one
+        swap_pieces(perm, orient, idx, rng.choice(partners))
+
+
+def list_free_swaps(
+        perm: Permutation,
+        solved: Permutation,
+        deranged: Permutation,
+) -> list[tuple[int, int]]:
+    """
+    List the swaps of two pieces that break no position constraint.
+
+    Args:
+        perm: Permutation array (cp or ep).
+        solved: Indices of the pieces to keep solved.
+        deranged: Indices of the pieces that must not be solved.
+
+    Returns:
+        The pairs of indices that can be swapped.
+
+    """
+    return [
+        (idx_a, idx_b)
+        for idx_a, idx_b in combinations(
+            free_buffers(list(range(len(perm))), solved), 2,
+        )
+        if (idx_a not in deranged or perm[idx_b] != idx_a)
+        and (idx_b not in deranged or perm[idx_a] != idx_b)
+    ]
+
+
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def repair_parity(
+        cp: Permutation,
+        co: Orientation,
+        ep: Permutation,
+        eo: Orientation,
+        corner_swaps: list[tuple[int, int]],
+        edge_swaps: list[tuple[int, int]],
+        rng: Random,
+) -> None:
+    """
+    Match in place the parities left apart for want of two buffers.
+
+    Args:
+        cp: Corner permutations.
+        co: Corner orientations.
+        ep: Edge permutations.
+        eo: Edge orientations.
+        corner_swaps: Pairs of corners that can be swapped.
+        edge_swaps: Pairs of edges that can be swapped.
+        rng: Random number generator.
+
+    Raises:
+        InvalidPieceSpecError: If no pair can be swapped.
+
+    """
+    if compute_parity(cp) == compute_parity(ep):
+        return
+
+    swaps = [
+        *((cp, co, *pair) for pair in corner_swaps),
+        *((ep, eo, *pair) for pair in edge_swaps),
+    ]
+    if not swaps:
+        msg = f'{UNSATISFIABLE}the parity cannot be fixed'
+        raise InvalidPieceSpecError(msg)
+
+    swap_pieces(*rng.choice(swaps))
+
+
+def repair_disorientation(
+        orient: Orientation,
+        oriented: Permutation,
+        disoriented: Permutation,
+        modulus: int,
+        rng: Random,
+) -> None:
+    """
+    Twist in place the disoriented piece left oriented without a buffer.
+
+    The opposite twist goes to an unconstrained piece, or to another
+    disoriented one that stays so.
+
+    Args:
+        orient: Orientation array (co or eo), its sum being valid.
+        oriented: Indices of the pieces to keep oriented.
+        disoriented: Indices of the pieces that must not be oriented.
+        modulus: Constraint modulus (3 for corners, 2 for edges).
+        rng: Random number generator.
+
+    Raises:
+        InvalidPieceSpecError: If no piece can take the opposite twist.
+
+    """
+    for idx in disoriented:
+        if orient[idx] != 0:
+            continue
+        others = free_buffers(
+            list(range(len(orient))), oriented + disoriented,
+        ) or free_buffers(disoriented, [idx])
+        twists = [
+            (other, twist)
+            for other in others
+            for twist in range(1, modulus)
+            if other not in disoriented
+            or (orient[other] - twist) % modulus != 0
+        ]
+        if not twists:
+            msg = f'{UNSATISFIABLE}the orientations cannot be balanced'
+            raise InvalidPieceSpecError(msg)
+        other, twist = rng.choice(twists)
+        orient[idx] = twist
+        orient[other] = (orient[other] - twist) % modulus
+
+
 # ruff: ignore[too-many-parameters, too-many-locals]
 # ruff: ignore[too-many-positional-parameters]
 def scramble_with_piece_constraints(
@@ -717,10 +862,16 @@ def scramble_with_piece_constraints(
     This function provides maximum control over cube state by allowing you to
     specify exactly which pieces should be solved, oriented, or scrambled.
 
+    The buffers are a preference: a buffer piece that is also constrained
+    is spared, and when no buffer is left, any piece whose constraint
+    allows it absorbs the fix.
+
     Args:
-        solve_corners: Corners to place in solved positions
+        solve_corners: Corners to place in solved positions, oriented
+            unless disorient_corners_spec names them too
             (e.g., "U", "URF UBR").
-        solve_edges: Edges to place in solved positions
+        solve_edges: Edges to place in solved positions, oriented
+            unless disorient_edges_spec names them too
             (e.g., "U", "UR UF").
         orient_corners_spec: Corners to orient correctly
             (e.g., "all", "U").
@@ -730,19 +881,21 @@ def scramble_with_piece_constraints(
         disorient_corners_spec: Corners that must NOT be correctly
             oriented.
         disorient_edges_spec: Edges that must NOT be correctly oriented.
-        buffer_corners: Corners to use as buffers for fixing constraints
-            (default "D").
-        buffer_edges: Edges to use as buffers for fixing constraints
-            (default "E").
+        buffer_corners: Corners to use first as buffers for fixing
+            constraints (default "D").
+        buffer_edges: Edges to use first as buffers for fixing
+            constraints (default "E").
         rng: Random number generator (uses DEFAULT_RNG if None).
 
     Returns:
         Algorithm scramble satisfying the specified constraints.
 
     Raises:
-        InvalidPieceSpecError: If the constraints cover the buffers so
-            that fewer than two free buffer corners and fewer than two
-            free buffer edges remain to fix the parity.
+        InvalidPieceSpecError: If a piece name is not recognized, or if
+            no cube satisfies the constraints: a piece both solved and
+            deranged, or both oriented and disoriented, or too few
+            pieces left free to derange a piece, fix the parity or
+            balance the orientations.
 
     Examples:
         >>> # PLL-like state: U layer permuted, all pieces oriented
@@ -830,18 +983,12 @@ def scramble_with_piece_constraints(
     )
 
     if (
-            len(position_corners) < PARITY_BUFFER_SIZE
-            and len(position_edges) < PARITY_BUFFER_SIZE
-            and (
-                position_corners != buffer_corners_list
-                or position_edges != buffer_edges_list
-            )
+            set(solve_corners_list) & set(derange_corners_list)
+            or set(solve_edges_list) & set(derange_edges_list)
+            or set(orient_corners_list) & set(disorient_corners_list)
+            or set(orient_edges_list) & set(disorient_edges_list)
     ):
-        msg = (
-            'The constraints leave fewer than two free buffer corners '
-            'or edges to fix the parity: widen buffer_corners or '
-            'buffer_edges'
-        )
+        msg = f'{UNSATISFIABLE}a piece is under two opposite ones'
         raise InvalidPieceSpecError(msg)
 
     # Step 1: Handle position constraints (solve/derange)
@@ -893,6 +1040,17 @@ def scramble_with_piece_constraints(
             rng,
         )
 
+    # Without enough free buffers, the steps above may leave a deranged
+    # piece solved, or the parity wrong
+    repair_derangement(cp, co, solve_corners_list, derange_corners_list, rng)
+    repair_derangement(ep, eo, solve_edges_list, derange_edges_list, rng)
+    repair_parity(
+        cp, co, ep, eo,
+        list_free_swaps(cp, solve_corners_list, derange_corners_list),
+        list_free_swaps(ep, solve_edges_list, derange_edges_list),
+        rng,
+    )
+
     # Step 2: Handle orientation constraints
     if orient_corners_list:
         co = orient_corners(co, orient_corners_list, orientation_corners, rng)
@@ -904,10 +1062,18 @@ def scramble_with_piece_constraints(
         co = disorient_corners(
             co, disorient_corners_list, orientation_corners, rng,
         )
+        repair_disorientation(
+            co, solve_corners_list + orient_corners_list,
+            disorient_corners_list, CORNER_MODULUS, rng,
+        )
 
     if disorient_edges_list:
         eo = disorient_edges(
             eo, disorient_edges_list, orientation_edges, rng,
+        )
+        repair_disorientation(
+            eo, solve_edges_list + orient_edges_list,
+            disorient_edges_list, EDGE_MODULUS, rng,
         )
 
     return cubies_to_scramble((cp, co, ep, eo))

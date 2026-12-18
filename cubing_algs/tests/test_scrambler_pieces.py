@@ -14,6 +14,7 @@ from cubing_algs.constants import U_CORNERS
 from cubing_algs.constants import U_EDGES
 from cubing_algs.exceptions import InvalidPieceSpecError
 from cubing_algs.integrity import compute_parity
+from cubing_algs.scrambler.parse import parse_piece_spec
 from cubing_algs.scrambler.pieces import arrange_pieces
 from cubing_algs.scrambler.pieces import cubies_to_scramble
 from cubing_algs.scrambler.pieces import derange_pieces
@@ -1477,14 +1478,103 @@ class TestScrambleConstraintsOnBuffers(unittest.TestCase):
         ):
             self.assertEqual(eo[self.FR], 0)
 
-    def test_constraint_covering_every_buffer_raises(self) -> None:
-        """Too few free buffers left for the parity fix raise."""
-        with self.assertRaises(InvalidPieceSpecError):
-            scramble_with_piece_constraints(
-                solve_corners='DFR DLF DBL',
-                solve_edges='FR FL BL',
-                rng=Random(0),
-            )
+
+class TestScrambleConstraintsWithoutBuffer(unittest.TestCase):
+    """A constraint holds with no free buffer left (BUG-009)."""
+
+    def check_held(self, specs: dict[str, str]) -> None:
+        """Every constraint holds on the cubies of each seed."""
+        for seed, cubies in enumerate(scrambled_cubies(**specs)):
+            cp, co, ep, eo, _ = cubies
+            for name, spec in specs.items():
+                if 'corners' in name:
+                    pieces = parse_piece_spec(spec, 'corner')
+                    perm, orient = cp, co
+                else:
+                    pieces = parse_piece_spec(spec, 'edge')
+                    perm, orient = ep, eo
+                for idx in pieces:
+                    held = {
+                        'solve': perm[idx] == idx,
+                        'derange': perm[idx] != idx,
+                        'orient': orient[idx] == 0,
+                        'disorient': orient[idx] != 0,
+                        'buffer': True,
+                    }
+                    self.assertTrue(
+                        held[name.split('_')[0]], (seed, name, idx),
+                    )
+
+    def test_constraints_hold(self) -> None:
+        """What can be satisfied is, without raising."""
+        requests = (
+            {'derange_corners': 'D'},
+            {'derange_corners': 'all'},
+            {'derange_edges': 'E'},
+            {'derange_edges': 'all'},
+            {'derange_corners': 'all', 'derange_edges': 'all'},
+            {'disorient_corners_spec': 'D'},
+            {'disorient_corners_spec': 'all'},
+            {'disorient_edges_spec': 'E UR'},
+            {'disorient_edges_spec': 'all'},
+            {
+                'orient_corners_spec': 'DBL DRB DFR',
+                'disorient_corners_spec': 'DLF',
+            },
+            {'orient_edges_spec': 'FL BL BR', 'disorient_edges_spec': 'FR'},
+            {'solve_corners': 'U', 'disorient_corners_spec': 'URF D'},
+            {'solve_edges': 'U D', 'disorient_edges_spec': 'E'},
+            {'solve_corners': 'D', 'solve_edges': 'D E'},
+            {
+                'solve_corners': 'U', 'solve_edges': 'all',
+                'derange_corners': 'D',
+            },
+            {'solve_corners': 'all', 'derange_edges': 'E'},
+            {'solve_corners': 'DFR DLF DBL', 'solve_edges': 'FR FL BL'},
+            {'buffer_corners': 'URF', 'buffer_edges': 'UR'},
+        )
+        for specs in requests:
+            with self.subTest(specs=specs):
+                self.check_held(specs)
+
+    def test_impossible_constraints_raise(self) -> None:
+        """What no cube satisfies raises, whatever the seed."""
+        requests = (
+            # One corner twisted, one edge flipped, all the others oriented
+            {
+                'orient_corners_spec': 'U DBL DRB DFR',
+                'disorient_corners_spec': 'DLF',
+            },
+            {'orient_edges_spec': 'U D FL BL BR', 'disorient_edges_spec': 'FR'},
+            # A piece to move with every other one solved
+            {'solve_corners': 'U DBL DRB DFR', 'derange_corners': 'DLF'},
+            {'solve_edges': 'U D FL BL BR', 'derange_edges': 'FR'},
+            # Two corners to swap with every edge solved
+            {
+                'solve_corners': 'U DBL DRB', 'derange_corners': 'DFR DLF',
+                'solve_edges': 'all',
+            },
+            # A constraint and its opposite
+            {'solve_corners': 'U', 'derange_corners': 'URF'},
+            {'solve_edges': 'U', 'derange_edges': 'UR'},
+            {'orient_corners_spec': 'U', 'disorient_corners_spec': 'URF'},
+            {'orient_edges_spec': 'U', 'disorient_edges_spec': 'UR'},
+        )
+        for specs in requests:
+            for seed in range(20):
+                with (
+                        self.subTest(specs=specs, seed=seed),
+                        self.assertRaises(InvalidPieceSpecError),
+                ):
+                    scramble_with_piece_constraints(rng=Random(seed), **specs)
+
+    def test_solved_corners_stay_oriented(self) -> None:
+        """No solved piece absorbs the twist of the disoriented ones."""
+        for _, co, _, _, _ in scrambled_cubies(
+                solve_corners='U',
+                disorient_corners_spec='D',
+        ):
+            self.assertEqual(co[:4], [0, 0, 0, 0])
 
 
 class TestDerangePiecesEdgeCases(unittest.TestCase):

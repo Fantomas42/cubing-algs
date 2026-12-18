@@ -98,8 +98,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   detection and the bracket expansion have a ceiling; parentheses are
   expanded without rescanning the text, and refused past a bound on the
   characters they copy.
-- Scrambles spare the constrained pieces; cycles are counted up to a
-  whole cube rotation.
+- `scramble_with_piece_constraints` holds every constraint, buffer pieces
+  included, and raises `InvalidPieceSpecError` only when no cube
+  satisfies them all; cycles are counted up to a whole cube rotation.
 
 ### Tooling
 
