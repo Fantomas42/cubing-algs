@@ -104,6 +104,10 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - The Ortega cases are drawn on a 2x2x2 by the `case` command, and their
   optimal HTM, STM and cycles are the best of their algorithms on a
   2x2x2; `Case.cube_size` gives the size of the cube of a case.
+- A case hands out a copy of its algorithms on every read: modifying one
+  in place no longer changes the case for the whole process.
+- `VCube.image()` and the GPU rendering draw an unknown facelet (`?`) in
+  the color the terminal gives it, instead of raising `KeyError`.
 
 ### Tooling
 

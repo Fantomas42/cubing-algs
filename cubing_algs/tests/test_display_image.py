@@ -6,6 +6,9 @@ from unittest.mock import patch
 from cubing_algs.display.constants import DISTANCE
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.palettes import PALETTES
+from cubing_algs.display.palettes import PaletteConfig
+from cubing_algs.display.palettes import background_hex_to_ansi
+from cubing_algs.display.palettes import load_palette
 from cubing_algs.vcube import VCube
 
 
@@ -235,6 +238,70 @@ class GetStickerFillTestCase(unittest.TestCase):
         self.assertEqual(result, self.display.palette['oriented'])
 
 
+class UnknownFaceletTestCase(unittest.TestCase):
+    """Tests for the facelets of a cube known in part."""
+
+    def setUp(self) -> None:
+        """Set up a cube whose U face is unknown."""
+        self.cube = VCube('?' * 9 + VCube().state[9:], check=False)
+
+    def test_image_draws_the_unknown_facelets(self) -> None:
+        """Test that each unknown facelet is drawn, in every layout."""
+        for layout in ('', 'top'):
+            with self.subTest(layout=layout):
+                svg = self.cube.image(layout=layout)
+                self.assertEqual(svg.count('fill="#303030"'), 9)
+
+    def test_every_palette_shows_the_color_of_the_terminal(self) -> None:
+        """Test that the image and the terminal agree on the color."""
+        for name in PALETTES:
+            with self.subTest(palette=name):
+                fill = ImageDisplay(self.cube, name).get_sticker_fill('?', '1')
+                self.assertTrue(
+                    load_palette(name)['hidden'].startswith(
+                        background_hex_to_ansi(fill),
+                    ),
+                )
+
+    def test_registered_palette(self) -> None:
+        """Test a palette of the user, its background readable or not."""
+        cases = (
+            ('readable', '\x1b[38;2;1;2;3;48;2;4;5;6m', '#040506'),
+            ('unreadable', '\x1b[41m', '#303030'),
+        )
+        for name, hidden_ansi, expected in cases:
+            config: PaletteConfig = {
+                'faces': PALETTES['default']['faces'],
+                'hidden_ansi': hidden_ansi,
+            }
+            with (
+                self.subTest(name=name),
+                patch.dict(PALETTES, {'custom': config}),
+            ):
+                display = ImageDisplay(self.cube, 'custom')
+                self.assertEqual(
+                    display.get_sticker_fill('?', '1').lower(),
+                    expected,
+                )
+
+    def test_every_mask(self) -> None:
+        """Test that a mask reads the same on an unknown facelet."""
+        display = ImageDisplay(self.cube)
+        cases = (
+            ('0', '#1a1a1a'),
+            ('1', '#303030'),
+            ('2', display.palette['masked']),
+            ('3', display.palette['cube_color']),
+            ('4', display.palette['oriented']),
+        )
+        for mask_char, expected in cases:
+            with self.subTest(mask_char=mask_char):
+                self.assertEqual(
+                    display.get_sticker_fill('?', mask_char),
+                    expected,
+                )
+
+
 class AssembleSvgTestCase(unittest.TestCase):
     """Tests for SVG assembly."""
 
@@ -314,10 +381,11 @@ class ResolveFaceColorsTestCase(unittest.TestCase):
             palette_name='default',
         ).load_palette()
 
-        self.assertEqual(len(colors), 10)
+        self.assertEqual(len(colors), 11)
         for face in 'URFDLB':
             self.assertIn(face, colors)
         self.assertIn('masked', colors)
+        self.assertIn('hidden', colors)
         self.assertIn('cube_color', colors)
         self.assertIn('arrow', colors)
 

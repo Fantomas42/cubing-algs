@@ -33,9 +33,11 @@ from cubing_algs.display.effects import rgb_to_hls
 from cubing_algs.display.mode import ModeDisplay
 from cubing_algs.display.palettes import DEFAULT_ARROW_COLOR
 from cubing_algs.display.palettes import DEFAULT_CUBE_COLOR
+from cubing_algs.display.palettes import DEFAULT_HIDDEN_BACKGROUND
 from cubing_algs.display.palettes import DEFAULT_MASKED_BACKGROUND
 from cubing_algs.display.palettes import DEFAULT_ORIENTED_BACKGROUND
 from cubing_algs.display.palettes import PALETTES
+from cubing_algs.display.palettes import ansi_background_to_hex
 from cubing_algs.display.palettes import hex_to_rgb
 from cubing_algs.display.palettes import hex_to_rgba
 from cubing_algs.display.palettes import rgb_to_hex
@@ -130,7 +132,8 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
         faces = config['faces']
 
         # Heterogeneous keys on purpose: face letters plus 'masked',
-        # 'oriented', 'cube_color' and 'arrow', so str keys is the right type.
+        # 'oriented', 'hidden', 'cube_color' and 'arrow', so str keys is
+        # the right type.
         palette: dict[str, str] = {
             face: (
                 entry['background']
@@ -146,6 +149,11 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
         palette['oriented'] = config.get(
             'oriented_background',
             DEFAULT_ORIENTED_BACKGROUND,
+        )
+        # The terminal is the one to name this color, inside a sequence.
+        palette['hidden'] = (
+            ansi_background_to_hex(config.get('hidden_ansi', ''))
+            or DEFAULT_HIDDEN_BACKGROUND
         )
         palette['cube_color'] = config.get(
             'cube_color',
@@ -634,7 +642,9 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
         Resolve the SVG fill color for a facelet given its mask value.
 
         Args:
-            color_key: Face letter identifying the facelet color in the palette.
+            color_key: Face letter identifying the facelet color in the
+                       palette; any other character is an unknown facelet,
+                       painted with the hidden color, as in the terminal.
             mask_char: Mask character; '0' darkens the color (dimmed),
                        '1' uses the normal color, '2' the masked color,
                        '3' the cube body color, '4' the oriented color.
@@ -654,7 +664,7 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
         if mask_char == '4':
             return self.palette['oriented']
 
-        fill = self.palette[color_key]
+        fill = self.palette[color_key if color_key in FACE_ORDER else 'hidden']
 
         if mask_char == '0':
             hue, lit, sat = rgb_to_hls(hex_to_rgb(fill))

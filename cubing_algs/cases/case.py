@@ -1,4 +1,5 @@
 """Case representation for cubing algorithms."""
+from copy import deepcopy
 from functools import cached_property
 from typing import Final
 from typing import NotRequired
@@ -98,12 +99,31 @@ class CaseData(TypedDict):
     sarah: NotRequired[dict[str, str]]
 
 
+def copy_algorithms(algorithms: list[Algorithm]) -> list[Algorithm]:
+    """
+    Copy a list of algorithms, so that neither it nor they are shared.
+
+    Args:
+        algorithms: The algorithms to copy.
+
+    Returns:
+        A new list, holding a copy of each algorithm.
+
+    """
+    return [algorithm.copy() for algorithm in algorithms]
+
+
 class Case:  # ruff: ignore[too-many-public-methods]
     """
     Represents a single cubing case with its algorithms and properties.
 
     A case represents a specific cube configuration that needs to be solved,
     such as an OLL or PLL case, with associated algorithms and metadata.
+
+    A case is shared by the whole process, and an algorithm can be modified
+    in place: the algorithms are parsed once, into the ``parsed_*``
+    properties, and the properties their readers use hand out a copy,
+    free to be modified.
     """
 
     def __init__(self, method: str, step: str, data: CaseData) -> None:
@@ -201,33 +221,29 @@ class Case:  # ruff: ignore[too-many-public-methods]
         return self.data.get('probability_label', '')
 
     @cached_property
-    def main_algorithm(self) -> Algorithm:
-        """Primary algorithm for solving the case."""
+    def parsed_main_algorithm(self) -> Algorithm:
+        """Shared parsing of ``main_algorithm``, never to be modified."""
         return parse_moves(self.data.get('main', ''))
 
     @cached_property
-    def algorithms(self) -> list[Algorithm]:
-        """All alternative algorithms for solving the case."""
+    def parsed_algorithms(self) -> list[Algorithm]:
+        """Shared parsing of ``algorithms``, never to be modified."""
         return [
             parse_moves(moves)
             for moves in self.data.get('algorithms', [])
         ]
 
     @cached_property
-    def setup_algorithms(self) -> list[Algorithm]:
-        """The setup algorithms."""
+    def parsed_setup_algorithms(self) -> list[Algorithm]:
+        """Shared inversion of ``algorithms``, never to be modified."""
         return [
             algorithm.transform(invert_moves)
-            for algorithm in self.algorithms
+            for algorithm in self.parsed_algorithms
         ]
 
     @cached_property
-    def badmephisto(self) -> BadmephistoData | None:
-        """
-        BadMephisto information.
-
-        http://badmephisto.com/
-        """
+    def parsed_badmephisto(self) -> BadmephistoData | None:
+        """Shared parsing of ``badmephisto``, never to be modified."""
         raw = self.data.get('badmephisto')
 
         if raw is None:
@@ -243,31 +259,70 @@ class Case:  # ruff: ignore[too-many-public-methods]
         )
 
     @cached_property
+    def parsed_two_phase_algorithms(self) -> list[Algorithm]:
+        """Shared parsing of ``two_phase_algorithms``, never to be modified."""
+        two_phase_data = cast('list[str]', self.data.get('two-phase', []))
+        return [
+            parse_moves(moves)
+            for moves in two_phase_data
+        ]
+
+    @property
+    def main_algorithm(self) -> Algorithm:
+        """Primary algorithm for solving the case."""
+        return self.parsed_main_algorithm.copy()
+
+    @property
+    def algorithms(self) -> list[Algorithm]:
+        """All alternative algorithms for solving the case."""
+        return copy_algorithms(self.parsed_algorithms)
+
+    @property
+    def setup_algorithms(self) -> list[Algorithm]:
+        """The setup algorithms."""
+        return copy_algorithms(self.parsed_setup_algorithms)
+
+    @property
+    def badmephisto(self) -> BadmephistoData | None:
+        """
+        BadMephisto information.
+
+        http://badmephisto.com/
+        """
+        parsed = self.parsed_badmephisto
+
+        if parsed is None:
+            return None
+
+        return BadmephistoData(
+            algos=copy_algorithms(parsed['algos']),
+            comment=parsed['comment'],
+            difficulty=parsed['difficulty'],
+            uid=parsed['uid'],
+        )
+
+    @property
     def logiqx(self) -> list[LogiqxAlgorithm] | None:
         """
         Logiqx information.
 
         https://logiqx.github.io/cubing-algs/html/
         """
-        return self.data.get('logiqx')
+        return deepcopy(self.data.get('logiqx'))
 
-    @cached_property
+    @property
     def sarah_pll_skips(self) -> dict[str, str] | None:
         """
         Sarah's cubing site information.
 
         https://sarah.cubing.net/3x3x3/pll-skip-cases
         """
-        return self.data.get('sarah')
+        return deepcopy(self.data.get('sarah'))
 
-    @cached_property
+    @property
     def two_phase_algorithms(self) -> list[Algorithm]:
         """Algorithms computed by two-phase algorithm."""
-        two_phase_data = cast('list[str]', self.data.get('two-phase', []))
-        return [
-            parse_moves(moves)
-            for moves in two_phase_data
-        ]
+        return copy_algorithms(self.parsed_two_phase_algorithms)
 
     @cached_property
     def pretty_name(self) -> str:

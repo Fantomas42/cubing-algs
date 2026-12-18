@@ -1,12 +1,20 @@
 """Color palette management and conversion utilities for cube visualization."""
+import re
 from typing import NotRequired
 from typing import Required
 from typing import TypedDict
 
+from cubing_algs.annotations import RegexPattern
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.exceptions import PaletteAlreadyExistsError
 
 LOADED_PALETTES: dict[str, dict[str, str]] = {}
+
+# A 24-bit color in an ANSI sequence. Foregrounds are matched too, for
+# their channels not to be read as the start of a background.
+ANSI_COLOR_PATTERN: RegexPattern = re.compile(
+    r'\b([34]8);2;(\d+);(\d+);(\d+)',
+)
 
 
 class FaceColorConfig(TypedDict):
@@ -184,6 +192,30 @@ def build_ansi_color(background_hex: str, foreground_hex: str) -> str:
         background_hex_to_ansi(background_hex)
         + foreground_hex_to_ansi(foreground_hex)
     )
+
+
+def ansi_background_to_hex(sequence: str) -> str:
+    """
+    Read the background color that an ANSI sequence sets.
+
+    Only a 24-bit color is read, the one form ``build_ansi_color()``
+    writes: what a numbered color looks like is up to the terminal.
+
+    Args:
+        sequence: ANSI escape sequence, in one part or several.
+
+    Returns:
+        Hexadecimal color string, or an empty string when the sequence
+        sets no 24-bit background.
+
+    """
+    color = ''
+
+    for domain, red, green, blue in ANSI_COLOR_PATTERN.findall(sequence):
+        if domain == '48':
+            color = rgb_to_hex((int(red), int(green), int(blue)))
+
+    return color
 
 
 PALETTES: dict[str, PaletteConfig] = {
@@ -764,9 +796,15 @@ DEFAULT_HIDDEN_FOREGROUND = '#DADADA'
 # Default color for display arrows (piece movement indicators).
 DEFAULT_ARROW_COLOR = '#000000'
 
+# Default background color for hidden facelets.
+DEFAULT_HIDDEN_BACKGROUND = '#303030'
+
 # Default ANSI sequence for hidden facelets, used when a palette does
 # not define its own 'hidden_ansi'.
-DEFAULT_HIDDEN_ANSI = build_ansi_color('#303030', DEFAULT_HIDDEN_FOREGROUND)
+DEFAULT_HIDDEN_ANSI = build_ansi_color(
+    DEFAULT_HIDDEN_BACKGROUND,
+    DEFAULT_HIDDEN_FOREGROUND,
+)
 
 
 # ruff: ignore[too-many-parameters, too-many-positional-parameters]

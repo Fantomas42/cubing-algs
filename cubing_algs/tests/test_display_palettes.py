@@ -7,6 +7,7 @@ from cubing_algs.display.palettes import LOADED_PALETTES
 from cubing_algs.display.palettes import PALETTES
 from cubing_algs.display.palettes import FaceColorConfig
 from cubing_algs.display.palettes import PaletteConfig
+from cubing_algs.display.palettes import ansi_background_to_hex
 from cubing_algs.display.palettes import background_hex_to_ansi
 from cubing_algs.display.palettes import build_ansi_color
 from cubing_algs.display.palettes import build_ansi_palette
@@ -306,6 +307,42 @@ class TestPaletteConstants(unittest.TestCase):
                     else:
                         # Simple hexa color
                         self.assertIn('#', face_config)
+
+
+class TestAnsiBackgroundToHex(unittest.TestCase):
+    """Test the reading of a background in an ANSI sequence."""
+
+    def test_reads_back_what_the_palettes_write(self) -> None:
+        """Test that the color built is the color read."""
+        self.assertEqual(
+            ansi_background_to_hex(build_ansi_color('#5D3A9B', '#FFF')),
+            '#5d3a9b',
+        )
+
+    def test_every_form_of_a_24_bit_background(self) -> None:
+        """Test the forms that a registered palette may hold."""
+        cases = (
+            ('foreground first', '\x1b[38;2;1;2;3m\x1b[48;2;4;5;6m'),
+            ('one sequence', '\x1b[1;38;2;1;2;3;48;2;4;5;6m'),
+            ('last one wins', '\x1b[48;2;1;2;3m\x1b[48;2;4;5;6m'),
+            ('foreground alike', '\x1b[48;2;4;5;6;38;2;48;2;1;1;4;3m'),
+        )
+        for name, sequence in cases:
+            with self.subTest(name=name):
+                self.assertEqual(ansi_background_to_hex(sequence), '#040506')
+
+    def test_no_background_to_read(self) -> None:
+        """Test that a sequence without a 24-bit background gives nothing."""
+        cases = (
+            ('empty', ''),
+            ('foreground only', '\x1b[38;2;1;2;3m'),
+            ('foreground alike', '\x1b[38;2;48;2;1;1;4;3m'),
+            ('palette of 16 colors', '\x1b[41m'),
+            ('palette of 256 colors', '\x1b[48;5;196m'),
+        )
+        for name, sequence in cases:
+            with self.subTest(name=name):
+                self.assertEqual(ansi_background_to_hex(sequence), '')
 
 
 class TestRegisterPalette(unittest.TestCase):

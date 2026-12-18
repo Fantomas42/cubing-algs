@@ -300,6 +300,20 @@ class TestBuildColors(unittest.TestCase):
                         ),
                     )
 
+    def test_unknown_facelets(self) -> None:
+        """Test that the scene of a cube known in part is built."""
+        state = '?' * 9 + self.cube.state[9:]
+        scene = build_scene(VCube(state, check=False))
+        unknown = build_color(self.display.get_sticker_fill('?', '1'))
+
+        self.assertEqual(
+            sum(
+                instance.colors.count(unknown)
+                for instance in scene.instances
+            ),
+            9,
+        )
+
     def test_only_the_pairs_the_cube_shows(self) -> None:
         """Test that nothing is resolved for a facelet nobody draws."""
         colors = build_colors(self.display, self.cube.state, VISIBLE)

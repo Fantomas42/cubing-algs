@@ -1,6 +1,8 @@
 """Tests for the Case class."""
 import unittest
+from copy import deepcopy
 from typing import cast
+from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases.case import BadmephistoData
@@ -8,6 +10,7 @@ from cubing_algs.cases.case import Case
 from cubing_algs.cases.case import CaseData
 from cubing_algs.cases.case import LogiqxAlgorithm
 from cubing_algs.cases.case import RecognitionData
+from cubing_algs.parsing import parse_moves
 
 
 class TestCaseInitialization(unittest.TestCase):
@@ -858,13 +861,110 @@ class TestCaseEdgeCases(unittest.TestCase):
         name2 = case.name
         self.assertIs(name1, name2)
 
-        algo1 = case.main_algorithm
-        algo2 = case.main_algorithm
-        self.assertIs(algo1, algo2)
+    def test_algorithms_are_parsed_once(self) -> None:
+        """Test that the copies handed out come from a single parsing."""
+        data: CaseData = {
+            'name': 'Parsed Test',
+            'code': '01',
+            'main': 'R U R',
+            'algorithms': ['R U R', 'F U F'],
+            'badmephisto': {
+                'algos': ['R U R'],
+                'comment': '',
+                'difficulty': 1,
+                'uid': '1',
+            },
+        }
+        case = Case('CFOP', 'OLL', data)
 
-        algos1 = case.algorithms
-        algos2 = case.algorithms
-        self.assertIs(algos1, algos2)
+        with patch(
+                'cubing_algs.cases.case.parse_moves',
+                wraps=parse_moves,
+        ) as parse:
+            for _ in range(3):
+                self.assertEqual(str(case.main_algorithm), 'R U R')
+                self.assertEqual(len(case.algorithms), 2)
+                self.assertEqual(len(case.setup_algorithms), 2)
+                self.assertIsNotNone(case.badmephisto)
+
+        self.assertEqual(parse.call_count, 4)
+
+
+class TestCaseSharesNothing(unittest.TestCase):
+    """Test that modifying what a case returned never changes the case."""
+
+    def setUp(self) -> None:
+        """Build a case supplying every kind of algorithm."""
+        data = {
+            'name': 'Shared Test',
+            'code': '01',
+            'main': 'R U R',
+            'algorithms': ['R U R', 'F U F'],
+            'badmephisto': {
+                'algos': ['R U R', 'F U F'],
+                'comment': 'Comment',
+                'difficulty': 1,
+                'uid': '1',
+            },
+            'logiqx': [
+                {
+                    'algo': 'R U R',
+                    'description': 'Main',
+                    'variations': [
+                        {
+                            'algo': 'F U F',
+                            'description': 'Variation',
+                            'tags': ['OH'],
+                        },
+                    ],
+                },
+            ],
+            'sarah': [{'algo': 'R U R', 'mask': 'rob'}],
+            'two-phase': ['R U R', 'F U F'],
+        }
+        self.case = Case('CFOP', 'OLL', cast('CaseData', data))
+
+    def spoil(self, value: object) -> None:
+        """Modify in place everything that can be, at every depth."""
+        if isinstance(value, Algorithm):
+            value += 'U'
+        elif isinstance(value, dict):
+            for item in value.values():
+                self.spoil(item)
+            value['algo'] = 'spoiled'
+        elif isinstance(value, list):
+            for item in value:
+                self.spoil(item)
+            value.append('spoiled')
+
+    def test_no_property_shares_what_it_returns(self) -> None:
+        """Test that the next reader gets the algorithms untouched."""
+        for name in (
+                'main_algorithm',
+                'algorithms',
+                'setup_algorithms',
+                'badmephisto',
+                'two_phase_algorithms',
+                'logiqx',
+                'sarah_pll_skips',
+        ):
+            with self.subTest(name=name):
+                returned = getattr(self.case, name)
+                expected = deepcopy(returned)
+
+                self.spoil(returned)
+
+                self.assertNotEqual(returned, expected)
+                self.assertEqual(getattr(self.case, name), expected)
+
+    def test_the_algorithms_do_not_spoil_the_setups(self) -> None:
+        """Test that the setups derive from the case, not from a reader."""
+        self.spoil(self.case.algorithms)
+
+        self.assertEqual(
+            [str(algorithm) for algorithm in self.case.setup_algorithms],
+            ["R' U' R'", "F' U' F'"],
+        )
 
 
 class TestCasePrettyName(unittest.TestCase):
