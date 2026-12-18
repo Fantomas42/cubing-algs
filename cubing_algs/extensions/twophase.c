@@ -43,11 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <time.h>
-#endif
+#include "search_control.h"
 
 enum {
     N_TWIST = 2187,      /* 3^7 corner orientations */
@@ -71,14 +67,6 @@ enum {
 enum { URF, UFL, ULB, UBR, DFR, DLF, DBL, DRB };
 enum { UR, UF, UL, UB, DR, DF, DL, DB, FR, FL, BL, BR };
 enum { COLOR_U, COLOR_R, COLOR_F, COLOR_D, COLOR_L, COLOR_B };
-
-/* Results of a search, and causes of the errors raised to Python */
-enum {
-    SEARCH_NOT_FOUND = -1,
-    SEARCH_TIMEOUT = -2,
-    SEARCH_INTERRUPTED = -3,
-    SEARCH_POLISHED = -4,  /* the nodes to shorten the first solution ran out */
-};
 
 typedef struct {
     int8_t cp[8];
@@ -932,22 +920,6 @@ static Validity verify(const CubieCube* cube) {
 /* Search                                                              */
 /* ------------------------------------------------------------------ */
 
-static double monotonic_seconds(void) {
-#ifdef _WIN32
-    LARGE_INTEGER frequency;
-    LARGE_INTEGER counter;
-
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&counter);
-    return (double)counter.QuadPart / (double)frequency.QuadPart;
-#else
-    struct timespec now;
-
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-#endif
-}
-
 #define SLOTS (MAX_LENGTH + 2)
 
 /* Phase 1 nodes between two checks of the clock */
@@ -961,9 +933,6 @@ static double monotonic_seconds(void) {
  */
 #define PHASE2_BUDGET 2000000u
 
-/* Seconds between two checks of the signals, which take the GIL */
-#define SIGNAL_INTERVAL 0.05
-
 /*
  * Nodes searched for shorter solutions once the first one is found, by
  * the search with the rotations and the inverse. The first solution
@@ -975,20 +944,6 @@ static double monotonic_seconds(void) {
  * 12-move scrambles on.
  */
 #define POLISH_BUDGET CHECK_NODES
-
-/* What stops the searches of one call from outside */
-typedef struct {
-    double deadline;            /* 0 for no deadline */
-    double next_signal_check;
-    int (*interrupted)(void* context);  /* nonzero to stop, or NULL */
-    void* context;
-    unsigned nodes;             /* nodes since the last check */
-    uint64_t checked_nodes;     /* nodes of the call up to the last check */
-    uint64_t node_limit;        /* 0 for no limit */
-    uint64_t phase2_nodes;      /* phase 2 nodes of the call */
-    int stop;                   /* SEARCH_TIMEOUT, SEARCH_INTERRUPTED or
-                                   SEARCH_POLISHED */
-} Control;
 
 /* What a call looks for */
 typedef struct {
@@ -1020,42 +975,9 @@ typedef struct {
     int phase1_length;
     int max_phase2;
     int raised_phase2;
-    Control* control;
+    Control* control;       /* common to the searches of the call */
+    uint64_t* phase2_nodes; /* the same, phase 2 nodes of the call */
 } Search;
-
-/*
- * True once the nodes of the call reach their limit, the deadline passed
- * or a signal asks to stop. The nodes are counted here, every CHECK_NODES
- * phase 1 nodes, and not in the search: their limit is reached a little
- * late, but on the same node on every machine.
- */
-static int must_stop(Control* control) {
-    double now;
-
-    control->checked_nodes += control->nodes;
-    control->nodes = 0;
-    if (control->node_limit > 0
-        && control->checked_nodes >= control->node_limit) {
-        control->stop = SEARCH_POLISHED;
-        return 1;
-    }
-    if (control->deadline == 0 && control->interrupted == NULL) {
-        return 0;
-    }
-    now = monotonic_seconds();
-    if (control->deadline > 0 && now > control->deadline) {
-        control->stop = SEARCH_TIMEOUT;
-        return 1;
-    }
-    if (control->interrupted != NULL && now >= control->next_signal_check) {
-        control->next_signal_check = now + SIGNAL_INTERVAL;
-        if (control->interrupted(control->context)) {
-            control->stop = SEARCH_INTERRUPTED;
-            return 1;
-        }
-    }
-    return 0;
-}
 
 static inline int same_axis(int a, int b) {
     return a == b || a - 3 == b;
@@ -1072,9 +994,9 @@ static int phase2_prune(const Search* s, int i) {
 }
 
 /* The nodes of one phase 2 search, added to those of the call */
-static inline void count_phase2(Control* control, unsigned nodes) {
-    control->nodes += nodes;
-    control->phase2_nodes += nodes;
+static inline void count_phase2(Search* s, unsigned nodes) {
+    s->control->nodes += nodes;
+    *s->phase2_nodes += nodes;
 }
 
 /*
@@ -1085,7 +1007,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
     int max_phase2 = max_length - depth_phase1;
     int mv;
 
-    if (s->control->phase2_nodes > PHASE2_BUDGET) {
+    if (*s->phase2_nodes > PHASE2_BUDGET) {
         s->max_phase2 = s->raised_phase2;
     }
     if (max_phase2 > s->max_phase2) {
@@ -1159,7 +1081,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
                     if (++s->ax[n] > 5) {
                         if (n == depth_phase1) {
                             if (depth_phase2 >= max_phase2) {
-                                count_phase2(s->control, nodes);
+                                count_phase2(s, nodes);
                                 return -1;
                             }
                             depth_phase2++;
@@ -1189,7 +1111,7 @@ static int total_depth(Search* s, int depth_phase1, int max_length) {
         s->min_dist_phase2[n + 1] = phase2_prune(s, n + 1);
     } while (s->min_dist_phase2[n + 1] != 0);
 
-    count_phase2(s->control, nodes);
+    count_phase2(s, nodes);
     return depth_phase1 + depth_phase2;
 }
 
@@ -1270,7 +1192,7 @@ static int search_depth(Search* s, int depth_phase1, int max_length) {
 }
 
 static void start_search(Search* s, const CubieCube* cube, const Goal* goal,
-                         Control* control) {
+                         Control* control, uint64_t* phase2_nodes) {
     memset(s, 0, sizeof(*s));
     s->flip[0] = get_flip(cube);
     s->twist[0] = get_twist(cube);
@@ -1283,6 +1205,7 @@ static void start_search(Search* s, const CubieCube* cube, const Goal* goal,
     s->max_phase2 = goal->max_phase2;
     s->raised_phase2 = goal->raised_phase2;
     s->control = control;
+    s->phase2_nodes = phase2_nodes;
 }
 
 /*
@@ -1376,6 +1299,7 @@ static int solve_cube(const CubieCube* cube, const Goal* goal,
     int bound = goal->max_length;
     int target = goal->target_length;
     int found = SEARCH_NOT_FOUND;
+    uint64_t phase2_nodes = 0;
 
     if (memcmp(cube, &IDENTITY, sizeof(IDENTITY)) == 0) {
         solution->length = 0;
@@ -1395,7 +1319,8 @@ static int solve_cube(const CubieCube* cube, const Goal* goal,
                                 sizeof(CubieCube)) == 0;
         }
         if (!duplicate) {
-            start_search(&o->search, &o->cube, goal, control);
+            start_search(&o->search, &o->cube, goal, control,
+                         &phase2_nodes);
             count++;
         }
     }
@@ -1413,7 +1338,7 @@ static int solve_cube(const CubieCube* cube, const Goal* goal,
                     || (length == SEARCH_TIMEOUT && found < 0)) {
                     return length;
                 }
-                if (length == SEARCH_TIMEOUT || length == SEARCH_POLISHED) {
+                if (length == SEARCH_TIMEOUT || length == SEARCH_NODE_LIMIT) {
                     return found;
                 }
                 keep(&orientations[i], length, solution);
@@ -1493,17 +1418,6 @@ static int read_cube(PyObject* facelets, CubieCube* cube) {
     return validity == VALID ? verify(cube) : validity;
 }
 
-/* Run the signal handlers, the GIL taken back for a moment */
-static int signals_raised(void* context) {
-    PyThreadState** thread = context;
-    int raised;
-
-    PyEval_RestoreThread(*thread);
-    raised = PyErr_CheckSignals() < 0;
-    *thread = PyEval_SaveThread();
-    return raised;
-}
-
 static PyObject* twophase_solve(PyObject* self, PyObject* args) {
     PyObject* source;
     PyObject* destination;
@@ -1513,9 +1427,7 @@ static PyObject* twophase_solve(PyObject* self, PyObject* args) {
     CubieCube inverse;
     Solution solution;
     Goal goal;
-    Control control = {0};
-    PyThreadState* thread;
-    double now;
+    Control control;
     int validity;
     int length;
 
@@ -1583,17 +1495,11 @@ static PyObject* twophase_solve(PyObject* self, PyObject* args) {
        package */
     goal.polish_nodes = goal.orientations == 6
         && goal.target_length >= goal.max_length ? POLISH_BUDGET : 0;
-    now = monotonic_seconds();
-    control.next_signal_check = now + SIGNAL_INTERVAL;
-    if (time_budget > 0) {
-        control.deadline = now + time_budget;  /* math.inf: no deadline */
-    }
-    control.interrupted = signals_raised;
-    control.context = &thread;
 
-    thread = PyEval_SaveThread();
+    /* The limit of nodes is set by the first solution */
+    start_control(&control, time_budget, 0);
     length = solve_cube(&inverse, &goal, &control, &solution);
-    PyEval_RestoreThread(thread);
+    end_control(&control);
 
     if (length == SEARCH_INTERRUPTED) {
         return NULL;  /* the exception of the signal handler is set */

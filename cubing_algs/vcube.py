@@ -9,6 +9,7 @@ from cubing_algs.annotations import CornerPermutation
 from cubing_algs.annotations import CubeCubiesOriented
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.annotations import CubeFacelets
+from cubing_algs.annotations import CubeMask
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.annotations import EdgeOrientation
 from cubing_algs.annotations import EdgePermutation
@@ -36,7 +37,10 @@ from cubing_algs.move import Move
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solved_state import get_solved_facelets
 from cubing_algs.solver import DEFAULT_MAX_LENGTH
+from cubing_algs.solver import WILDCARD
+from cubing_algs.solver import PartialSolution
 from cubing_algs.solver import facelets_to_facelets_algorithm
+from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.transform.invert import invert_moves
 
 
@@ -870,6 +874,83 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             algorithm += orientation
 
         return algorithm
+
+    def to_partial_algorithm(
+            self,
+            other: 'VCube',
+            mask: CubeMask,
+            *,
+            max_length: int = DEFAULT_MAX_LENGTH,
+            time_budget: float | None = None,
+    ) -> PartialSolution:
+        """
+        Build Algorithm to bring some facelets to the state of another cube.
+
+        The other facelets end anywhere: the mask of a cross asks for the
+        cross alone, in 8 face moves at most. A mask made for display may
+        ask for less than it seems: OLL_MASK alone breaks the F2L, where
+        union_masks(F2L_MASK, OLL_MASK) keeps it.
+
+        Args:
+            other: Another VCube instance.
+            mask: The facelets to bring in place, '1' at their positions
+                on the other cube, as it is held.
+            max_length: maximal number of face moves, up to 30.
+            time_budget: seconds to spend searching the shortest
+                solution, math.inf for no limit, or None for a fixed
+                budget of nodes, the same on every machine.
+
+        Returns:
+            An algorithm to apply to the cube as it is held, which ends
+            held as the other one, and is_fallback, True when it may not
+            be the shortest.
+
+        Raises:
+            NotSupportedCubeSizeError: If cube.size != 3 or other.size != 3
+            ValueError: If the mask is malformed
+
+        Note:
+            Past its budget, the search gives way to a longer solution,
+            is_fallback being True:
+            cubing_algs.solver.facelets_to_facelets_partial tells more
+            about it, and which errors are raised.
+
+        """
+        if self.size != 3 or other.size != 3:
+            size = other.size if self.size == 3 else self.size
+            msg = (
+                'to_partial_algorithm is not available '
+                f'on cube with size { size }'
+            )
+            raise NotSupportedCubeSizeError(msg)
+
+        if len(mask) != len(other.state) or set(mask) - {'0', '1'}:
+            msg = f'mask must be { len(other.state) } characters among 0 1'
+            raise ValueError(msg)
+
+        other_uf = other.oriented_copy('UF')
+        goal = rotate.rotate_moves(
+            ''.join(
+                facelet if bit == '1' else WILDCARD
+                for facelet, bit in zip(other.state, mask, strict=True)
+            ),
+            other.compute_orientation_moves('UF'),
+            3,
+        )
+
+        solution = facelets_to_facelets_partial(
+            self.oriented_copy('UF').state,
+            goal,
+            max_length=max_length,
+            time_budget=time_budget,
+        )
+
+        return PartialSolution(
+            self.compute_orientation_moves('UF')
+            + solution.algorithm
+            + other_uf.compute_orientation_moves(other.orientation),
+            is_fallback=solution.is_fallback,
+        )
 
     def __str__(self) -> str:
         """

@@ -60,6 +60,13 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   faulty cube (`FaceletsColorCountError`, `FaceletsOrientationError`,
   `MissingEdgeError`, `MissingCornerError`, `EdgeFlipError`,
   `CornerTwistError`, `PermutationParityError`, `SolutionNotFoundError`).
+- Solving a part of the cube: `VCube.to_partial_algorithm(other, mask)`
+  and `facelets_to_facelets_partial`, where `?` is an unknown facelet of
+  the source or of the destination. A cross, with a pair or without, gets
+  a shortest solution in a few milliseconds; past a budget, as for a
+  whole F2L, the two phases take over, which `is_fallback` tells next to
+  the algorithm. `PartialFaceletsError` tells that no cube shows the
+  known facelets.
 - Python 3.13 and 3.14 are supported and tested.
 
 ### Improved

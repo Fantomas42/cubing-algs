@@ -118,6 +118,14 @@ class PermutationParityError(InvalidFaceletsSolveError):
     """Exception raised when a cube has two pieces exchanged."""
 
 
+class PartialFaceletsError(InvalidFaceletsSolveError):
+    """
+    Exception raised when facelets known in part cannot be solved.
+
+    No cube shows the known facelets, or both cubes have unknown ones.
+    """
+
+
 class SolutionNotFoundError(InvalidFaceletsSolveError):
     """
     Exception raised when the solver finds no solution.

@@ -24,6 +24,7 @@ pip install cubing-algs[opengl]
 - **Dual Representation System**: Work with both facelet (visual) and cubie (mathematical) representations
 - **Algorithm Analysis**: Comprehensive metrics, impact analysis, ergonomics, and structure detection
 - **Powerful Transformations**: Invert, rotate, compress, and compose algorithms with a clean pipeline API
+- **Solving**: A native two-phase solver between any two states, and the shortest cross, X-cross or any part of the cube
 - **Virtual Cube Simulation**: Full 3x3x3 cube state tracking with orientation support
 - **Advanced Notation**: Commutators `[A, B]`, conjugates `[A: B]`, wide moves, slice moves, rotations
 - **Rendering**: ASCII/ANSI nets in the terminal, SVG images, and optional GPU rendering to PNG, GIF or an interactive window
@@ -51,6 +52,13 @@ cube = VCube()
 cube.rotate(sexy_move)
 cube.show()  # Display the result
 print(f"Solved: {cube.is_solved}")  # False
+
+# Find the shortest cross of a scramble
+from cubing_algs.masks import CROSS_TOP_MASK
+
+cube.rotate("D2 R' F2 B D R2 L F' U2 B2 L2 D")
+print(cube.to_partial_algorithm(VCube(), CROSS_TOP_MASK).algorithm)
+# F2 R' U B F' U'
 ```
 
 ## Core Concepts
@@ -680,6 +688,99 @@ phase1, phase2 = facelets_to_facelets_phases(
   0.15 second, on a few threads), never written to disk. Solves can run in parallel threads:
   the search releases the GIL.
 
+### Solving a part of the cube
+
+`VCube.to_partial_algorithm()` finds the shortest way to a cross, an
+X-cross, a first layer or any set of facelets, and leaves the others
+anywhere. A cross takes a few milliseconds and 8 moves at most, where
+solving the whole cube would take 20.
+
+The facelets to solve are chosen by a mask, `1` at their positions on the
+cube to reach, as it is held: those of `cubing_algs.masks`, joined with
+`union_masks`, or your own.
+
+```python
+from cubing_algs import VCube
+from cubing_algs.masks import CROSS_BOTTOM_MASK
+from cubing_algs.masks import CROSS_TOP_MASK
+from cubing_algs.masks import F2L_FR_MASK
+from cubing_algs.masks import F2L_MASK
+from cubing_algs.masks import union_masks
+
+scrambled = VCube()
+scrambled.rotate("D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U")
+
+# The white cross, its edges aligned with the centers
+algorithm, is_fallback = scrambled.to_partial_algorithm(
+    VCube(), CROSS_TOP_MASK,
+)
+print(algorithm)    # L F' U R' U
+print(is_fallback)  # False: no shorter cross exists
+
+# The yellow cross and a pair
+x_cross = union_masks(CROSS_BOTTOM_MASK, F2L_FR_MASK)
+print(scrambled.to_partial_algorithm(VCube(), x_cross).algorithm)
+# R2 U2 F L R' U2 F2
+
+# A whole F2L is out of reach: the two phases take over
+solution = scrambled.to_partial_algorithm(VCube(), F2L_MASK)
+print(len(solution.algorithm), solution.is_fallback)  # 20 True
+```
+
+Which color has the shortest cross? Hold the cube to reach with each face
+on top in turn, and compare the crosses at the bottom:
+
+```python
+for top in 'URFDLB':
+    goal = VCube().oriented_copy(top)
+    cross = scrambled.to_partial_algorithm(goal, CROSS_BOTTOM_MASK).algorithm
+    print(top, cross.metrics.htm, cross)
+# U 5 F L U2 F R'
+# R 6 F' L2 D' F2 L U2 z'
+# F 6 F' D' U2 L D R x
+# D 5 L F' U R' U z2
+# L 4 B' U2 F R z
+# B 5 R2 F2 L' R' U' x'
+```
+
+The same search works on facelets, `?` standing for the unknown ones. With
+the four white stickers alone, the edges of the cross may be exchanged:
+
+```python
+from cubing_algs.solver import facelets_to_facelets_partial
+
+white_stickers = '?U?U?U?U?' + '?' * 45
+print(facelets_to_facelets_partial(scrambled.state, white_stickers).algorithm)
+# L F' U R'
+```
+
+| Goal | Time | Shortest solution |
+|---|---|---|
+| Cross | ~6 ms | always |
+| Cross and a pair | ~8 ms | in practice |
+| Cross and two pairs, first layer | ~50 ms | in practice |
+| OLL, F2L kept | up to ~0.2 s | 40 cases of 57 |
+| Scrambled F2L | ~0.2 s | no, two phases |
+
+- **`is_fallback`**: `False` for a shortest solution. `True` when the
+  search ran out of its budget and the two phases solved the cube instead,
+  in about 20 moves: a shorter solution is likely to exist. Also `True`
+  when every facelet is known, the two phases solving the cube at once.
+- **`time_budget`**: `None` searches a fixed number of nodes (about 0.2
+  second), for the same result on every machine; a number of seconds
+  searches that long before the two phases take over; `math.inf` always
+  gives a shortest solution, which can take hours, Ctrl-C stopping it.
+- **`max_length`** (24 by default): `SolutionNotFoundError` past it.
+- **Unknown facelets**: in the source or in the destination of
+  `facelets_to_facelets_partial`, never in both. Every known facelet ends
+  with the color the other cube has at the same place.
+- **Masks**: a mask made for display may ask for less than it seems.
+  `OLL_MASK` alone asks for a white face and breaks the F2L:
+  `union_masks(F2L_MASK, OLL_MASK)` keeps it.
+- **Errors**: `PartialFaceletsError` when no cube shows the known
+  facelets (five white edges, a twisted corner with all the others known)
+  or when both cubes have unknown ones, and those of the other solvers.
+
 ## Image Rendering
 
 Generate SVG images of cube states using the `render_cube` function or the `.image()` method available on both `VCube` and `Algorithm` objects:
@@ -993,6 +1094,7 @@ The library is optimized for performance:
 - Algorithm analysis: ~0.1 milliseconds for `.structure`, ~0.5 milliseconds for the complete `to_dict()`; on an 80 moves solve, ~0.7 and ~1.9 milliseconds
 - Facelet/cubie conversion: ~10-20 microseconds uncached, ~0.1 microseconds cached
 - Solving a scrambled cube: ~5 milliseconds, ~0.4 second more on the first solve of a process, which builds the tables
+- Solving a part of a cube: ~6 milliseconds for a cross, ~8 with a pair, ~210 for a whole F2L, where the search gives way to the two phases
 - Reproduce with `pytest benchmarks --no-cov`
 
 ## Examples
