@@ -10,12 +10,16 @@ reaches it.
 
 The tests that draw need a real OpenGL context and are skipped when
 none can be created. The ones watching a window only build a viewer,
-whose ``run()`` is mocked away: no display server is involved.
+whose ``run()`` is mocked away: no display server is involved. The ones
+watching the hand-over put a mock in place of the backend, and run
+everywhere, the ``opengl`` extra installed or not.
 """
 import struct
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
+from typing import ClassVar
 from unittest import mock
 
 from cubing_algs.display.gl.constants import RENDER_SIZE
@@ -24,6 +28,7 @@ from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.encode import has_pillow
+from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.parsing import parse_moves
@@ -130,6 +135,118 @@ def viewer_of(call: mock.Mock) -> Viewer:
 
     """
     return call.call_args[0][0]  # type: ignore[no-any-return]
+
+
+class BackendHandOverTestCase(unittest.TestCase):
+    """Tests for what render() and animate() hand over to the backend."""
+
+    options: ClassVar[dict[str, Any]] = {
+        'mode': 'oll',
+        'palette': 'neon',
+        'image_size': IMAGE_SIZE,
+        'rotation': 'y90x-20',
+        'distance': 20.0,
+    }
+
+    def setUp(self) -> None:
+        """Put mocks in place of the functions drawing on the GPU."""
+        self.render = self.enterContext(
+            mock.patch('cubing_algs.display.gl.render', autospec=True),
+        )
+        self.animate = self.enterContext(
+            mock.patch('cubing_algs.display.gl.animate', autospec=True),
+        )
+        self.path = Path('sexy.gif')
+
+        self.scrambled = VCube()
+        self.scrambled.rotate(SCRAMBLE)
+
+    def test_cube_render_by_default(self) -> None:
+        """A cube is handed over as it is, in the default picture."""
+        data = self.scrambled.render()
+
+        self.assertIs(data, self.render.return_value)
+        self.render.assert_called_once_with(self.scrambled, Presentation())
+
+    def test_cube_render_options(self) -> None:
+        """The display options and the turned cube reach the backend."""
+        self.scrambled.render(
+            orientation='DF', mask='1' * 27 + '0' * 27, **self.options,
+        )
+
+        cube, presentation = self.render.call_args.args
+
+        self.assertEqual(
+            cube.state, self.scrambled.oriented_copy('DF', full=True).state,
+        )
+        self.assertEqual(
+            presentation,
+            Presentation(mask='1' * 27 + '0' * 27, **self.options),
+        )
+
+    def test_cube_animate_by_default(self) -> None:
+        """A cube, the moves and the path are handed over as they are."""
+        written = self.scrambled.animate(SEXY, self.path)
+
+        self.assertIs(written, self.animate.return_value)
+        self.animate.assert_called_once_with(
+            self.scrambled, SEXY, self.path, Presentation(),
+        )
+
+    def test_cube_animate_options(self) -> None:
+        """The display options and the turned cube reach the backend."""
+        self.scrambled.animate(
+            SEXY,
+            self.path,
+            orientation='DF',
+            mask='1' * 27 + '0' * 27,
+            **self.options,
+        )
+
+        cube, _moves, _path, presentation = self.animate.call_args.args
+
+        self.assertEqual(
+            cube.state, self.scrambled.oriented_copy('DF', full=True).state,
+        )
+        self.assertEqual(
+            presentation,
+            Presentation(mask='1' * 27 + '0' * 27, **self.options),
+        )
+
+    def test_algorithm_render(self) -> None:
+        """An algorithm hands over the cube it leads to, masked."""
+        algo = parse_moves(SEXY)
+        shown, mask = algo.get_cube_and_impact_mask(size=3, impact_mask=True)
+
+        data = algo.render(**self.options)
+        cube, presentation = self.render.call_args.args
+
+        self.assertIs(data, self.render.return_value)
+        self.assertEqual(cube.state, shown.state)
+        self.assertIn('0', mask)
+        self.assertEqual(
+            presentation, Presentation(mask=mask, **self.options),
+        )
+
+    def test_algorithm_animate(self) -> None:
+        """An algorithm plays on a solved cube, masked on demand only."""
+        algo = parse_moves(SEXY)
+        _cube, impact = algo.get_cube_and_impact_mask(size=3)
+
+        for impact_mask, mask in ((False, ''), (True, impact)):
+            with self.subTest(impact_mask=impact_mask):
+                written = algo.animate(
+                    self.path, impact_mask=impact_mask, **self.options,
+                )
+                cube, moves, path, presentation = self.animate.call_args.args
+
+                self.assertIs(written, self.animate.return_value)
+                self.assertEqual(cube.state, VCube().state)
+                self.assertIs(moves, algo)
+                self.assertEqual(path, self.path)
+                self.assertEqual(
+                    presentation, Presentation(mask=mask, **self.options),
+                )
 
 
 @requires_gpu

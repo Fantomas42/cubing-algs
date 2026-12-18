@@ -144,3 +144,6 @@ omit = [
 
 [tool.coverage.report]
 show_missing = true
+# Needs the opengl extra and a GL context: the CI, which has neither,
+# lifts it with --cov-fail-under=0 and checks what is left on its own.
+fail_under = 100

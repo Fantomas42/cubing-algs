@@ -3,6 +3,7 @@ import re
 import tomllib
 import unittest
 from pathlib import Path
+from typing import Any
 
 GITHUB = Path(__file__).parents[2] / '.github'
 
@@ -20,6 +21,8 @@ CLASSIFIER = re.compile(r'^Programming Language :: Python :: (3\.\d+)$')
 
 MATRIX = re.compile(r'^\s*python-version: \[(.*)\]$', re.MULTILINE)
 
+SUITE = re.compile(r'^\s*(pytest cubing_algs.*)$', re.MULTILINE)
+
 
 def read_workflow(name: str) -> str:
     """
@@ -35,6 +38,19 @@ def read_workflow(name: str) -> str:
     return (WORKFLOWS / name).read_text(encoding='utf-8')
 
 
+def read_pyproject() -> dict[str, Any]:
+    """
+    Read the configuration of the project.
+
+    Returns:
+        The content of pyproject.toml.
+
+    """
+    return tomllib.loads(
+        (GITHUB.parent / 'pyproject.toml').read_text(encoding='utf-8'),
+    )
+
+
 def read_latest_classified_python() -> str:
     """
     Read the latest Python version named by the classifiers.
@@ -43,10 +59,9 @@ def read_latest_classified_python() -> str:
         The latest version, as written in its classifier.
 
     """
-    pyproject = (GITHUB.parent / 'pyproject.toml').read_text(encoding='utf-8')
     versions = [
         match.group(1)
-        for classifier in tomllib.loads(pyproject)['project']['classifiers']
+        for classifier in read_pyproject()['project']['classifiers']
         if (match := CLASSIFIER.match(classifier))
     ]
 
@@ -175,4 +190,45 @@ class TestWorkflows(unittest.TestCase):
         self.assertEqual(
             [ref.split('@')[0] for ref, _ in USES.findall(jobs['Publish'])],
             ['actions/download-artifact', 'pypa/gh-action-pypi-publish'],
+        )
+
+
+@unittest.skipUnless(
+    WORKFLOWS.is_dir(), 'The workflows are only in the repository',
+)
+class TestCoverageThreshold(unittest.TestCase):
+    """
+    The coverage has to stay at 100 %, wherever it can be reached.
+
+    The GL backend is covered only with the opengl extra and a GL
+    context, which no job of the CI has: the whole package is held to
+    the threshold on a development machine, the rest of it in the CI.
+    """
+
+    def test_local_run_needs_full_coverage(self) -> None:
+        """Test that a local run fails under 100 %."""
+        report = read_pyproject()['tool']['coverage']['report']
+
+        self.assertEqual(report['fail_under'], 100)
+
+    def test_workflows_lift_the_local_threshold(self) -> None:
+        """Test that no job is held to a coverage it cannot reach."""
+        for name in ('kwalitee.yml', 'release.yml'):
+            with self.subTest(workflow=name):
+                self.assertEqual(
+                    SUITE.findall(read_workflow(name)),
+                    ['pytest cubing_algs --cov-fail-under=0'],
+                )
+
+    def test_kwalitee_needs_full_coverage_outside_gl(self) -> None:
+        """Test that Linux fails under 100 %, the GL backend left out."""
+        steps = read_workflow('kwalitee.yml').split('\n    - ')
+        checks = [step for step in steps if 'coverage report' in step]
+
+        self.assertEqual(len(checks), 1)
+        self.assertIn("if: runner.os == 'Linux'", checks[0])
+        self.assertIn(
+            'coverage report --fail-under=100 '
+            "--omit='cubing_algs/display/gl/*'",
+            checks[0],
         )

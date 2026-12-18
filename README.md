@@ -1278,10 +1278,13 @@ This library is designed for both end-users and developers:
 **Development commands:**
 ```bash
 # Install in development mode
-pip install -e .[dev]
+pip install -e .[dev,opengl]
 
-# Run tests
+# Run tests, failing under 100 % of coverage (needs an OpenGL context)
 pytest cubing_algs
+
+# Run some of the tests, or all of them without an OpenGL context
+pytest cubing_algs/tests/test_move.py --no-cov
 
 # Type checking
 mypy --strict cubing_algs
