@@ -24,40 +24,6 @@ from cubing_algs.transform.invert import invert_moves
 BRACKET_PATTERN: RegexPattern = re.compile(r'[\[\]]')
 
 
-def find_innermost_brackets(text: str) -> tuple[int, int] | None:
-    """
-    Find the position of the innermost (deepest nested) brackets.
-
-    Args:
-        text: A string potentially containing nested brackets.
-
-    Returns:
-        A tuple of (start_index, end_index) for the innermost brackets,
-        or None if no brackets found.
-
-    """
-    max_depth = 0
-    current_depth = 0
-    innermost_start = -1
-    innermost_end = -1
-
-    i = 0
-    while i < len(text):
-        if text[i] == '[':
-            current_depth += 1
-            if current_depth > max_depth:  # pragma: no branch
-                max_depth = current_depth
-                innermost_start = i
-        elif text[i] == ']':
-            if current_depth == max_depth and innermost_start != -1:
-                innermost_end = i
-                return (innermost_start, innermost_end)
-            current_depth -= 1
-        i += 1
-
-    return None
-
-
 def split_on_separator(text: str, separator: str) -> tuple[str, str] | None:
     """
     Split text on separator, but only if the separator is at the top level

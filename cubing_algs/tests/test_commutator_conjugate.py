@@ -5,54 +5,12 @@ from unittest import mock
 
 from cubing_algs.commutator_conjugate import expand_bracket
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
-from cubing_algs.commutator_conjugate import find_innermost_brackets
 from cubing_algs.commutator_conjugate import invert_moves_str
 from cubing_algs.commutator_conjugate import split_on_separator
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidBracketError
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
-
-
-class TestFindInnermostBrackets(unittest.TestCase):
-    """Tests for finding innermost brackets in notation strings."""
-
-    def test_no_brackets(self) -> None:
-        """Should return None when no brackets are present."""
-        self.assertIsNone(find_innermost_brackets("R U R' U'"))
-
-    def test_single_level_brackets(self) -> None:
-        """Should find brackets at depth 1."""
-        result = find_innermost_brackets("[R U R']")
-        self.assertEqual(result, (0, 7))
-
-    def test_nested_brackets(self) -> None:
-        """Should find the deepest nested brackets."""
-        result = find_innermost_brackets('[[R U], D]')
-        self.assertEqual(result, (1, 5))  # Inner brackets [R U]
-
-    def test_multiple_nested_brackets(self) -> None:
-        """Should find first occurrence of deepest brackets."""
-        result = find_innermost_brackets('[[R U], [D F]]')
-        self.assertEqual(result, (1, 5))  # First inner brackets [R U]
-
-    def test_complex_nesting(self) -> None:
-        """Should handle complex nested structures."""
-        result = find_innermost_brackets('[A [B [C D] E] F]')
-        self.assertEqual(result, (6, 10))  # Innermost [C D]
-
-    def test_empty_brackets(self) -> None:
-        """Should handle empty brackets."""
-        result = find_innermost_brackets('[]')
-        self.assertEqual(result, (0, 1))
-
-    def test_malformed_brackets_opening_only(self) -> None:
-        """Should return None for malformed brackets (opening only)."""
-        self.assertIsNone(find_innermost_brackets('[R U'))
-
-    def test_malformed_brackets_closing_only(self) -> None:
-        """Should return None for malformed brackets (closing only)."""
-        self.assertIsNone(find_innermost_brackets('R U]'))
 
 
 class TestSplitOnSeparator(unittest.TestCase):
@@ -299,26 +257,16 @@ class TestEdgeCases(unittest.TestCase):
 
     def test_empty_string(self) -> None:
         """Should handle empty strings gracefully."""
-        self.assertIsNone(find_innermost_brackets(''))
         self.assertIsNone(split_on_separator('', ','))
         self.assertEqual(expand_commutators_and_conjugates(''), '')
 
     def test_whitespace_handling(self) -> None:
-        """Should handle whitespace in brackets."""
-        result_find = find_innermost_brackets('[ R U ]')
-        self.assertEqual(result_find, (0, 6))
-
-        result_split = split_on_separator(' R U , D F ', ',')
-        self.assertEqual(result_split, (' R U ', ' D F '))
+        """Should keep the whitespace around a separator."""
+        result = split_on_separator(' R U , D F ', ',')
+        self.assertEqual(result, (' R U ', ' D F '))
 
     def test_single_character_moves(self) -> None:
         """Should handle single character moves."""
         result = expand_commutators_and_conjugates('[R, U]')
         expected = " R U R' U' "
         self.assertEqual(result.strip(), expected.strip())
-
-    def test_deeply_nested_brackets(self) -> None:
-        """Should handle deeply nested bracket structures."""
-        nested = '[[[[[A]]]]]'
-        result = find_innermost_brackets(nested)
-        self.assertEqual(result, (4, 6))  # Innermost [A]

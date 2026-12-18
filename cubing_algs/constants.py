@@ -537,8 +537,6 @@ ORIENTATION_FACE_MOVES: dict[CubeOrientation, str] = {
 
 FACE_EDGES_INDEX = {1, 3, 5, 7}
 
-FACE_CORNERS_INDEX = {0, 2, 6, 8}
-
 # QTM distance calculation constants.
 # NOTE: the two constants below both hold the "diametrically opposite
 # position on a face" pairs, so their values coincide. They are kept

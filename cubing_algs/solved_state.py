@@ -112,6 +112,5 @@ def get_solved_cubies(size: int = DEFAULT_CUBE_SIZE) -> CubeCubiesOriented:
 
 
 SOLVED_FACELETS_3x3x3 = get_solved_facelets(3)
-SOLVED_CUBIES_3x3x3 = get_solved_cubies(3)
 
 UNIQUE_FACELETS_3x3x3 = get_unique_facelets(3)

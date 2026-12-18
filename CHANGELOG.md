@@ -30,6 +30,11 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   a solved cube to itself it returns no move instead of 13.
   `KOCIEMBA_SOLVED_SPECIAL_CASE` is removed, and the messages of the
   solver errors change.
+- Three names that nothing used any more are removed:
+  `find_innermost_brackets` of `cubing_algs.commutator_conjugate`,
+  `FACE_CORNERS_INDEX` of `cubing_algs.constants` and
+  `SOLVED_CUBIES_3x3x3` of `cubing_algs.solved_state`
+  (`get_solved_cubies(3)` gives its value).
 
 ### Added
 
