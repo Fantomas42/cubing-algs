@@ -45,7 +45,7 @@ sexy_move = Algorithm.parse_moves("R U R' U'")
 print(f"Moves: {sexy_move.metrics.htm} HTM")        # 4 HTM
 print(f"Pattern: {sexy_move.structure.compressed}") # [R, U] (commutator)
 print(f"Cycles: {sexy_move.cycles}")                # 6 (repeats 6 times to solve)
-print(f"Comfort: {sexy_move.ergonomics.comfort_rating}")  # Execution difficulty
+print(f"Comfort: {sexy_move.ergonomics.ergonomic_rating}")  # Excellent
 
 # Test on virtual cube
 cube = VCube()
@@ -305,7 +305,7 @@ impacts_5x5 = algo.impacts(size=5)
 print(impacts_5x5.facelets_mobilized_count)  # Facelets affected on 5x5x5
 
 # Ergonomics analysis - execution comfort
-print(algo.ergonomics.comfort_rating)       # Overall execution difficulty (0-10)
+print(algo.ergonomics.ergonomic_rating)     # Execution comfort, Excellent to Very Poor
 print(algo.ergonomics.estimated_time_ms)    # Estimated execution time
 print(algo.ergonomics.regrip_count)         # Number of regrips needed
 print(algo.ergonomics.finger_usage)         # Which fingers are used
@@ -1228,7 +1228,7 @@ m_symmetric = base_alg.transform(symmetry_m_moves)
 
 # Analyze algorithms
 print(f"Original: {base_alg} ({base_alg.metrics.htm} HTM)")
-print(f"Comfort: {base_alg.ergonomics.comfort_rating}/10")
+print(f"Comfort: {base_alg.ergonomics.ergonomic_rating}")
 print(f"Affected pieces: {base_alg.impacts().facelets_mobilized_count}")
 print(f"Inverse: {inverse} ({inverse.metrics.htm} HTM)")
 
