@@ -1,5 +1,5 @@
 """
-Benchmarks of the two-phase solver.
+Benchmarks of the two-phase solver, and of the partial one.
 
 The first solve of a process builds the tables in memory: it is measured
 in a fresh interpreter, next to the same interpreter that only imports
@@ -16,8 +16,13 @@ import sys
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
 
+from cubing_algs.masks import CROSS_BOTTOM_MASK
+from cubing_algs.masks import F2L_FR_MASK
+from cubing_algs.masks import F2L_MASK
+from cubing_algs.masks import union_masks
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solver import facelets_to_facelets_algorithm
+from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.solver import facelets_to_facelets_phases
 
 # Facelets of "D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U"
@@ -50,6 +55,13 @@ CUBES = {
     'scrambled': (SCRAMBLED, SOLVED_FACELETS_3x3x3),
     'superflip': (SUPERFLIP, SOLVED_FACELETS_3x3x3),
     'pattern': (SCRAMBLED, PATTERN),
+}
+
+# Known in part: the F2L goes past its budget, up to the two phases
+PARTIAL_MASKS = {
+    'cross': CROSS_BOTTOM_MASK,
+    'x_cross': union_masks(CROSS_BOTTOM_MASK, F2L_FR_MASK),
+    'f2l': F2L_MASK,
 }
 
 FIRST_SOLVE = (
@@ -117,3 +129,17 @@ def test_solve_time_budget(benchmark: BenchmarkFixture) -> None:
         kwargs={'time_budget': 0.05},
         rounds=10,
     )
+
+
+@pytest.mark.parametrize('mask', ['cross', 'x_cross', 'f2l'])
+def test_solve_partial(benchmark: BenchmarkFixture, mask: str) -> None:
+    """A scrambled cube to a solved one known in part."""
+    goal = ''.join(
+        facelet if bit == '1' else '?'
+        for facelet, bit in zip(
+            SOLVED_FACELETS_3x3x3, PARTIAL_MASKS[mask], strict=True,
+        )
+    )
+    facelets_to_facelets_partial(SCRAMBLED, goal)
+
+    benchmark(facelets_to_facelets_partial, SCRAMBLED, goal)
