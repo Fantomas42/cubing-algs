@@ -28,6 +28,7 @@ from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import RENDER_SAMPLES
 from cubing_algs.display.gl.constants import Look
+from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.geometry import AXES_VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import AXES_VERTEX_FORMAT
@@ -737,6 +738,9 @@ def render_frames(
     headless context alone costs more than the whole animation it would
     otherwise be created for.
 
+    A scene handed over several times in a row, as a cube at rest is, is
+    drawn and read once: its entries are the same ``bytes`` object.
+
     Args:
         scenes: The cubes to draw, all of the same geometry.
         camera: The camera looking at them.
@@ -762,15 +766,21 @@ def render_frames(
     target = OffscreenTarget.create(used, presentation.size, look.samples)
     renderer = Renderer.create(used, ordered[0].geometry)
 
+    def draw(scene: Scene) -> bytes:
+        """
+        Draw one scene, and read its pixels back.
+
+        Returns:
+            The rows of RGBA pixels, bottom row first.
+
+        """
+        target.use()
+        renderer.draw(scene, camera, look, presentation.orientation)
+
+        return target.read()
+
     try:
-        frames: list[bytes] = []
-
-        for scene in ordered:
-            target.use()
-            renderer.draw(scene, camera, look, presentation.orientation)
-            frames.append(target.read())
-
-        return frames
+        return convert_runs(draw, ordered)
     finally:
         renderer.release()
         target.release()

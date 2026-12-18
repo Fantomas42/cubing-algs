@@ -10,6 +10,7 @@ import math
 import tempfile
 import unittest
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import ClassVar
@@ -1248,6 +1249,53 @@ class TestRenderFrames(unittest.TestCase):
 
         self.assertEqual(len(set(frames)), len(frames))
 
+    def test_a_rest_is_drawn_once(self) -> None:
+        """Test that a minute of a cube standing still keeps one frame."""
+        scenes = list(Animation(VCube(), 'R@0 U@60000').play(25.0))
+        turning = sum(
+            before is not after
+            for before, after in pairwise(scenes)
+        )
+
+        with mock.patch.object(
+                Renderer, 'draw', autospec=True, side_effect=Renderer.draw,
+        ) as draw:
+            frames = render_frames(
+                scenes, OrbitCamera.from_rotation(), TINY,
+                context=self.context,
+            )
+
+        self.assertGreater(len(scenes), 60 * 25)
+        self.assertEqual(len(frames), len(scenes))
+
+        # The two moves turn for a handful of frames, the minute between
+        # them is one more.
+        self.assertLess(turning, 20)
+        self.assertEqual(draw.call_count, turning + 1)
+        self.assertEqual(
+            len({id(frame) for frame in frames}),
+            turning + 1,
+        )
+
+    def test_a_rest_shows_the_scene_it_stands_on(self) -> None:
+        """Test that every frame of a rest is the one of its own scene."""
+        solved = build_scene(VCube())
+        emptied = build_scene(VCube(), mask='3' * 54)
+        camera = OrbitCamera.from_rotation()
+
+        first, second = (
+            render_scene(scene, camera, TINY, context=self.context)
+            for scene in (solved, emptied)
+        )
+
+        self.assertEqual(
+            render_frames(
+                [solved, solved, emptied, emptied, solved], camera, TINY,
+                context=self.context,
+            ),
+            [first, first, second, second, first],
+        )
+
     def test_a_frame_is_not_painted_over_the_last_one(self) -> None:
         """Test that the framebuffer is cleared between two frames."""
         solved = build_scene(VCube())
@@ -1332,6 +1380,29 @@ class TestAnimate(unittest.TestCase):
                     for path in written
                 ),
             )
+
+    def test_a_rest_keeps_its_frames_without_pillow(self) -> None:
+        """Test that a series of PNG files goes on counting every frame."""
+        moves = 'R@0 U@5000'
+
+        with (
+                tempfile.TemporaryDirectory() as directory,
+                mock.patch(
+                    'cubing_algs.display.gl.api.has_pillow',
+                    return_value=False,
+                ),
+        ):
+            written = animate(
+                VCube(), moves, Path(directory) / 'out.gif',
+                Presentation(image_size=32), QUICK,
+            )
+
+        played = Animation(VCube(), moves, duration=QUICK.duration)
+        scenes = list(played.play(QUICK.frame_rate))
+
+        # Five seconds at ten frames a second, at least.
+        self.assertGreater(len(scenes), 50)
+        self.assertEqual(len(written), len(scenes))
 
     def test_the_mode_reaches_the_animation(self) -> None:
         """Test that a mode changes what an animation shows."""

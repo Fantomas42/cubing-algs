@@ -17,6 +17,7 @@ from typing import Any
 from typing import NamedTuple
 
 if TYPE_CHECKING:  # pragma: no cover
+    from collections.abc import Callable
     from collections.abc import Iterable
 
 # Minimum OpenGL version required by the shaders, as a version code
@@ -318,6 +319,42 @@ def blended(start: object, end: object, share: float) -> object:
         )
 
     return start
+
+
+def convert_runs[Source, Result](
+        convert: 'Callable[[Source], Result]',
+        items: 'Iterable[Source]',
+) -> list[Result]:
+    """
+    Convert a series of items, a run of the same one only once.
+
+    A cube at rest hands the very same scene over, frame after frame:
+    the entries of such a run share one result, so that a rest costs
+    the time and the memory of a single frame however long it lasts.
+
+    Items are told apart by identity and not by value, which costs
+    nothing and cannot be wrong on what is never modified.
+
+    Args:
+        convert: What turns an item into its result.
+        items: The items to convert, in order.
+
+    Returns:
+        One result per item, in order.
+
+    """
+    results: list[Result] = []
+    previous: Source | None = None
+
+    for item in items:
+        if results and item is previous:
+            results.append(results[-1])
+        else:
+            results.append(convert(item))
+
+        previous = item
+
+    return results
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,8 @@ from cubing_algs.display.gl.encode import GIF_TRANSPARENT_INDEX
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.encode import encode_gif
 from cubing_algs.display.gl.encode import encode_png
+from cubing_algs.display.gl.encode import gif_frame
+from cubing_algs.display.gl.encode import gif_image
 from cubing_algs.display.gl.encode import has_pillow
 from cubing_algs.display.gl.encode import png_chunk
 from cubing_algs.display.gl.encode import write_frames
@@ -297,6 +299,37 @@ class TestEncodeGif(unittest.TestCase):
         self.assertEqual(
             [frame.info['duration'] for frame in frames],
             [120, 40],
+        )
+
+    def test_a_rest_is_converted_once(self) -> None:
+        """Test that a frame coming again and again is read only once."""
+        frames = [RED_FRAME] * 50 + [BLUE_FRAME] + [RED_FRAME] * 50
+
+        with (
+                mock.patch(
+                    'cubing_algs.display.gl.encode.gif_image',
+                    side_effect=gif_image,
+                ) as read,
+                mock.patch(
+                    'cubing_algs.display.gl.encode.gif_frame',
+                    side_effect=gif_frame,
+                ) as reduced,
+        ):
+            encode_gif(frames, FRAME_SIZE, playback=PLAIN)
+
+        self.assertEqual(read.call_count, 3)
+        self.assertEqual(reduced.call_count, 3)
+
+    def test_a_shared_frame_changes_nothing_to_the_file(self) -> None:
+        """Test that one frame handed over twice is worth two equal ones."""
+        shared = [RED_FRAME] * 5 + [BLUE_FRAME] * 3 + [RED_FRAME] * 4
+        apart = [bytes(bytearray(frame)) for frame in shared]
+        playback = Playback(frame_rate=25.0, hold_start=0.8, hold_end=1.2)
+
+        self.assertEqual(len({id(frame) for frame in apart}), len(apart))
+        self.assertEqual(
+            encode_gif(shared, FRAME_SIZE, playback=playback),
+            encode_gif(apart, FRAME_SIZE, playback=playback),
         )
 
     def test_the_colors_of_the_frames_survive(self) -> None:

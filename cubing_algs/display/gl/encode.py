@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import MILLISECONDS
 from cubing_algs.display.gl.constants import PILLOW_MISSING
+from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
 from cubing_algs.display.gl.presentation import Playback
 
@@ -203,14 +204,18 @@ def gif_palette(images: Sequence['Image.Image']) -> 'Image.Image':
     """
     from PIL import Image
 
-    sample = (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE)
+    size = (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE)
     mosaic = Image.new('RGB', (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE * len(images)))
 
-    for index, image in enumerate(images):
-        mosaic.paste(
-            image.convert('RGB').resize(sample, Image.Resampling.NEAREST),
-            (0, index * GIF_SAMPLE_SIZE),
-        )
+    samples = convert_runs(
+        lambda image: image.convert('RGB').resize(
+            size, Image.Resampling.NEAREST,
+        ),
+        images,
+    )
+
+    for index, sample in enumerate(samples):
+        mosaic.paste(sample, (0, index * GIF_SAMPLE_SIZE))
 
     return mosaic.quantize(colors=GIF_PALETTE_COLORS)
 
@@ -265,6 +270,9 @@ def encode_gif(
     starts from and the one it ends on costs no frame at all: the two of
     them are simply shown longer than the rest.
 
+    A frame coming several times in a row, as the same object, is
+    converted once: a cube at rest weighs one image here as well.
+
     Args:
         frames: The frames, each one rows of RGBA pixels.
         size: Width and height of the images, in pixels.
@@ -286,9 +294,9 @@ def encode_gif(
         msg = 'An animation needs at least one frame'
         raise ValueError(msg)
 
-    read = [gif_image(frame, size) for frame in frames]
+    read = convert_runs(lambda frame: gif_image(frame, size), frames)
     palette = gif_palette(read)
-    images = [gif_frame(image, palette) for image in read]
+    images = convert_runs(lambda image: gif_frame(image, palette), read)
 
     buffer = io.BytesIO()
 

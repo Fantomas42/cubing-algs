@@ -90,6 +90,14 @@ def animate(
     included, only reaches the GIF: what a PNG frame lasts is for the
     encoder assembling them to say.
 
+    Every frame is held in memory until the file is written, and nothing
+    bounds it. Writing a GIF takes about ten bytes per pixel and per
+    frame where something turns: 2.5 MiB a frame at 512 pixels, 10 MiB
+    at 1024, hence some 60 and 250 MiB per second of turning at 25
+    frames per second. A cube at rest is drawn once however long it
+    rests, and costs about 50 KiB a frame whatever the size of the
+    image, 1.2 MiB per second.
+
     Args:
         cube: The cube to play the algorithm on.
         moves: The algorithm to play.

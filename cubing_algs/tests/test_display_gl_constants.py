@@ -13,12 +13,51 @@ from cubing_algs.display.gl.constants import HelpEntry
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import blended
 from cubing_algs.display.gl.constants import clamp
+from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.constants import help_block
 from cubing_algs.display.gl.constants import lerp
 from cubing_algs.display.gl.constants import viewer_entries
 from cubing_algs.display.gl.constants import viewer_help
 
 PLACES = 9
+
+
+class TestConvertRuns(unittest.TestCase):
+    """Tests for the conversion of a series holding runs of one item."""
+
+    def test_a_run_shares_one_result(self) -> None:
+        """Test that only the same item, twice in a row, is spared."""
+        first = [1]
+        equal = [1]
+        converted: list[list[int]] = []
+
+        def convert(item: list[int]) -> list[int]:
+            """
+            Keep track of what is converted.
+
+            Returns:
+                A result of its own for every call.
+
+            """
+            converted.append(item)
+
+            return list(item)
+
+        results = convert_runs(convert, [first, first, equal, first])
+
+        self.assertEqual(results, [[1], [1], [1], [1]])
+        self.assertEqual(len(converted), 3)
+        self.assertIs(results[0], results[1])
+        self.assertIsNot(results[1], results[2])
+        self.assertIsNot(results[0], results[3])
+
+    def test_none_is_an_item_like_any_other(self) -> None:
+        """Test that a series may open on None."""
+        self.assertEqual(convert_runs(str, [None, None]), ['None', 'None'])
+
+    def test_nothing_gives_nothing(self) -> None:
+        """Test that an empty series converts nothing."""
+        self.assertEqual(convert_runs(str, []), [])
 
 
 class TestClamp(unittest.TestCase):
