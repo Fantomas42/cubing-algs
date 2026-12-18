@@ -1,7 +1,7 @@
 [build-system]
 # The ceiling guards the experimental ext-modules table: lift it to the
 # next major once a wheel and an sdist install have been tried with it.
-requires = ["setuptools>=74.1,<85"]
+requires = ["setuptools>=77,<85"]
 build-backend = "setuptools.build_meta"
 
 [project]

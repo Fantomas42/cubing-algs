@@ -38,8 +38,8 @@ TYPED_MARKER = 'py.typed'
 JUPYTERLAB_FLOOR = (4, 5, 11)
 # Floors of the opengl extra, raised only for a need of the code (OPS-013)
 OPENGL_FLOORS = {'moderngl': '5.12', 'glfw': '2.10'}
-# First setuptools to read the ext-modules of pyproject.toml
-SETUPTOOLS_FLOOR = '74.1'
+# First setuptools to read the license of pyproject.toml, an SPDX string
+SETUPTOOLS_FLOOR = '77'
 # Year of the first commit, start of the copyright
 COPYRIGHT_START = 2025
 # Files of the project a wheel is built from, beside the package
@@ -270,7 +270,7 @@ class TestBuildSystem(unittest.TestCase):
         )
 
     def test_setuptools_floor_stays_low(self) -> None:
-        """Test that the build asks no more than ext-modules needs."""
+        """Test that the build asks no more than pyproject.toml needs."""
         floors = [
             match.group(1)
             for item in self.requires
