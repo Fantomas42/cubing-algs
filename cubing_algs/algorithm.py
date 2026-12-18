@@ -102,6 +102,21 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         return move
 
+    def copy(self) -> Self:
+        """
+        Copy the algorithm, its moves being shared as they never change.
+
+        UserList builds the copy through the constructor, which extends
+        an empty list move by move: slicing the list is twice as fast.
+
+        Returns:
+            A new algorithm, free to be modified.
+
+        """
+        result = self.__class__.__new__(self.__class__)
+        result.data = self.data[:]
+        return result
+
     def append(self, item: Move | str) -> None:
         """Add a move to the end of the algorithm."""
         self.data.append(self.parse_move(item))

@@ -550,6 +550,17 @@ class AlgorithmTestCase(unittest.TestCase):
 
         self.assertEqual(algo, algo_bis)
 
+    def test_copy_modified(self) -> None:
+        """Test that modifying a copy leaves the original untouched."""
+        algo = parse_moves('R2 U')
+
+        copy = algo.copy()
+        copy += 'F'
+        copy[0] = 'L'
+
+        self.assertEqual(str(copy), 'L U F')
+        self.assertEqual(str(algo), 'R2 U')
+
     def test_eq_copy(self) -> None:
         """Test eq copy."""
         algo = parse_moves('R2 U')

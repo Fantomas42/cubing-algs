@@ -910,6 +910,7 @@ class TestCaseSharesNothing(unittest.TestCase):
                 {
                     'algo': 'R U R',
                     'description': 'Main',
+                    'tags': ['2H'],
                     'variations': [
                         {
                             'algo': 'F U F',

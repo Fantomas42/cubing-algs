@@ -1,5 +1,4 @@
 """Case representation for cubing algorithms."""
-from copy import deepcopy
 from functools import cached_property
 from typing import Final
 from typing import NotRequired
@@ -111,6 +110,32 @@ def copy_algorithms(algorithms: list[Algorithm]) -> list[Algorithm]:
 
     """
     return [algorithm.copy() for algorithm in algorithms]
+
+
+def copy_json[T](value: T) -> T:
+    """
+    Copy a value read from JSON, at every depth.
+
+    JSON holds neither cycles nor shared references, which ``deepcopy()``
+    spends most of its time looking for.
+
+    Args:
+        value: The value to copy, made of lists, dictionaries and scalars.
+
+    Returns:
+        A copy sharing no list nor dictionary with the value.
+
+    """
+    if isinstance(value, dict):
+        return cast('T', {
+            key: copy_json(item)
+            for key, item in value.items()
+        })
+
+    if isinstance(value, list):
+        return cast('T', [copy_json(item) for item in value])
+
+    return value
 
 
 class Case:  # ruff: ignore[too-many-public-methods]
@@ -308,7 +333,7 @@ class Case:  # ruff: ignore[too-many-public-methods]
 
         https://logiqx.github.io/cubing-algs/html/
         """
-        return deepcopy(self.data.get('logiqx'))
+        return copy_json(self.data.get('logiqx'))
 
     @property
     def sarah_pll_skips(self) -> dict[str, str] | None:
@@ -317,7 +342,7 @@ class Case:  # ruff: ignore[too-many-public-methods]
 
         https://sarah.cubing.net/3x3x3/pll-skip-cases
         """
-        return deepcopy(self.data.get('sarah'))
+        return copy_json(self.data.get('sarah'))
 
     @property
     def two_phase_algorithms(self) -> list[Algorithm]:
