@@ -44,6 +44,25 @@ from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.transform.invert import invert_moves
 
 
+def check_solver_sizes(method: str, *sizes: int) -> None:
+    """
+    Check that the solver can work on cubes of these sizes.
+
+    Args:
+        method: Name of the method calling the solver.
+        sizes: Sizes of the cubes given to the solver.
+
+    Raises:
+        NotSupportedCubeSizeError: If a size is not 3, naming the first
+            one at fault.
+
+    """
+    for size in sizes:
+        if size != 3:
+            msg = f'{ method } is not available on cube with size { size }'
+            raise NotSupportedCubeSizeError(msg)
+
+
 class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
     """
     Virtual cube for tracking moves on facelets.
@@ -842,19 +861,17 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             An algorithm to apply to the cube as it is held: it starts
             with the rotations to UF when the cube is held otherwise.
 
-        Raises:
-            NotSupportedCubeSizeError: If cube.size != 3 or other.size != 3
-
         Note:
+            Raises NotSupportedCubeSizeError if cube.size != 3 or
+            other.size != 3.
+
             Without a time budget nor a target length, the search gives
             up after 1000 seconds without a solution. Raises the errors of
             cubing_algs.solver.facelets_to_facelets_phases, which tells
             more about the search.
 
         """
-        if self.size != 3 or other.size != 3:
-            msg = f'to_algorithm is not available on cube with size {self.size}'
-            raise NotSupportedCubeSizeError(msg)
+        check_solver_sizes('to_algorithm', self.size, other.size)
 
         self_uf = self.oriented_copy('UF', full=False)
         other_uf = other.oriented_copy('UF', full=False)
@@ -908,23 +925,19 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             be the shortest.
 
         Raises:
-            NotSupportedCubeSizeError: If cube.size != 3 or other.size != 3
             ValueError: If the mask is malformed
 
         Note:
+            Raises NotSupportedCubeSizeError if cube.size != 3 or
+            other.size != 3.
+
             Past its budget, the search gives way to a longer solution,
             is_fallback being True:
             cubing_algs.solver.facelets_to_facelets_partial tells more
             about it, and which errors are raised.
 
         """
-        if self.size != 3 or other.size != 3:
-            size = other.size if self.size == 3 else self.size
-            msg = (
-                'to_partial_algorithm is not available '
-                f'on cube with size { size }'
-            )
-            raise NotSupportedCubeSizeError(msg)
+        check_solver_sizes('to_partial_algorithm', self.size, other.size)
 
         if len(mask) != len(other.state) or set(mask) - {'0', '1'}:
             msg = f'mask must be { len(other.state) } characters among 0 1'

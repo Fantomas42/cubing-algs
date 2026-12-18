@@ -95,7 +95,10 @@ class Test4x4x4VCube(unittest.TestCase):
     def test_to_algorithm(self) -> None:
         """Test to_algorithm raises on non-3x3x3 cubes."""
         other = VCube(size=4)
-        with self.assertRaises(NotSupportedCubeSizeError):
+        with self.assertRaisesRegex(
+                NotSupportedCubeSizeError,
+                '^to_algorithm is not available on cube with size 4$',
+        ):
             self.cube.to_algorithm(other)
 
 

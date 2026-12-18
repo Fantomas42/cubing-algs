@@ -651,11 +651,15 @@ class VCubePartialAlgorithmTestCase(unittest.TestCase):
 
     def test_cube_size(self) -> None:
         """Test that only the 3x3x3 is solved."""
-        for cube, other in (
-                (VCube(size=2), VCube()), (VCube(), VCube(size=4)),
+        for cube, other, size in (
+                (VCube(size=2), VCube(), 2), (VCube(), VCube(size=4), 4),
         ):
             with (
                     self.subTest(size=cube.size, other=other.size),
-                    self.assertRaises(NotSupportedCubeSizeError),
+                    self.assertRaisesRegex(
+                        NotSupportedCubeSizeError,
+                        '^to_partial_algorithm is not available '
+                        f'on cube with size { size }$',
+                    ),
             ):
                 cube.to_partial_algorithm(other, masks.CROSS_TOP_MASK)

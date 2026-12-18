@@ -14,6 +14,7 @@ from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.exceptions import InvalidCubeStateError
 from cubing_algs.exceptions import InvalidFaceError
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.exceptions import NotSupportedCubeSizeError
 from cubing_algs.integrity import VCubeIntegrityChecker
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
@@ -2170,6 +2171,24 @@ class VCubeToAlgorithmTestCase(unittest.TestCase):
         target.rotate('R U x')
 
         self.assertEqual(str(VCube().to_algorithm(target)), 'R U x')
+
+    def test_names_the_size_at_fault(self) -> None:
+        """Test that the error names the size of the cube refused."""
+        for cube, other, size in (
+                (VCube(), VCube(size=2), 2),
+                (VCube(), VCube(size=4), 4),
+                (VCube(size=2), VCube(), 2),
+                (VCube(size=2), VCube(size=4), 2),
+        ):
+            with (
+                    self.subTest(size=cube.size, other=other.size),
+                    self.assertRaisesRegex(
+                        NotSupportedCubeSizeError,
+                        '^to_algorithm is not available '
+                        f'on cube with size { size }$',
+                    ),
+            ):
+                cube.to_algorithm(other)
 
 
 class VCubeImageTestCase(unittest.TestCase):
