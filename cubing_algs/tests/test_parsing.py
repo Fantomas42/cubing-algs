@@ -721,6 +721,33 @@ def control_characters(text: str) -> list[str]:
     return [char for char in text if unicodedata.category(char) == 'Cc']
 
 
+class ParseMovesTouchingTokensTestCase(unittest.TestCase):
+    """Tests for times and groups written without a space between them."""
+
+    def test_two_times(self) -> None:
+        """Test that a second time is refused as an invalid move."""
+        for moves in ('@1@1', 'R@1@1', 'R @1@1 U', '(@1@1)2'):
+            with (
+                    self.subTest(moves=moves),
+                    self.assertRaises(InvalidMoveError),
+            ):
+                parse_moves(moves, trust_input=False)
+
+    def test_groups_of_layered_moves(self) -> None:
+        """Test that a layer number is not read as a modifier."""
+        for moves, expected in (
+                ('(R)(3U)2', 'R 3U 3U'),
+                ("(R)(3U)'", "R 3U'"),
+                ('R(2U)2', 'R 2U 2U'),
+                ('(R)2(2U)2', 'R R 2U 2U'),
+        ):
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    str(parse_moves(moves, trust_input=False)),
+                    expected,
+                )
+
+
 class ParseMovesControlCharactersTestCase(unittest.TestCase):
     """Refused input must reach neither the log nor a message raw."""
 

@@ -132,7 +132,8 @@ class Move(UserString):  # ruff: ignore[too-many-public-methods]
 
         kept = self.data[len(layer):]
         if '@' in self.data:
-            kept, time = kept.split('@')
+            # A second time stays in the modifier, which is then invalid
+            kept, time = kept.rsplit('@', 1)
             time = f'@{ time }'
 
         if WIDE_CHAR in kept:

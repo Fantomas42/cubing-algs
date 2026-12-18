@@ -424,21 +424,28 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
 
     def test_groups_that_touch(self) -> None:
         """
-        Test the groups whose expansion reads as the modifier of another.
+        Test that what a group leaves never modifies what it follows.
 
-        The expansion goes inverted multipliers first, multipliers next,
-        inversions last: the text a group leaves may then follow another
-        parenthesis, and be read as its modifier.
+        A layer number or a quote stays apart from the parenthesis, the
+        multiplier or the move before it. A group that leaves nothing
+        lets the modifier after it reach the group before.
         """
         for moves, expected in (
-                ('(R)(2)1', 'R R'),
-                ('(R)(3U)2', 'R R RU 3U'),
-                ("(R)(3U)'", "R R RU'"),
-                ("(R)2(3U)1'", ' '.join(['R'] * 23) + "U'"),
+                ('(R)(2)1', '(R) 2'),
+                ('(R)(3U)2', '(R) 3U 3U'),
+                ("(R)(3U)'", "(R) 3U'"),
+                ("(R)2(3U)1'", "R R 3U'"),
+                ('(R)2(2U)2', 'R R 2U 2U'),
+                ('R(2U)2', 'R 2U 2U'),
+                ('R (2U)2', 'R 2U 2U'),
+                ("R(2-3Uw)'", "R 2-3Uw'"),
+                ('R@1(2U)2', 'R@1 2U 2U'),
+                ('((2U)2 R)2', '2U 2U R 2U 2U R'),
+                ('3(U)2', '3U U'),
                 ("(R)2()1''", "R' R'"),
                 ("(R)()1'()1'2", 'R R'),
-                ("(R)(')1", "R'"),
-                ('((R)(2)1)3', 'R R R R R R'),
+                ("(R)(')1", "(R) '"),
+                ('((R)(2)1)3', '((R) 2)3'),
                 ('((R)(U)2)3', '((R)U U)3'),
                 ('((R U))2', '((R U))2'),
                 ('R)2 (U', 'R)2 (U'),

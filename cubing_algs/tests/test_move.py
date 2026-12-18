@@ -419,6 +419,15 @@ class MoveTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
         self.assertEqual(repr(Move('Rw2')), "Move('Rw2')")
         self.assertEqual(repr(Move("R'")), "Move(\"R'\")")
 
+    def test_two_times(self) -> None:
+        """Test that a move with two times is read, as an invalid one."""
+        for text in ('R@1@1', '@1@1', 'R@@1', '3Rw2@1@2'):
+            with self.subTest(text=text):
+                move = Move(text)
+
+                self.assertTrue(move.is_timed)
+                self.assertFalse(move.is_valid)
+
     def test_timed(self) -> None:
         """Test timed."""
         self.assertEqual(Move('R').time, '')

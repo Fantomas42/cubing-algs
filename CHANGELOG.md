@@ -88,7 +88,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 
 - Parsing: listed moves are joined with a space, the layer prefix of a
   move is validated as the native kernel does, refused input is escaped
-  in logs and error messages.
+  in logs and error messages, a move with two times (`@1@1`) is refused
+  with `InvalidMoveError`, and the layer number opening a group no longer
+  modifies what it follows: `R(2U)2` reads `R 2U 2U`, not `R2 U 2U`.
 - `VCube`: `undo(0)` is a no-op, `to_algorithm` brings a rotated source
   back to UF, the facelets are checked before reaching kociemba,
   `check_moves` joins the logged moves with a space.

@@ -19,12 +19,15 @@ PARENTHESIS_PATTERN: RegexPattern = re.compile(r'([()])')
 
 # The modifiers each pass expands, read right after a parenthesis: the
 # inverted multipliers, then any multiplier, the inversions last. The
-# order shows when groups touch: "(R)2(3U)1'" reads "(R)23U'" first.
+# order shows when a group leaves nothing: "(R)2()1''" reads "(R)2'" first.
 MODIFIER_PASSES: tuple[RegexPattern, ...] = (
     re.compile(r"(\d+)(')"),
     re.compile(r"(\d+)('?)"),
     re.compile(r"(?=[\d'])(\d*)('?)"),
 )
+
+# What would modify the parenthesis or the move it directly follows
+MODIFIER_START: RegexPattern = re.compile(r"[\d']")
 
 # Longest multiplier read, leading zeros aside: a longer one would
 # always add more than MAX_EXPANDED_MOVES moves.
@@ -178,6 +181,12 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
                 expanded = apply_multiplier(content, multiplier)
                 if match[2]:
                     expanded = apply_inversion(expanded)
+                # A layer number stays the one of its move
+                if (
+                        MODIFIER_START.match(expanded)
+                        and not texts[-1][-1].endswith(' ')
+                ):
+                    expanded = f' { expanded }'
                 append_text(texts[-1], expanded + remainder)
 
         result = ''.join(
