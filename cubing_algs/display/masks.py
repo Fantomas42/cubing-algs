@@ -1,4 +1,11 @@
-"""Display masks for displaying different pieces."""
+"""
+Display masks for displaying different pieces.
+
+The OCLL, COLL, EOLL, CPLL, EPLL, ZBLL, LS, LS_OLL, LS_OCLL, ELS, ZBLS,
+CLS, EO, EO_LINE, EO_CROSS, L6EO and L10P masks are ported from the
+stickerings of cubing.js (``cube-like-stickerings.ts``), licensed under
+``MPL-2.0 OR GPL-3.0-or-later``: https://github.com/cubing/cubing.js
+"""
 from cubing_algs.annotations import POVDisplayMask
 
 # 0 Dimmed

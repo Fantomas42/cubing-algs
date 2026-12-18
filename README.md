@@ -1312,3 +1312,40 @@ The solver implements the Two-Phase Algorithm of Herbert Kociemba, after
 his Java package `org.kociemba.twophase` and his pages on the algorithm
 ([kociemba.org](https://kociemba.org/download.htm)): Two-Phase Algorithm
 and its Java reference implementation © Herbert Kociemba.
+
+## Credits
+
+Part of the data of this library comes from other projects and sites.
+Thanks to their authors, whose pages are worth a visit:
+
+- **[BadMephisto](http://badmephisto.com/)**: the `badmephisto`
+  algorithms, difficulties and comments of the OLL and PLL cases. No
+  license found on the pages read. **The comments remain the work of
+  their author**: they are reproduced here with credit, and are not
+  covered by the GPL of this project.
+- **[Logiqx](https://github.com/Logiqx/cubing-algs)** (Mike), `GPL-3.0`:
+  the `logiqx` algorithms and descriptions of the OLL and PLL cases, and
+  the recognition texts of the PLL cases, after the 2-sided PLL
+  recognition of [its site](https://logiqx.github.io/cubing-algs/html/).
+  Modified and adapted for this library, where they were added in
+  November 2025.
+- **[Sarah Strong](https://sarah.cubing.net/3x3x3/pll-skip-cases)**,
+  © Sarah Strong, no license stated: the algorithms of
+  `Case.sarah_pll_skips`, skipping the PLL on 21 OLL cases.
+- **[cubing.js](https://github.com/cubing/cubing.js)**,
+  `MPL-2.0 OR GPL-3.0-or-later`: the stickerings from which many of the
+  display masks are ported (listed in `cubing_algs/display/masks.py`),
+  and algorithms of `examples/stickering_demo.py`.
+- **[SpeedCubeDB](https://speedcubedb.com)**, no license found:
+  algorithms of the F2L, AF2L, OLL and PLL cases.
+- **CubicleAlgDB**, no license found: algorithms of the OLL and PLL
+  cases.
+- **[Speedsolving.com Wiki](https://www.speedsolving.com/wiki/)**, no
+  license found: aliases and groups of the OLL and PLL cases.
+- **[Ruwix](https://ruwix.com/the-rubiks-cube/rubiks-cube-patterns-algorithms/)**,
+  no license found: the patterns of `cubing_algs/patterns.py`.
+- **Jared Ziegler**, contributor: the letters of the alphabet in
+  `cubing_algs/patterns.py`.
+
+Herbert Kociemba, for the solver, is credited in the
+[License section](#license).
