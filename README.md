@@ -306,9 +306,9 @@ print(impacts_5x5.facelets_mobilized_count)  # Facelets affected on 5x5x5
 
 # Ergonomics analysis - execution comfort
 print(algo.ergonomics.ergonomic_rating)     # Execution comfort, Excellent to Very Poor
-print(algo.ergonomics.estimated_time_ms)    # Estimated execution time
+print(algo.ergonomics.estimated_execution_time)  # Estimated execution time, in seconds
 print(algo.ergonomics.regrip_count)         # Number of regrips needed
-print(algo.ergonomics.finger_usage)         # Which fingers are used
+print(algo.ergonomics.index_finger_moves)   # Moves of the index finger, as for each finger
 
 # Cycle analysis
 print(algo.cycles)  # 6 - How many repetitions return to solved state
@@ -547,6 +547,7 @@ Track cube state and visualize the cube:
 
 ```python
 from cubing_algs import VCube
+from cubing_algs.masks import F2L_MASK
 from cubing_algs.parsing import parse_moves
 
 # Create a new solved cube
@@ -569,7 +570,7 @@ cube.show()
 cube.show(orientation='UB')        # View from different angle
 cube.show(mode='oll')              # OLL pattern visualization
 cube.show(palette='colorblind')    # Colorblind-friendly colors
-cube.show(mask='F2L')              # Highlight specific pieces
+cube.show(mask=F2L_MASK)           # Highlight specific pieces
 
 # Get cube state
 print(cube.state)       # 54-character facelet string
@@ -783,12 +784,11 @@ print(facelets_to_facelets_partial(scrambled.state, white_stickers).algorithm)
 
 ## Image Rendering
 
-Generate SVG images of cube states using the `render_cube` function or the `.image()` method available on both `VCube` and `Algorithm` objects:
+Generate SVG images of cube states using the `.image()` method available on both `VCube` and `Algorithm` objects:
 
 ```python
 from cubing_algs import VCube
 from cubing_algs.parsing import parse_moves
-from cubing_algs.display.image import render_cube
 
 # Render a cube state as SVG
 cube = VCube()
@@ -798,28 +798,30 @@ svg = cube.image()  # Returns SVG string
 # Render an algorithm's effect directly
 algo = parse_moves("R U R' U' R' F R2 U' R' U' R U R' F'")
 svg = algo.image()  # Applies to solved cube and renders
-
-# Using render_cube directly
-svg = render_cube(cube, size=300)
 ```
 
 ### Views
 
-Two rendering modes are available:
+Three layouts are available:
 
 ```python
 # 3D perspective view (default)
-svg_3d = cube.image(view='3d')
+svg_3d = cube.image()
 
 # Flat top-face view with adjacent strips from F, R, B, L faces
-svg_top = cube.image(view='top')
+svg_top = cube.image(layout='top')
+
+# 3D view with the hidden faces mirrored behind the cube
+svg_mirror = cube.image(layout='mirror')
 ```
 
 ### Customization
 
 ```python
+from cubing_algs.display.palettes import register_palette
+
 # Custom image size (pixels)
-svg = cube.image(size=400)
+svg = cube.image(image_size=400)
 
 # Custom rotation angle for 3D view (axis-angle format)
 svg = cube.image(rotation='y45x-34')   # Default angle
@@ -829,18 +831,22 @@ svg = cube.image(rotation='y90x-20')   # Multiple rotations
 # Camera distance (larger = flatter, smaller = more depth)
 svg = cube.image(distance=20.0)
 
-# Custom cube body color (supports alpha: #rrggbbaa)
-svg = cube.image(cube_color='#222222')
-svg = cube.image(cube_color='#11111180')  # Semi-transparent
-
 # Color palettes
-svg = cube.image(palette_name='default')
-svg = cube.image(palette_name='colorblind')
-svg = cube.image(palette_name='neon')
+svg = cube.image(palette='default')
+svg = cube.image(palette='colorblind')
+svg = cube.image(palette='neon')
+
+# Custom palette: the faces U R F D L B, and the cube body color
+# (supports alpha: #rrggbbaa)
+register_palette('glass', {
+    'faces': ('#FFFFFF', '#FF0000', '#00D700', '#FFFF00', '#FF8700', '#0000FF'),
+    'cube_color': '#11111180',  # Semi-transparent
+})
+svg = cube.image(palette='glass')
 
 # Algorithm with explicit cube size
 algo = parse_moves("R U R'")
-svg = algo.image(cube_size=2)  # Render on a 2x2x2
+svg = algo.image(size=2)  # Render on a 2x2x2
 ```
 
 **Available palettes:** `default`, `rgb`, `vibrant`, `neon`, `metal`, `pastel`, `retro`, `minecraft`, `colorblind`, `dracula`, `alucard`, `solarized-dark`, `solarized-light`, `halloween`, `galaxy`, `vampire`, `ghoul`, `goblin`, `void`, `cyberpunk`, `synthwave`, `matrix`, `sunset`, `ocean`, `forest`, `fire`, `ice`, `white`, `black`, `red`, `green`, `blue`
@@ -850,7 +856,7 @@ svg = algo.image(cube_size=2)  # Render on a 2x2x2
 ```python
 # Save as SVG
 with open('cube.svg', 'w') as f:
-    f.write(cube.image(size=400))
+    f.write(cube.image(image_size=400))
 
 # Embed in HTML
 html = f'<html><body>{cube.image()}</body></html>'
