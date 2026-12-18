@@ -5,6 +5,7 @@ Tests for the renderer of the GPU rendering backend.
 Every test here needs a real OpenGL context, and is skipped when none
 can be created, as on a machine without any GPU driver.
 """
+import ctypes
 import math
 import tempfile
 import unittest
@@ -350,6 +351,53 @@ class TestRenderScene(unittest.TestCase):
         self.assertIs(target.framebuffer, target.resolved)
 
         target.release()
+
+    def test_a_released_target_gives_its_buffers_back(self) -> None:
+        """
+        Test that no renderbuffer outlives the target it was built for.
+
+        Asked to the driver itself: releasing a framebuffer leaves what
+        is attached to it alive on the GPU, with nothing left in Python
+        to tell.
+        """
+        is_renderbuffer = ctypes.CDLL('libGL.so.1').glIsRenderbuffer
+
+        for samples, expected in ((8, 4), (0, 2)):
+            with self.subTest(samples=samples):
+                target = OffscreenTarget.create(
+                    self.context, (16, 16), samples=samples,
+                )
+                names = {
+                    attachment.glo
+                    for framebuffer in (target.framebuffer, target.resolved)
+                    for attachment in (
+                        *framebuffer.color_attachments,
+                        framebuffer.depth_attachment,
+                    )
+                }
+
+                self.assertEqual(len(names), expected)
+                self.assertTrue(all(map(is_renderbuffer, names)))
+
+                target.release()
+
+                self.assertFalse(any(map(is_renderbuffer, names)))
+
+    def test_a_target_can_be_released_twice(self) -> None:
+        """
+        Test that releasing a target again does nothing.
+
+        A host whose new target cannot be built still holds the one it
+        has just released, and releases it again when it closes.
+        """
+        for samples in (8, 0):
+            with self.subTest(samples=samples):
+                target = OffscreenTarget.create(
+                    self.context, (16, 16), samples=samples,
+                )
+
+                target.release()
+                target.release()
 
     def test_renderer_reserves_one_instance_per_cubie(self) -> None:
         """Test that the instance buffer holds the whole cube."""

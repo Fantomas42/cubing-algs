@@ -704,11 +704,23 @@ class OffscreenTarget:
         return self.resolved.read(components=COLOR_CHANNELS)
 
     def release(self) -> None:
-        """Give every GPU resource of the target back."""
-        if self.framebuffer is not self.resolved:
-            self.framebuffer.release()
+        """
+        Give every GPU resource of the target back.
 
-        self.resolved.release()
+        moderngl forgets what is attached to a framebuffer it releases
+        without releasing it, hence the renderbuffers given back one by
+        one. A target already released has nothing attached any more.
+        """
+        for framebuffer in (self.framebuffer, self.resolved):
+            attachments = (
+                *(framebuffer.color_attachments or ()),
+                framebuffer.depth_attachment,
+            )
+            framebuffer.release()
+
+            for attachment in attachments:
+                if attachment is not None:
+                    attachment.release()
 
 
 def render_frames(
