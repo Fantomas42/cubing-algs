@@ -6,10 +6,9 @@ from typing import TypedDict
 from typing import cast
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
-
-DEFAULT_CUBE_SIZE: Final[int] = 3
 
 # The methods solving another cube than the 3x3x3.
 METHOD_CUBE_SIZES: Final[dict[str, int]] = {
