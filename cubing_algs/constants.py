@@ -23,6 +23,12 @@ MAX_CUBE_SIZE = 20
 # few characters must not expand into gigabytes.
 MAX_EXPANDED_MOVES = 10_000
 
+# Most characters the parentheses may copy while they expand, for each
+# move they may add, or for each character of a longer text: a content
+# holding no move copies without adding any, and a nested group copies
+# again at every level. A move and its time take a dozen characters.
+MAX_COPIED_CHARS = 32
+
 # Most pauses pause_moves(multiple=True) inserts between two moves:
 # past a few, another pause tells the reader nothing, and an unbounded
 # gap between two timestamps must not expand into gigabytes.

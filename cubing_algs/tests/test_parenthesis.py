@@ -1,13 +1,16 @@
 """Tests for multiplier and inversion notation parsing."""
+import time
 import unittest
 from unittest.mock import patch
 
+from cubing_algs.constants import MAX_COPIED_CHARS
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.parenthesis import apply_multiplier
 from cubing_algs.parenthesis import (
     expand_parenthesis_multipliers_and_inversions,
 )
+from cubing_algs.parsing import parse_moves
 
 
 # ruff: ignore[too-many-public-methods]
@@ -336,3 +339,111 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
         result = expand_parenthesis_multipliers_and_inversions(moves)
 
         self.assertEqual(len(result.split()), MAX_EXPANDED_MOVES)
+
+    def copied_chars(self, moves: str, *, trust_input: bool) -> int:
+        """
+        Parse moves expected to copy too much, and measure the copies.
+
+        As in multiplied_sizes, a copy planned beyond the bound fails
+        the test before it is built.
+
+        Returns:
+            The number of characters of all the multiplications built.
+
+        """
+        bound = MAX_COPIED_CHARS * max(MAX_EXPANDED_MOVES, len(moves))
+        copied = 0
+
+        def measured(content: str, multiplier: int) -> str:
+            nonlocal copied
+            copied += len(content) * multiplier
+            if copied > bound:
+                self.fail(f'{ copied } characters copied past the bound')
+            return apply_multiplier(content, multiplier)
+
+        with (
+                patch(
+                    'cubing_algs.parenthesis.apply_multiplier',
+                    side_effect=measured,
+                ),
+                self.assertRaises(InvalidMoveError),
+        ):
+            parse_moves(moves, trust_input=trust_input)
+
+        return copied
+
+    def test_contents_without_move_are_bounded(self) -> None:
+        """Test that what is copied is bounded, be it made of moves or not."""
+        bound = MAX_COPIED_CHARS * MAX_EXPANDED_MOVES
+        for moves in (
+                '((Q)99999)9999',
+                '((( 7 )99999)99999)99999',
+                '(Q)99999 (Q)99999',
+                f'(R{ " " * 5000 }R)4000',
+                f'(R@{ "1" * 5000 })9999',
+        ):
+            for trust_input in (True, False):
+                with self.subTest(moves=moves[:24], trust_input=trust_input):
+                    copied = self.copied_chars(moves, trust_input=trust_input)
+
+                    self.assertLessEqual(copied, bound)
+
+    def test_content_without_move_within_the_bound(self) -> None:
+        """Test that a content without move still expands below the bound."""
+        result = expand_parenthesis_multipliers_and_inversions('(Q)3')
+
+        self.assertEqual(result, 'Q Q Q')
+
+    def test_timed_moves_up_to_the_bound(self) -> None:
+        """Test that the longest moves are not refused for their length."""
+        moves = f"(2-3Rw2@1234567890){ MAX_EXPANDED_MOVES + 1 }'"
+        result = expand_parenthesis_multipliers_and_inversions(moves)
+
+        self.assertEqual(len(result.split()), MAX_EXPANDED_MOVES + 1)
+
+    def test_nested_groups_copying_again_and_again(self) -> None:
+        """Test that the copies of each level of nesting are added up."""
+        for modifier in ("'", '1'):
+            moves = f'{ "(" * 1600 }{ "R " * 2500 }{ f"){ modifier }" * 1600 }'
+
+            with self.subTest(modifier=modifier):
+                copied = self.copied_chars(moves, trust_input=True)
+
+                self.assertGreater(copied, 2 * len(moves))
+
+    def test_long_sequence_expands_without_rescanning(self) -> None:
+        """Test that thousands of groups are read in one go."""
+        moves = "(R U)'" * 8000
+
+        start = time.perf_counter()
+        result = expand_parenthesis_multipliers_and_inversions(moves)
+        elapsed = time.perf_counter() - start
+
+        self.assertEqual(result, "U' R'" * 8000)
+        self.assertLess(elapsed, 1.0)
+
+    def test_groups_that_touch(self) -> None:
+        """
+        Test the groups whose expansion reads as the modifier of another.
+
+        The expansion goes inverted multipliers first, multipliers next,
+        inversions last: the text a group leaves may then follow another
+        parenthesis, and be read as its modifier.
+        """
+        for moves, expected in (
+                ('(R)(2)1', 'R R'),
+                ('(R)(3U)2', 'R R RU 3U'),
+                ("(R)(3U)'", "R R RU'"),
+                ("(R)2(3U)1'", ' '.join(['R'] * 23) + "U'"),
+                ("(R)2()1''", "R' R'"),
+                ("(R)()1'()1'2", 'R R'),
+                ("(R)(')1", "R'"),
+                ('((R)(2)1)3', 'R R R R R R'),
+                ('((R)(U)2)3', '((R)U U)3'),
+                ('((R U))2', '((R U))2'),
+                ('R)2 (U', 'R)2 (U'),
+        ):
+            with self.subTest(moves=moves):
+                result = expand_parenthesis_multipliers_and_inversions(moves)
+
+                self.assertEqual(result, expected)

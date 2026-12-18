@@ -12,12 +12,12 @@ from collections.abc import Iterable
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
 from cubing_algs.constants import AUF_CHAR
-from cubing_algs.constants import MOVE_SPLIT
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.move import Move
 from cubing_algs.parenthesis import (
     expand_parenthesis_multipliers_and_inversions,
 )
+from cubing_algs.tokens import split_tokens
 from cubing_algs.transform.trim import trim_moves
 
 logger = logging.getLogger(__name__)
@@ -88,8 +88,7 @@ def split_moves(moves: str) -> list[Move]:
     """
     Split a string of moves into individual Move objects.
 
-    Uses the MOVE_SPLIT pattern from constants to identify boundaries
-    between individual moves in the string.
+    The boundaries between the moves are those of the MOVE_SPLIT pattern.
 
     Args:
         moves: A string containing one or more moves.
@@ -100,7 +99,7 @@ def split_moves(moves: str) -> list[Move]:
     """
     return [
         Move(s)
-        for x in MOVE_SPLIT.split(moves)
+        for x in split_tokens(moves)
         if (s := x.strip())
     ]
 

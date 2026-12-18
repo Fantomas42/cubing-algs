@@ -90,7 +90,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   back to UF, the facelets are checked before reaching kociemba,
   `check_moves` joins the logged moves with a space.
 - Bounded work: the cache of `Move` instances, the slopes of structure
-  detection and the bracket expansion have a ceiling.
+  detection and the bracket expansion have a ceiling; parentheses are
+  expanded without rescanning the text, and refused past a bound on the
+  characters they copy.
 - Scrambles spare the constrained pieces; cycles are counted up to a
   whole cube rotation.
 

@@ -15,10 +15,10 @@ import re
 
 from cubing_algs.annotations import RegexPattern
 from cubing_algs.constants import MAX_EXPANDED_MOVES
-from cubing_algs.constants import MOVE_SPLIT
 from cubing_algs.exceptions import InvalidBracketError
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
+from cubing_algs.tokens import count_moves
 from cubing_algs.transform.invert import invert_moves
 
 BRACKET_PATTERN: RegexPattern = re.compile(r'[\[\]]')
@@ -192,10 +192,7 @@ def expand_commutators_and_conjugates(moves: str) -> str:
         elif len(stack) > 1:
             content = ''.join(stack.pop())
             expanded = expand_bracket(content)
-            added += (
-                len(MOVE_SPLIT.findall(expanded))
-                - len(MOVE_SPLIT.findall(content))
-            )
+            added += count_moves(expanded) - count_moves(content)
             if added > MAX_EXPANDED_MOVES:
                 msg = f'Brackets add more than { MAX_EXPANDED_MOVES } moves'
                 raise InvalidMoveError(msg)

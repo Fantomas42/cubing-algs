@@ -7,25 +7,28 @@ This module handles expansion of:
 - Combined: (R U)3' → U' R' U' R' U' R'
 """
 import re
-from re import Match
-from typing import Literal
 
 from cubing_algs.annotations import RegexPattern
+from cubing_algs.constants import MAX_COPIED_CHARS
 from cubing_algs.constants import MAX_EXPANDED_MOVES
-from cubing_algs.constants import MOVE_SPLIT
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.tokens import count_moves
 from cubing_algs.transform.invert import invert_moves
 
-# Compiled regex patterns for performance
-MULT_INV_PATTERN: RegexPattern = re.compile(r"\(([^()]*)\)(\d+)'")
-MULT_PATTERN: RegexPattern = re.compile(r'\(([^()]*)\)(\d+)')
-INV_PATTERN: RegexPattern = re.compile(r"\(([^()]*)\)'")
+PARENTHESIS_PATTERN: RegexPattern = re.compile(r'([()])')
+
+# The modifiers each pass expands, read right after a parenthesis: the
+# inverted multipliers, then any multiplier, the inversions last. The
+# order shows when groups touch: "(R)2(3U)1'" reads "(R)23U'" first.
+MODIFIER_PASSES: tuple[RegexPattern, ...] = (
+    re.compile(r"(\d+)(')"),
+    re.compile(r"(\d+)('?)"),
+    re.compile(r"(?=[\d'])(\d*)('?)"),
+)
 
 # Longest multiplier read, leading zeros aside: a longer one would
 # always add more than MAX_EXPANDED_MOVES moves.
 MAX_MULTIPLIER_DIGITS = 5
-
-type ModifierType = Literal['mult_inv', 'mult', 'inv']
 
 
 def apply_multiplier(content: str, multiplier: int) -> str:
@@ -76,38 +79,22 @@ def apply_inversion(old_moves: str) -> str:
     return str(algo.transform(invert_moves))
 
 
-def find_innermost_parenthesis_with_modifier(
-    text: str,
-) -> tuple[int, int, ModifierType, Match[str]] | None:
+def append_text(pieces: list[str], text: str) -> None:
     """
-    Find the innermost parenthesis that has a modifier
-    (multiplier or inversion).
+    Append a text to the pieces of another one.
+
+    The first piece holds all that a modifier can be read from: as long
+    as it is empty or made of digits, what follows may complete it.
 
     Args:
-        text: A string potentially containing nested parentheses with modifiers.
-
-    Returns:
-        A tuple of (start_index, end_index, modifier_type, match_object),
-        where modifier_type is 'mult_inv', 'mult', or 'inv', or None if no
-        parenthesis with modifier is found.
+        pieces: The pieces, at least one, changed in place.
+        text: The text to append.
 
     """
-    # Try multiplier with inversion: (...)N'
-    match = MULT_INV_PATTERN.search(text)
-    if match:
-        return (match.start(), match.end(), 'mult_inv', match)
-
-    # Try just multiplier: (...)N
-    match = MULT_PATTERN.search(text)
-    if match:
-        return (match.start(), match.end(), 'mult', match)
-
-    # Try just inversion: (...)'
-    match = INV_PATTERN.search(text)
-    if match:
-        return (match.start(), match.end(), 'inv', match)
-
-    return None
+    if not pieces[0] or pieces[0].isdecimal():
+        pieces[0] += text
+    else:
+        pieces.append(text)
 
 
 def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
@@ -122,6 +109,9 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
     Parentheses without modifiers are left as-is (to be removed by cleaning).
     Handles nested parentheses from inside out.
 
+    The string is read once per kind of modifier, left to right: each
+    group is expanded when it closes, inside the text that holds it.
+
     Args:
         moves: A string containing move sequences with parenthesis modifiers.
 
@@ -129,9 +119,10 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
         The expanded move string with all modifiers resolved.
 
     Raises:
-        InvalidMoveError: If a multiplier is too long, or if the
-            multipliers add more than MAX_EXPANDED_MOVES moves, before
-            they are expanded.
+        InvalidMoveError: If a multiplier is too long, if the
+            multipliers add more than MAX_EXPANDED_MOVES moves, or if
+            the groups copy more text than MAX_COPIED_CHARS allows,
+            before they are expanded.
 
     Examples:
         "(R U R' U')3" -> "R U R' U' R U R' U' R U R' U'"
@@ -140,35 +131,58 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
         "((R U)2)3" -> "R U R U R U R U R U R U" (6 times total)
 
     """
+    if '(' not in moves:
+        return moves.strip()
+
     result = moves
     # Moves added by the multipliers so far, net of those removed
     added = 0
+    # Characters copied by the groups so far, whatever becomes of them
+    copied = 0
+    max_copied = MAX_COPIED_CHARS * max(MAX_EXPANDED_MOVES, len(moves))
 
-    while True:
-        paren_info = find_innermost_parenthesis_with_modifier(result)
-        if paren_info is None:
-            break
+    for pattern in MODIFIER_PASSES:
+        head, *rest = PARENTHESIS_PATTERN.split(result)
+        # The parentheses left as text, and the pieces of what follows each
+        parentheses = ['']
+        texts = [[head]]
 
-        start, end, modifier_type, match = paren_info
+        for parenthesis, text in zip(rest[::2], rest[1::2], strict=True):
+            parentheses.append(parenthesis)
+            texts.append([text])
 
-        if modifier_type != 'inv':
-            multiplier = read_multiplier(match.group(2))
-            added += len(MOVE_SPLIT.findall(match.group(1))) * (multiplier - 1)
-            if added > MAX_EXPANDED_MOVES:
-                msg = f'Multipliers add more than { MAX_EXPANDED_MOVES } moves'
-                raise InvalidMoveError(msg)
+            # Expanding a group may complete the modifier of the one before
+            while (
+                    parentheses[-2:] == ['(', ')']
+                    and (match := pattern.match(texts[-1][0]))
+            ):
+                del parentheses[-2:]
+                # A modifier not read yet is in the only piece
+                remainder = texts.pop()[0][match.end():]
+                content = ''.join(texts.pop()).strip()
 
-        # Extract content and modifier details from the match object
-        if modifier_type == 'mult_inv':
-            content = match.group(1).strip()
-            expanded = apply_inversion(apply_multiplier(content, multiplier))
-        elif modifier_type == 'mult':
-            content = match.group(1).strip()
-            expanded = apply_multiplier(content, multiplier)
-        else:  # modifier_type == 'inv'
-            content = match.group(1).strip()
-            expanded = apply_inversion(content)
+                multiplier = read_multiplier(match[1] or '1')
+                added += count_moves(content) * (multiplier - 1)
+                if added > MAX_EXPANDED_MOVES:
+                    msg = (
+                        f'Multipliers add more than { MAX_EXPANDED_MOVES } '
+                        'moves'
+                    )
+                    raise InvalidMoveError(msg)
 
-        result = result[:start] + expanded + result[end:]
+                copied += (len(content) + 1) * multiplier
+                if copied > max_copied:
+                    msg = f'Parentheses copy more than { max_copied } chars'
+                    raise InvalidMoveError(msg)
+
+                expanded = apply_multiplier(content, multiplier)
+                if match[2]:
+                    expanded = apply_inversion(expanded)
+                append_text(texts[-1], expanded + remainder)
+
+        result = ''.join(
+            parenthesis + ''.join(pieces)
+            for parenthesis, pieces in zip(parentheses, texts, strict=True)
+        )
 
     return result.strip()
