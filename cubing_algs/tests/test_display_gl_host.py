@@ -354,6 +354,19 @@ class TestHostWindow(HiddenHostTestCase):
 
         self.assertIsNone(self.viewer.stage)
 
+    def test_run_gives_the_window_back_when_writing_the_help_fails(
+            self,
+    ) -> None:
+        """Test that a window is closed when its shortcuts find no reader."""
+        with mock.patch(
+                'cubing_algs.display.gl.host.output',
+                side_effect=BrokenPipeError('boom'),
+        ), self.assertRaisesRegex(BrokenPipeError, 'boom'):
+            self.host.run()
+
+        self.assertIsNone(self.host.window)
+        self.assertIsNone(self.viewer.stage)
+
     def test_viewer_run_goes_through_a_host(self) -> None:
         """Test that the shortcut of the library opens a window of its own."""
         with mock.patch(
@@ -372,6 +385,91 @@ class TestHostWindow(HiddenHostTestCase):
 
         self.assertEqual(stage.size, (64, 32))
         self.assertEqual(self.viewer.camera.aspect, 2.0)
+
+
+class TestHostOpeningFailure(HiddenHostTestCase):
+    """Tests for a window brought down before it was handed over."""
+
+    def assert_given_back(
+            self,
+            target: str,
+            error: BaseException,
+    ) -> None:
+        """
+        Check that a failure while opening leaves no window behind.
+
+        Args:
+            target: What breaks in the module of the host.
+            error: What it raises.
+
+        """
+        with (
+                mock.patch(
+                    f'cubing_algs.display.gl.host.{ target }',
+                    side_effect=error,
+                ),
+                mock.patch(
+                    'cubing_algs.display.gl.host.destroy_window',
+                    wraps=destroy_window,
+                ) as destroyed,
+                self.assertRaises(type(error)) as caught,
+        ):
+            self.host.run()
+
+        self.assertIs(caught.exception, error)
+        destroyed.assert_called_once()
+        self.assertIsNone(self.host.window)
+        self.assertIsNone(self.host.context)
+        self.assertIsNone(self.viewer.stage)
+
+    def test_a_refused_context_gives_the_window_back(self) -> None:
+        """Test that a window no context can be read from is destroyed."""
+        self.assert_given_back(
+            'create_window_context', GLContextError('boom'),
+        )
+
+    def test_a_refused_stage_gives_the_window_back(self) -> None:
+        """Test that a stage brought down halfway takes its window along."""
+        self.assert_given_back('Stage.attach', RuntimeError('boom'))
+
+    def test_a_failure_past_the_stage_gives_everything_back(self) -> None:
+        """Test that a stage already attached is given back as well."""
+        self.assert_given_back('screen_refresh', RuntimeError('boom'))
+
+    def test_an_interruption_gives_the_window_back(self) -> None:
+        """Test that Ctrl-C while opening leaves no window behind."""
+        self.assert_given_back('Stage.attach', KeyboardInterrupt())
+
+    def test_a_host_opens_again_after_a_failure(self) -> None:
+        """Test that a failed opening does not condemn the host."""
+        self.assert_given_back('Stage.attach', RuntimeError('boom'))
+
+        stage = self.host.open()
+
+        self.assertIs(self.viewer.stage, stage)
+
+    def test_a_failing_cleanup_does_not_hide_the_failure(self) -> None:
+        """Test that the caller gets what broke the opening, and only it."""
+        error = RuntimeError('boom')
+
+        with (
+                mock.patch(
+                    'cubing_algs.display.gl.host.Stage.attach',
+                    side_effect=error,
+                ),
+                mock.patch(
+                    'cubing_algs.display.gl.host.Viewer.detach',
+                    side_effect=ValueError('cleanup'),
+                ),
+                self.assertLogs(
+                    'cubing_algs.display.gl.host', 'ERROR',
+                ) as logs,
+                self.assertRaises(RuntimeError) as caught,
+        ):
+            self.host.open()
+
+        self.assertIs(caught.exception, error)
+        self.assertIn('cleanup', logs.output[0])
 
 
 @dataclass

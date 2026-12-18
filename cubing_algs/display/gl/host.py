@@ -294,6 +294,10 @@ class GlfwHost:
         """
         Open the window, hand it to the viewer, and listen to it.
 
+        An opening brought down halfway closes the window behind it, and
+        what broke it is what the caller gets: a cleanup failing in its
+        turn is logged, and hides nothing.
+
         Returns:
             The stage the viewer now draws into.
 
@@ -312,6 +316,27 @@ class GlfwHost:
             transparent=self.transparent,
             focus_on_show=self.focus_on_show,
         )
+
+        try:
+            return self.attach_viewer()
+        except BaseException:
+            try:
+                self.close()
+            except Exception:
+                logger.exception('The window could not be closed')
+
+            raise
+
+    def attach_viewer(self) -> Stage:
+        """
+        Hand the window just opened to the viewer, and listen to it.
+
+        Returns:
+            The stage the viewer now draws into.
+
+        """
+        viewer = self.viewer
+
         context = create_window_context()
         self.context = context
 
@@ -421,14 +446,13 @@ class GlfwHost:
         """
         Close the window, if one is open, and forget about it.
 
-        The context stands for the pair: ``open()`` sets both or
-        neither, so testing it alone leaves no unreachable branch behind.
-        The offscreen target is given back first, while the context it
-        was built on is still alive.
+        The window is what tells whether there is anything to close: it
+        comes first, and an ``open()`` brought down halfway leaves it
+        without a context, or with one no stage was attached to. The
+        offscreen target is given back before the context it was built
+        on, and the context before the window holding it.
         """
-        context = self.context
-
-        if context is None:
+        if self.window is None:
             return
 
         self.viewer.detach()
@@ -437,8 +461,9 @@ class GlfwHost:
             self.target.release()
             self.target = None
 
-        context.release()
-        self.context = None
+        if self.context is not None:
+            self.context.release()
+            self.context = None
 
         destroy_window(self.window)
         self.window = None
@@ -986,16 +1011,16 @@ class GlfwHost:
         loop is the window being closed, and hiding one is precisely
         not closing it.
 
-        The window is given back however the loop ends, an interruption
-        from the keyboard included.
+        The window is given back however this ends, an interruption from
+        the keyboard included, and from the moment it is opened.
         """
         self.open()
 
         import glfw
 
-        output(self.help)
-
         try:
+            output(self.help)
+
             while not glfw.window_should_close(self.window):
                 if self.visible:
                     self.tick()
