@@ -1556,5 +1556,13 @@ static struct PyModuleDef twophasemodule = {
 };
 
 PyMODINIT_FUNC PyInit_twophase(void) {
-    return PyModule_Create(&twophasemodule);
+    PyObject* module = PyModule_Create(&twophasemodule);
+
+    if (module != NULL
+            && PyModule_AddIntConstant(module, "MAX_LENGTH",
+                                       MAX_LENGTH) < 0) {
+        Py_DECREF(module);
+        return NULL;
+    }
+    return module;
 }

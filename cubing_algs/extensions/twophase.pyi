@@ -1,3 +1,5 @@
+MAX_LENGTH: int
+
 def solve(
     source: str,
     destination: str,

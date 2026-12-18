@@ -37,6 +37,7 @@ from cubing_algs.exceptions import PermutationParityError
 from cubing_algs.exceptions import SolutionNotFoundError
 from cubing_algs.extensions.partial import solve as solve_pieces
 from cubing_algs.extensions.rotate import rotate_move
+from cubing_algs.extensions.twophase import MAX_LENGTH as NATIVE_MAX_LENGTH
 from cubing_algs.extensions.twophase import solve
 from cubing_algs.facelets import cubies_to_facelets
 from cubing_algs.parsing import parse_moves
@@ -46,7 +47,7 @@ from cubing_algs.transform.invert import invert_moves
 
 DEFAULT_MAX_LENGTH = 24
 
-MAX_LENGTH = 30
+MAX_LENGTH = NATIVE_MAX_LENGTH
 
 # The cube alone, or with its rotations along the other two axes and its
 # inverse
@@ -252,6 +253,9 @@ def search_solution(  # ruff: ignore[too-many-parameters]
     Returns:
         The two parts of the solution, as found by the native solver.
 
+    Raises:
+        ValueError: When the native solver refuses a limit.
+
     Note:
         Raises the errors of facelets_to_facelets_phases.
 
@@ -273,6 +277,9 @@ def search_solution(  # ruff: ignore[too-many-parameters]
             orientations,
         )
     except ValueError as e:
+        # A limit refused holds its message alone
+        if len(e.args) != 2:
+            raise
         cause, side = e.args
         error = solve_error(cause, side, max_length, time_budget)
         raise error from e

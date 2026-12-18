@@ -21,6 +21,7 @@ from cubing_algs.exceptions import SolutionNotFoundError
 from cubing_algs.extensions.rotate import rotate_move
 from cubing_algs.extensions.rotate import rotate_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from cubing_algs.solver import MAX_LENGTH
 from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.vcube import VCube
@@ -483,6 +484,14 @@ class PartialLimitsTestCase(unittest.TestCase):
             facelets_to_facelets_partial(
                 self.cube, goal, max_length=length - 1,
             )
+
+    def test_longest_max_length(self) -> None:
+        """Test that the partial search takes the bound of the two phases."""
+        solution = facelets_to_facelets_partial(
+            self.cube, keep(SOLVED, WHITE_EDGES), max_length=MAX_LENGTH,
+        )
+
+        self.assertFalse(solution.is_fallback)
 
     def test_fallback(self) -> None:
         """Test that the F2L ends on the two phases, always the same."""

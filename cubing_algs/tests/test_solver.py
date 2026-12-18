@@ -17,9 +17,11 @@ from cubing_algs.exceptions import MissingCornerError
 from cubing_algs.exceptions import MissingEdgeError
 from cubing_algs.exceptions import PermutationParityError
 from cubing_algs.exceptions import SolutionNotFoundError
+from cubing_algs.extensions import twophase
 from cubing_algs.extensions.rotate import rotate_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solver import DEFAULT_MAX_LENGTH
+from cubing_algs.solver import MAX_LENGTH
 from cubing_algs.solver import cubies_to_cubies_algorithm
 from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.solver import facelets_to_facelets_phases
@@ -464,6 +466,44 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
                     time_budget=time_budget,
                     target_length=target_length,
                 )
+
+    def test_longest_max_length(self) -> None:
+        """Test that the bound checked is the one of the native solver."""
+        self.assertEqual(MAX_LENGTH, twophase.MAX_LENGTH)
+
+        self.assertEqual(
+            facelets_to_facelets_phases(
+                SOLVED_FACELETS_3x3x3,
+                SOLVED_FACELETS_3x3x3,
+                max_length=MAX_LENGTH,
+            ),
+            (Algorithm(), Algorithm()),
+        )
+
+        with self.assertRaisesRegex(
+                ValueError,
+                f'max_length must be between 0 and { MAX_LENGTH }',
+        ):
+            facelets_to_facelets_phases(
+                SOLVED_FACELETS_3x3x3,
+                SOLVED_FACELETS_3x3x3,
+                max_length=MAX_LENGTH + 1,
+            )
+
+    def test_limit_refused_by_the_native_solver(self) -> None:
+        """Test that a limit only the native solver refuses is told."""
+        with (
+                patch('cubing_algs.solver.MAX_LENGTH', MAX_LENGTH + 2),
+                self.assertRaisesRegex(
+                    ValueError,
+                    f'max_length must be between 0 and { MAX_LENGTH }',
+                ),
+        ):
+            facelets_to_facelets_phases(
+                SOLVED_FACELETS_3x3x3,
+                SOLVED_FACELETS_3x3x3,
+                max_length=MAX_LENGTH + 1,
+            )
 
     def test_unlimited_time_budget(self) -> None:
         """Test that math.inf searches until the shortest solution."""
