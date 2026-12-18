@@ -3,6 +3,7 @@ bin/
 build/
 lib/
 include/
+etc/
 cubing_algs/extensions/*.so
 .benchmarks/
 audits
