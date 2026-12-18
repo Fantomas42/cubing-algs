@@ -101,6 +101,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - `scramble_with_piece_constraints` holds every constraint, buffer pieces
   included, and raises `InvalidPieceSpecError` only when no cube
   satisfies them all; cycles are counted up to a whole cube rotation.
+- The Ortega cases are drawn on a 2x2x2 by the `case` command, and their
+  optimal HTM, STM and cycles are the best of their algorithms on a
+  2x2x2; `Case.cube_size` gives the size of the cube of a case.
 
 ### Tooling
 

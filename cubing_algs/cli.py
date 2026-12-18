@@ -395,8 +395,9 @@ def run_case(args: argparse.Namespace) -> int:
     """
     Show the details of a single case.
 
-    A case is drawn on a cube set up to it, which is the main algorithm
-    played backwards, under the display mode of the step it belongs to.
+    A case is drawn on a cube of its own size set up to it, which is the
+    main algorithm played backwards, under the display mode of the step
+    it belongs to, or unmasked when the step has no mode (PBL).
     ``--animate`` then plays the main algorithm from there, which is the
     case being solved. The cube is first turned the way
     ``--orientation`` says it is held, so that the case is set up, and
@@ -419,7 +420,7 @@ def run_case(args: argparse.Namespace) -> int:
         output(f'  { algo }')
 
     if args.render or args.animate or args.view:
-        cube = VCube()
+        cube = VCube(size=case.cube_size)
 
         hold_cube(cube, args.orientation)
 

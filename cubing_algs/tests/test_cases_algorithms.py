@@ -2,7 +2,9 @@
 import unittest
 from collections.abc import Callable
 
+from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_collection
+from cubing_algs.cases import list_collections
 from cubing_algs.masks import F2L_MASK
 from cubing_algs.masks import OLL_MASK
 from cubing_algs.masks import union_masks
@@ -298,3 +300,77 @@ class TestCasesAlgorithmsSolveTheirCase(unittest.TestCase):
         self.assertTrue(solves_3x3x3(start, "F2 U M' U2 M U F2",
                                      pll_solved, ('',)))
         self.assertFalse(solves_3x3x3(start, ua_main, pll_solved, ('',)))
+
+
+def order_2x2x2(algorithm: Algorithm) -> int:
+    """
+    Count the times an algorithm is played to solve a 2x2x2 again.
+
+    `Algorithm.cycles` answers for a 3x3x3, where the edges and the
+    centers count.
+
+    Returns:
+        The order of the algorithm, however the cube is then held.
+
+    """
+    cube = VCube(size=2)
+    cube.rotate(algorithm)
+    order = 1
+    while not cube.is_solved:
+        cube.rotate(algorithm)
+        order += 1
+    return order
+
+
+class TestOrtegaOptimals(unittest.TestCase):
+    """The optimals of a 2x2x2 case are the best of its algorithms."""
+
+    def test_optimals_are_the_best_of_the_listed_algorithms(self) -> None:
+        """Test HTM, STM and cycles against the algorithms of each case."""
+        checked = 0
+        for name in GOALS_2X2X2:
+            for case in get_collection(name).cases.values():
+                if not case.algorithms:
+                    continue
+                checked += 1
+                metrics = [algo.metrics for algo in case.algorithms]
+                orders = [order_2x2x2(algo) for algo in case.algorithms]
+                with self.subTest(collection=name, case=case.name):
+                    self.assertEqual(
+                        (
+                            case.optimal_htm,
+                            case.optimal_stm,
+                            case.optimal_cycles,
+                        ),
+                        (
+                            min(metric.htm for metric in metrics),
+                            min(metric.stm for metric in metrics),
+                            min(orders) - 1,
+                        ),
+                    )
+        self.assertEqual(checked, 12)
+
+    def test_skipped_cases_have_no_optimal(self) -> None:
+        """Test that a case without algorithm keeps null optimals."""
+        for name, skipped in (
+                ('ORTEGA/OLL', 'OLL Skipped'),
+                ('ORTEGA/PBL', 'PBL Skipped'),
+        ):
+            with self.subTest(collection=name):
+                case = get_collection(name).get(skipped)
+                self.assertEqual(case.algorithms, [])
+                self.assertEqual(case.optimal_htm, 0)
+                self.assertEqual(case.optimal_stm, 0)
+                self.assertEqual(case.optimal_cycles, 0)
+
+
+class TestCasesCubeSize(unittest.TestCase):
+    """Each case names the size of the cube it belongs to."""
+
+    def test_cube_size_of_every_collection(self) -> None:
+        """Test that Ortega is a 2x2x2 method, and the others 3x3x3."""
+        for name in list_collections():
+            expected = 2 if name in GOALS_2X2X2 else 3
+            for case in get_collection(name).cases.values():
+                with self.subTest(collection=name, case=case.name):
+                    self.assertEqual(case.cube_size, expected)

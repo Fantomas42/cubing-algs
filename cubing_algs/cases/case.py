@@ -1,5 +1,6 @@
 """Case representation for cubing algorithms."""
 from functools import cached_property
+from typing import Final
 from typing import NotRequired
 from typing import TypedDict
 from typing import cast
@@ -7,6 +8,13 @@ from typing import cast
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
+
+DEFAULT_CUBE_SIZE: Final[int] = 3
+
+# The methods solving another cube than the 3x3x3.
+METHOD_CUBE_SIZES: Final[dict[str, int]] = {
+    'Ortega': 2,
+}
 
 
 class RecognitionFeature(TypedDict):
@@ -122,6 +130,11 @@ class Case:  # ruff: ignore[too-many-public-methods]
     def code(self) -> str:
         """Case code or notation."""
         return self.data['code']
+
+    @cached_property
+    def cube_size(self) -> int:
+        """Size of the cube the case belongs to: 2 for Ortega, 3 otherwise."""
+        return METHOD_CUBE_SIZES.get(self.method, DEFAULT_CUBE_SIZE)
 
     @cached_property
     def family(self) -> str:

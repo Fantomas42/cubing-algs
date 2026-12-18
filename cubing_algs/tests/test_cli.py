@@ -12,6 +12,7 @@ from unittest import mock
 from cubing_algs.cases import get_case
 from cubing_algs.cli import main
 from cubing_algs.cli import window_size
+from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
@@ -552,6 +553,49 @@ class CaseCommandTestCase(CliTestCase):
 
         cube.rotate(MAIN_OLL_27)
         self.assertTrue(cube.is_solved)
+
+    def test_case_is_drawn_on_a_cube_of_its_size(self) -> None:
+        """An Ortega case is a 2x2x2, a CFOP or Roux one a 3x3x3."""
+        for collection, name, size in (
+                ('ORTEGA/OLL', '03', 2),
+                ('ORTEGA/PBL', '01', 2),
+                ('CFOP/OLL', '27', 3),
+                ('ROUX/CMLL', 'CMLL H Columns', 3),
+        ):
+            with (
+                    self.subTest(collection=collection, name=name),
+                    mock.patch.object(VCube, 'view', autospec=True) as viewed,
+            ):
+                code, _out, err = self.run_cli(
+                    'case', collection, name, '--view',
+                )
+
+                self.assertEqual(code, 0, err)
+
+                cube = viewed.call_args.args[0]
+                self.assertEqual(cube.size, size)
+                self.assertFalse(cube.is_solved)
+
+                cube.rotate(get_case(collection, name).main_algorithm)
+                self.assertTrue(cube.is_solved)
+
+    def test_case_pbl_is_drawn_without_a_mask(self) -> None:
+        """A step with no mode of its own hides nothing, and never fails."""
+        with mock.patch.object(VCube, 'view', autospec=True) as viewed:
+            code, _out, _err = self.run_cli(
+                'case', 'ORTEGA/PBL', '01', '--view',
+            )
+
+        self.assertEqual(code, 0)
+
+        cube = viewed.call_args.args[0]
+        mode = viewed.call_args.kwargs['mode']
+
+        self.assertEqual(viewed.call_args.kwargs['mask'], '')
+        self.assertEqual(
+            build_scene(cube, mode=mode),
+            build_scene(cube),
+        )
 
     def test_case_animate_plays_the_solution(self) -> None:
         """Animating a case plays its main algorithm from the case."""
