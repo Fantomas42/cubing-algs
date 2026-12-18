@@ -55,6 +55,11 @@ CLASSIC_ORIENTATIONS = 1
 
 ALL_ORIENTATIONS = 6
 
+# Seconds before a search given neither a time budget nor a target length
+# gives up, as kociemba 1.2.1 did: with a max_length around the length of
+# the shortest solution, or below, it can last for hours
+DEFAULT_TIME_LIMIT = 1000
+
 # An unknown facelet
 WILDCARD = '?'
 
@@ -239,7 +244,8 @@ def search_solution(  # ruff: ignore[too-many-parameters]
     Without a target length, the search stops on the first solution,
     after a fixed budget of nodes for shorter ones when the rotations
     and the inverse are searched, unless a time budget asks for shorter
-    ones: it then goes on until the shortest one.
+    ones: it then goes on until the shortest one. Without a time budget
+    either, or with one of 0, it gives up after DEFAULT_TIME_LIMIT.
 
     Args:
         source: state of the cube.
@@ -266,6 +272,7 @@ def search_solution(  # ruff: ignore[too-many-parameters]
 
     if target_length is None:
         target_length = 0 if time_budget else max_length
+        time_budget = time_budget or DEFAULT_TIME_LIMIT
 
     try:
         return solve(
@@ -321,19 +328,24 @@ def facelets_to_facelets_phases(
 
     Note:
         Without a time budget nor a target length, the result is the
-        first solution found, the same on every machine. Otherwise the
-        search goes on for shorter solutions, until one is short enough,
-        the budget runs out, or none shorter can exist: the result then
-        depends on the speed of the machine, unless the search ends on
-        its own. That can take hours on a scrambled cube; Ctrl-C stops
-        any search with KeyboardInterrupt.
+        first solution found, the same on every machine; with none after
+        1000 seconds, as a max_length too short for the cube may cause,
+        the search gives up. math.inf sets no such limit, and asks for
+        the shortest solution.
+
+        Otherwise the search goes on for shorter solutions, until one is
+        short enough, the budget runs out, or none shorter can exist: the
+        result then depends on the speed of the machine, unless the
+        search ends on its own. That can take hours on a scrambled cube.
+        Ctrl-C stops a search with KeyboardInterrupt only when it runs in
+        the main thread: in another one, give it a time budget.
 
         Raises InvalidFaceletsSolveError when the source or the
         destination is malformed or cannot be solved: the subclass tells
         why, and the message names the faulty cube. Raises
         SolutionNotFoundError, a subclass too, when no solution was found
-        within max_length moves or within the time budget, and ValueError
-        when a limit is out of range.
+        within max_length moves or within the time allowed, and
+        ValueError when a limit is out of range.
 
     """
     phase1, phase2 = search_solution(
@@ -382,6 +394,9 @@ def facelets_to_facelets_algorithm(
         Algorithm that transforms cube from source to destination.
 
     Note:
+        Without a time budget nor a target length, the search gives up
+        after 1000 seconds without a solution.
+
         Raises the errors of facelets_to_facelets_phases, which tells
         more about the search.
 
@@ -702,7 +717,8 @@ def facelets_to_facelets_partial(
         it, as for a whole F2L, the unknown facelets are chosen and the
         cube solved by facelets_to_facelets_algorithm: the solution then
         takes about 20 moves, and is_fallback is True. Only math.inf
-        always gives a shortest one, maybe in hours; Ctrl-C stops it.
+        always gives a shortest one, maybe in hours; Ctrl-C stops it in
+        the main thread only.
 
         Both cubes must be held in UF orientation; their centers may be
         unknown. Without any unknown facelet, the two phases solve the

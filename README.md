@@ -662,7 +662,8 @@ phase1, phase2 = facelets_to_facelets_phases(
 
 - **`max_length`** (24 by default, up to 30): the maximal number of
   face moves. Below about 20 moves, the search may last for minutes:
-  give it a `time_budget`.
+  give it a `time_budget`. Without one nor a `target_length`, it gives up
+  after 1000 seconds.
 - **`time_budget`** (seconds, `None` by default): without one, the
   shortest solution found within the budget of nodes is returned, the
   same on every machine. With one, the
@@ -673,7 +674,8 @@ phase1, phase2 = facelets_to_facelets_phases(
   solutions until one of at most that many moves is found, within the
   time budget if any. `0` asks for the shortest solution. Proving that
   no shorter solution exists can take hours on a scrambled cube: Ctrl-C
-  stops any search, with `KeyboardInterrupt`.
+  stops a search in the main thread, with `KeyboardInterrupt`, not in
+  another one.
 - **Phases**: `facelets_to_facelets_phases` searches the cube alone, so
   that phase 1 always brings it into `<U, D, R2, F2, L2, B2>`; without a
   time budget nor a target length, its solution is the one `kociemba`

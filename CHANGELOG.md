@@ -49,12 +49,15 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   package of Herbert Kociemba (credit: Two-Phase Algorithm and its Java
   reference implementation © Herbert Kociemba, kociemba.org): no
   dependency, no table written to disk, solves in parallel threads,
-  about twice as fast as `kociemba` 1.2.1, and Ctrl-C stops a search.
+  about twice as fast as `kociemba` 1.2.1, and Ctrl-C stops a search
+  running in the main thread, not in another one.
   `VCube.to_algorithm`, `facelets_to_facelets_algorithm`,
   `cubies_to_cubies_algorithm` and `facelets_to_facelets_phases` take a
   `max_length`, a `time_budget` (`math.inf` for no limit) and a
   `target_length`, the search going on for shorter solutions until one
-  is short enough, or with `0`, until the shortest;
+  is short enough, or with `0`, until the shortest; given neither of the
+  last two, a search gives up after 1000 seconds, as `kociemba` 1.2.1
+  did, with `SolutionNotFoundError`;
   `facelets_to_facelets_phases` returns the two phases apart; one error
   per cause, deriving from `InvalidFaceletsSolveError` and naming the
   faulty cube (`FaceletsColorCountError`, `FaceletsOrientationError`,

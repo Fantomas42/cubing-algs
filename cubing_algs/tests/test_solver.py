@@ -1,6 +1,7 @@
 """Tests for solver functions."""
 import math
 import unittest
+from functools import partial
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
@@ -24,6 +25,7 @@ from cubing_algs.solver import DEFAULT_MAX_LENGTH
 from cubing_algs.solver import MAX_LENGTH
 from cubing_algs.solver import cubies_to_cubies_algorithm
 from cubing_algs.solver import facelets_to_facelets_algorithm
+from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.solver import facelets_to_facelets_phases
 from cubing_algs.vcube import VCube
 
@@ -309,7 +311,7 @@ class FaceletsToFaceletsAlgorithmTestCase(unittest.TestCase):
             )
 
         solve.assert_called_once_with(
-            facelets, SOLVED_FACELETS_3x3x3, DEFAULT_MAX_LENGTH, 0.0,
+            facelets, SOLVED_FACELETS_3x3x3, DEFAULT_MAX_LENGTH, 1000,
             DEFAULT_MAX_LENGTH, 6,
         )
         self.assertEqual(str(algorithm), 'R U2')
@@ -446,6 +448,57 @@ class FaceletsToFaceletsPhasesTestCase(unittest.TestCase):
                 SOLVED_FACELETS_3x3x3,
             ),
         )
+
+    def test_default_time_limit(self) -> None:
+        """Test that a search given no limit ends, without a solution."""
+        cube = VCube()
+        cube.rotate(SUPERFLIP)
+        solved = VCube()
+
+        for name, search in (
+                ('phases', partial(facelets_to_facelets_phases,
+                                   cube.state, solved.state)),
+                ('algorithm', partial(facelets_to_facelets_algorithm,
+                                      cube.state, solved.state)),
+                ('partial', partial(facelets_to_facelets_partial,
+                                    cube.state, solved.state)),
+                ('cubies', partial(cubies_to_cubies_algorithm,
+                                   cube.cubies[:4], solved.cubies[:4])),
+                ('vcube', partial(cube.to_algorithm, solved)),
+        ):
+            for time_budget in (None, 0):
+                with (
+                        self.subTest(name, time_budget=time_budget),
+                        patch('cubing_algs.solver.DEFAULT_TIME_LIMIT', 0.05),
+                        self.assertRaisesRegex(
+                            SolutionNotFoundError,
+                            'No solution found within 0.05 seconds',
+                        ),
+                ):
+                    search(max_length=19, time_budget=time_budget)
+
+    def test_limits_of_the_native_search(self) -> None:
+        """Test that the default limit does not ask for the shortest."""
+        for time_budget, target_length, expected in (
+                (None, None, (24, 1000, 24)),
+                (0, None, (24, 1000, 24)),
+                (0.5, None, (24, 0.5, 0)),
+                (math.inf, None, (24, math.inf, 0)),
+                (None, 19, (24, 0, 19)),
+        ):
+            with (
+                    self.subTest(time_budget=time_budget,
+                                 target_length=target_length),
+                    patch('cubing_algs.solver.solve',
+                          return_value=('', '')) as solve,
+            ):
+                facelets_to_facelets_phases(
+                    self.scrambled,
+                    SOLVED_FACELETS_3x3x3,
+                    time_budget=time_budget,
+                    target_length=target_length,
+                )
+                self.assertEqual(solve.call_args.args[2:5], expected)
 
     def test_invalid_limits(self) -> None:
         """Test that out of range limits raise ValueError."""

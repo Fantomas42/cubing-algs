@@ -846,8 +846,10 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             NotSupportedCubeSizeError: If cube.size != 3 or other.size != 3
 
         Note:
-            Raises the errors of
-            cubing_algs.solver.facelets_to_facelets_phases.
+            Without a time budget nor a target length, the search gives
+            up after 1000 seconds without a solution. Raises the errors of
+            cubing_algs.solver.facelets_to_facelets_phases, which tells
+            more about the search.
 
         """
         if self.size != 3 or other.size != 3:
