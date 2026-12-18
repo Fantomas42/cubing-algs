@@ -41,10 +41,14 @@ jobs:
       uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
       env:
         CIBW_TEST_COMMAND: >-
-          python -c "from cubing_algs import VCube; cube = VCube();
+          python -c "from cubing_algs import VCube;
+          from cubing_algs.masks import CROSS_BOTTOM_MASK; cube = VCube();
           cube.rotate('R'); assert not cube.is_solved;
           cube.rotate('R R R'); assert cube.is_solved;
-          cube.rotate('R U F'); solution = cube.to_algorithm(VCube());
+          cube.rotate('R U F');
+          cross = VCube().to_partial_algorithm(cube, CROSS_BOTTOM_MASK);
+          assert not cross.is_fallback; assert str(cross.algorithm) == 'R F';
+          solution = cube.to_algorithm(VCube());
           assert len(solution) == 3; cube.rotate(solution);
           assert cube.is_solved"
       with:

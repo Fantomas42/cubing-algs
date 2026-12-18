@@ -1,5 +1,8 @@
 """Tests for the GitHub workflows guarding the repository."""
 import re
+import shlex
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
 import tomllib
 import unittest
 from pathlib import Path
@@ -22,6 +25,16 @@ CLASSIFIER = re.compile(r'^Programming Language :: Python :: (3\.\d+)$')
 MATRIX = re.compile(r'^\s*python-version: \[(.*)\]$', re.MULTILINE)
 
 SUITE = re.compile(r'^\s*(pytest cubing_algs.*)$', re.MULTILINE)
+
+WHEEL_TRIAL = re.compile(
+    r'^( +)CIBW_TEST_COMMAND: >-\n((?:\1  \S.*\n)+)', re.MULTILINE,
+)
+
+EXTENSION_CALLS = {
+    'cubing_algs.extensions.partial': '.to_partial_algorithm(',
+    'cubing_algs.extensions.rotate': '.rotate(',
+    'cubing_algs.extensions.twophase': '.to_algorithm(',
+}
 
 
 def read_workflow(name: str) -> str:
@@ -86,6 +99,19 @@ def read_latest_classified_python() -> str:
         versions,
         key=lambda version: tuple(int(part) for part in version.split('.')),
     )
+
+
+def read_wheel_trial() -> str:
+    """
+    Read the command that tries each wheel before its publication.
+
+    Returns:
+        The command on one line, as YAML folds its block.
+
+    """
+    trials = WHEEL_TRIAL.findall(read_workflow('release.yml'))
+
+    return ' '.join(trials[0][1].split())
 
 
 def split_jobs(workflow: str) -> dict[str, str]:
@@ -224,6 +250,42 @@ class TestWorkflows(unittest.TestCase):
             [ref.split('@')[0] for ref, _ in USES.findall(jobs['Publish'])],
             ['actions/download-artifact', 'pypa/gh-action-pypi-publish'],
         )
+
+    def test_wheel_trial_calls_each_extension(self) -> None:
+        """
+        Test that no C extension is left out of the trial of a wheel.
+
+        The suite runs them for one CPython and glibc alone: an extension
+        that only loads would be published broken elsewhere (OPS-017).
+        """
+        modules = read_pyproject()['tool']['setuptools']['ext-modules']
+        trial = read_wheel_trial()
+
+        self.assertEqual(
+            {module['name'] for module in modules}, set(EXTENSION_CALLS),
+        )
+        for name, call in EXTENSION_CALLS.items():
+            with self.subTest(extension=name):
+                self.assertIn(call, trial)
+
+    def test_wheel_trial_refuses_the_fallback(self) -> None:
+        """Test that the two phases cannot answer for the partial search."""
+        self.assertIn('assert not cross.is_fallback;', read_wheel_trial())
+
+    def test_wheel_trial_passes(self) -> None:
+        """Test that the trial of a wheel passes on the current code."""
+        program, *arguments = shlex.split(read_wheel_trial())
+
+        self.assertEqual(program, 'python')
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            [sys.executable, *arguments],
+            cwd=GITHUB.parent,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @unittest.skipUnless(

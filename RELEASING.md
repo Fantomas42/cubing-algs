@@ -9,9 +9,10 @@ into `master` and tagged there.
 
 Wheels are built for **Linux only** (manylinux and musllinux, by
 cibuildwheel), for each CPython the package supports. Windows and macOS
-install from the source distribution and compile `rotate.c` with the
-local C compiler; the CI tests them, the release builds no wheel for
-them. This is a decision, not an oversight.
+install from the source distribution and compile the C extensions
+(`partial.c`, `rotate.c` and `twophase.c`, in `cubing_algs/extensions/`)
+with the local C compiler; the CI tests them, the release builds no
+wheel for them. This is a decision, not an oversight.
 
 ## Before
 
@@ -44,8 +45,12 @@ them. This is a decision, not an oversight.
   stops before building anything.
 - The test suite, then the source distribution (`build`, pinned) and
   the wheels (`pypa/cibuildwheel`, pinned). Each wheel is installed in
-  a clean environment and tried: `import cubing_algs`, a rotation of a
-  `VCube` through the C extension.
+  a clean environment and tried by `CIBW_TEST_COMMAND`, which calls the
+  three C extensions: a `VCube` is turned and turned back (`rotate`),
+  the shortest way to a cross is found in two moves, without falling
+  back on the two phases (`partial`), and the cube is solved in three
+  (`twophase`). The suite itself runs on the code of the checkout, for
+  one CPython: that trial is all a wheel goes through.
 - The packages are kept as the artifact `dist` of the run.
 - **Publish** only downloads that artifact and uploads it to PyPI with
   `skip-existing: true`. It alone holds the `id-token: write`
@@ -70,7 +75,10 @@ them. This is a decision, not an oversight.
    `python -m cubing_algs apply "R U R' U'" --state`.
 3. Consumers, only now that the version is on PyPI: **term-timer** pins
    `cubing_algs==` an exact version in its `pyproject.toml`; bump the
-   pin, run its tests, and release it in turn.
+   pin, run its tests, and release it in turn. **term-timer-clients**
+   only sets a floor, `cubing_algs[opengl]>=`: a fresh install takes
+   the new version by itself, so run its tests against it, and raise
+   the floor when the clients need what the version brings.
 
 ## Withdrawing a version
 
