@@ -983,44 +983,6 @@ def compute_regrip_count(moves: 'Algorithm') -> int:
     return regrip_count
 
 
-def compute_fingertrick_comfort(
-    moves: 'Algorithm',
-    hand_dominance: HandDominance = HandDominance.RIGHT,
-) -> float:
-    """
-    Calculate overall fingertrick comfort score.
-
-    Average of the ergonomic move weights: higher means more
-    comfortable execution.
-
-    Args:
-        moves: 'Algorithm' to analyze.
-        hand_dominance: The hand dominance preference.
-
-    Returns:
-        Comfort score from 0.0 (most awkward) to 1.0 (most comfortable).
-
-    """
-    if not moves:
-        return 1.0
-
-    total_weight = 0.0
-    move_count = 0
-
-    for move in moves:
-        if move.is_pause:
-            continue
-
-        weight = get_move_ergonomic_weight(move, hand_dominance)
-        total_weight += weight
-        move_count += 1
-
-    if move_count == 0:
-        return 1.0
-
-    return total_weight / move_count
-
-
 def compute_move_execution_time(
     move: Move,
     hand_dominance: HandDominance = HandDominance.RIGHT,

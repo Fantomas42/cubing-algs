@@ -24,7 +24,6 @@ from cubing_algs.ergonomics import classify_algorithm_difficulty
 from cubing_algs.ergonomics import compute_ergonomics
 from cubing_algs.ergonomics import compute_estimated_execution_time
 from cubing_algs.ergonomics import compute_finger_distribution
-from cubing_algs.ergonomics import compute_fingertrick_comfort
 from cubing_algs.ergonomics import compute_hand_balance
 from cubing_algs.ergonomics import compute_move_execution_time
 from cubing_algs.ergonomics import compute_regrip_count
@@ -70,7 +69,9 @@ def suggestion_inputs(
         flow=calculate_flow_score(alg),
         balance_ratio=compute_hand_balance(alg)[3],
         regrip_count=compute_regrip_count(alg),
-        fingertrick_comfort=compute_fingertrick_comfort(alg, hand_dominance),
+        fingertrick_comfort=compute_ergonomics(
+            alg, hand_dominance,
+        ).fingertrick_comfort,
     )
 
 
@@ -1621,60 +1622,64 @@ class TestComputeRegripCount(unittest.TestCase):
         self.assertEqual(regrips, 1)  # R' to L2 is still R to L opposite
 
 
-class TestComputeFingertrickComfort(unittest.TestCase):
-    """Test fingertrick comfort computation (0-1 scale, higher = better)."""
+class TestFingertrickComfort(unittest.TestCase):
+    """Test the published comfort (0-1 scale, higher = better)."""
 
     def test_empty_algorithm(self) -> None:
         """Test fingertrick comfort for empty algorithm."""
         alg = Algorithm.parse_moves('')
-        comfort = compute_fingertrick_comfort(alg)
+        comfort = alg.ergonomics.fingertrick_comfort
         self.assertEqual(comfort, 1.0)
 
     def test_all_pause_algorithm(self) -> None:
         """Test comfort for non-empty algorithm with only pauses."""
         alg = Algorithm([Move('.')])
-        self.assertEqual(compute_fingertrick_comfort(alg), 1.0)
+        self.assertEqual(alg.ergonomics.fingertrick_comfort, 1.0)
 
     def test_easy_moves(self) -> None:
         """Test algorithm with easy moves has high comfort."""
         alg = Algorithm.parse_moves('R U')
-        comfort = compute_fingertrick_comfort(alg)
+        comfort = alg.ergonomics.fingertrick_comfort
         # R=0.95, U=0.98, avg=0.965
         self.assertAlmostEqual(comfort, 0.965)
 
     def test_difficult_moves(self) -> None:
         """Test algorithm with difficult moves has low comfort."""
         alg = Algorithm.parse_moves('S2 E2')
-        comfort = compute_fingertrick_comfort(alg)
+        comfort = alg.ergonomics.fingertrick_comfort
         # S2=0.35, E2=0.30, avg=0.325
         self.assertAlmostEqual(comfort, 0.325)
 
     def test_mixed_comfort(self) -> None:
         """Test algorithm with mixed comfort moves."""
         alg = Algorithm.parse_moves('R M')
-        comfort = compute_fingertrick_comfort(alg)
+        comfort = alg.ergonomics.fingertrick_comfort
         # R=0.95, M=0.42, avg=0.685
         self.assertAlmostEqual(comfort, 0.685)
 
     def test_rotation_move_weight(self) -> None:
         """Test that rotation moves use ergonomic weights."""
         alg = Algorithm([Move('x')])
-        comfort = compute_fingertrick_comfort(alg)
+        comfort = alg.ergonomics.fingertrick_comfort
         # x weighs 0.28 in MOVE_DATA
         self.assertAlmostEqual(comfort, 0.28)
 
     def test_with_pauses(self) -> None:
         """Test fingertrick comfort calculation ignores pauses."""
         alg = Algorithm.parse_moves('R . U')
-        comfort = compute_fingertrick_comfort(alg)
+        comfort = alg.ergonomics.fingertrick_comfort
         # R=0.95, U=0.98, avg=0.965
         self.assertAlmostEqual(comfort, 0.965)
 
     def test_hand_dominance_param(self) -> None:
         """Test that hand dominance affects comfort."""
         alg = Algorithm.parse_moves('B B B B')
-        right_comfort = compute_fingertrick_comfort(alg, HandDominance.RIGHT)
-        left_comfort = compute_fingertrick_comfort(alg, HandDominance.LEFT)
+        right_comfort = compute_ergonomics(
+            alg, HandDominance.RIGHT,
+        ).fingertrick_comfort
+        left_comfort = compute_ergonomics(
+            alg, HandDominance.LEFT,
+        ).fingertrick_comfort
         # B moves (left-hand) should be more comfortable for left-handed
         self.assertLess(right_comfort, left_comfort)
 
