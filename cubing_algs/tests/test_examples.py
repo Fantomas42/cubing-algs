@@ -4,7 +4,10 @@ import re
 import tokenize
 import unittest
 from ast import literal_eval
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
+from typing import NamedTuple
 
 from cubing_algs.cases import get_collection
 from cubing_algs.transform.invert import invert_moves
@@ -26,54 +29,77 @@ ROTATIONS = (
 )
 
 
-def labelled_algorithms(source: str) -> list[tuple[int, str, str]]:
+class Element(NamedTuple):
+    """A comment, a string or a call to ``get_case`` of an example."""
+
+    line: int
+    kind: Literal['comment', 'string', 'get_case']
+    # The arguments of a get_case, joined by a space: ``PLL T``
+    text: str
+
+
+def read_elements(source: str) -> Iterator[Element]:
+    """
+    Read the comments, the strings and the get_case calls of a source.
+
+    Yields:
+        The elements in their order, a call on the line it ends.
+
+    """
+    arguments: list[str] | None = None
+    previous = ''
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        line = token.start[0]
+        if token.type == tokenize.STRING:
+            value = str(literal_eval(token.string))
+            if arguments is None:
+                yield Element(line, 'string', value)
+            else:
+                arguments.append(value)
+        elif token.type == tokenize.COMMENT:
+            yield Element(line, 'comment', token.string)
+        elif previous == 'get_case' and token.string == '(':
+            arguments = []
+        elif arguments is not None and token.string == ')':
+            yield Element(line, 'get_case', ' '.join(arguments))
+            arguments = None
+        previous = token.string
+
+
+def labelled_algorithms(source: str) -> list[tuple[int, str, Element]]:
     """
     Pair each PLL label of an example with the algorithm it names.
 
     A label is a comment or a string holding ``<case>-Perm``. A comment
     after a string names that string, a comment alone on its line names
     the next string, a string label names the string that follows it.
-    A label followed by ``get_case`` names a case read from the library:
-    there is no copied algorithm to check, and the arguments of the call
-    are no algorithms.
+    A call to ``get_case`` is named as a string is, and comes before the
+    strings of its line.
 
     Returns:
-        The line of each label, the case it names and the algorithm.
+        The line of each label, the case it names and the algorithm,
+        copied in a string or read by ``get_case``.
 
     """
-    pairs: list[tuple[int, str, str]] = []
+    pairs: list[tuple[int, str, Element]] = []
     pending: tuple[int, str] | None = None
-    last_string = (0, '')
-    library_line = 0
-    in_get_case = False
-    previous = ''
-    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
-    for token in tokens:
-        line = token.start[0]
-        if previous == 'get_case' and token.string == '(':
+    last = Element(0, 'string', '')
+    for element in read_elements(source):
+        line, kind, text = element
+        match = PLL_LABEL.search(text)
+        if kind == 'comment':
+            if match and last.line == line:
+                pairs.append((line, match.group(1), last))
+            elif match:
+                pending = (line, match.group(1))
+            continue
+        if pending:
+            pairs.append((*pending, element))
             pending = None
-            library_line = line
-            in_get_case = True
-        elif in_get_case:
-            in_get_case = token.string != ')'
-        elif token.type == tokenize.COMMENT:
-            match = PLL_LABEL.search(token.string)
-            if match is None or line == library_line:
-                pass
-            elif last_string[0] == line:
-                pairs.append((line, match.group(1), last_string[1]))
-            else:
-                pending = (line, match.group(1))
-        elif token.type == tokenize.STRING:
-            value = str(literal_eval(token.string))
-            last_string = (line, value)
-            if pending is not None:
-                pairs.append((*pending, value))
-                pending = None
-            match = PLL_LABEL.search(value)
-            if match is not None:
-                pending = (line, match.group(1))
-        previous = token.string
+        if kind == 'string' and match:
+            pending = (line, match.group(1))
+        if kind == 'get_case' or last[:2] != (line, 'get_case'):
+            last = element
     return pairs
 
 
@@ -121,30 +147,46 @@ class LabelledAlgorithmsTestCase(unittest.TestCase):
             'from cubing_algs.cases import get_case\n'
             "algos = {'T-Perm': 'R U', 'Jb-Perm': get_case('PLL', 'Jb')}\n"
             "show('F R')  # Y-Perm\n"
-            "show(get_case('PLL', 'H'))  # H-Perm\n"
+            "show(get_case('PLL', 'H'), 'a title')  # H-Perm\n"
             '# Ua-Perm\n'
             "show('M2 U')\n"
             "show('PLL Z-Perm', 'R2 U')\n"
+            '# Ub-Perm - three edges\n'
+            "show(str(get_case('PLL', 'Ub').main_algorithm))\n"
+            "show('PLL V-Perm', f\"z2 {get_case('PLL', 'V')} z2\")\n"
         )
         self.assertEqual(
-            labelled_algorithms(source),
             [
-                (2, 'T', 'R U'),
-                (3, 'Y', 'F R'),
-                (5, 'Ua', 'M2 U'),
-                (7, 'Z', 'R2 U'),
+                (line, label, kind, text)
+                for line, label, (_, kind, text) in labelled_algorithms(source)
+            ],
+            [
+                (2, 'T', 'string', 'R U'),
+                (2, 'Jb', 'get_case', 'PLL Jb'),
+                (3, 'Y', 'string', 'F R'),
+                (4, 'H', 'get_case', 'PLL H'),
+                (5, 'Ua', 'string', 'M2 U'),
+                (7, 'Z', 'string', 'R2 U'),
+                (8, 'Ub', 'get_case', 'PLL Ub'),
+                (10, 'V', 'get_case', 'PLL V'),
             ],
         )
 
 
 class ExamplesPllLabelsTestCase(unittest.TestCase):
-    """Each PLL named in an example is the case its algorithm solves."""
+    """Each PLL named in an example is the case it shows."""
 
-    def test_labels_name_the_case_solved(self) -> None:
-        """Each labelled algorithm solves the case of its label."""
-        self.assertTrue(EXAMPLES.is_dir(), EXAMPLES)
-        for path in sorted(EXAMPLES.glob('*.py')):
-            source = path.read_text(encoding='utf-8')
-            for line, label, algorithm in labelled_algorithms(source):
-                with self.subTest(file=path.name, line=line, label=label):
-                    self.assertEqual(identify(algorithm), label, algorithm)
+    def test_labels_name_the_case_shown(self) -> None:
+        """A label is the case its moves solve, or get_case reads."""
+        labels = [
+            (path.name, *pair)
+            for path in sorted(EXAMPLES.glob('*.py'))
+            for pair in labelled_algorithms(path.read_text(encoding='utf-8'))
+        ]
+        self.assertTrue(labels, f'no PLL label found in {EXAMPLES}')
+        for file, line, label, (_, kind, text) in labels:
+            with self.subTest(file=file, line=line, label=label):
+                if kind == 'get_case':
+                    self.assertEqual(text, f'PLL {label}')
+                else:
+                    self.assertEqual(identify(text), label, text)
