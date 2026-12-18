@@ -135,7 +135,7 @@ h1 {{ margin-top: 0; }}
 <h1>cubing_algs stickering modes</h1>
 {groups}
 </body>
-61;7600;1c/html>
+</html>
 """
 
 GROUP_TEMPLATE = """\
