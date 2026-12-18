@@ -5,8 +5,9 @@ Setuptools ships only the Python modules and what package-data names:
 a data file left out is missing from the wheel and the source archive,
 and the tests that read it fail there.
 
-Also tests the floors the extras put on dependencies with known
-vulnerabilities, the copyright notice of the README, which is the
+Also tests the floors of the extras and of the build requirements:
+above the known vulnerabilities, and no higher than the code needs.
+Tests the copyright notice of the README, which is the
 long description of the package on PyPI, and builds the wheel with
 the setuptools at hand: no package left out of the wheel, the data
 files inside.
@@ -35,6 +36,10 @@ CODE_SUFFIXES = {'.py', '.c', *BUILD_SUFFIXES}
 TYPED_MARKER = 'py.typed'
 # First jupyterlab free of the advisories of SEC-009 (GHSA-6966-vjj6-99xv)
 JUPYTERLAB_FLOOR = (4, 5, 11)
+# Floors of the opengl extra, raised only for a need of the code (OPS-013)
+OPENGL_FLOORS = {'moderngl': '5.12', 'glfw': '2.10'}
+# First setuptools to read the ext-modules of pyproject.toml
+SETUPTOOLS_FLOOR = '74.1'
 # Year of the first commit, start of the copyright
 COPYRIGHT_START = 2025
 # Files of the project a wheel is built from, beside the package
@@ -43,7 +48,7 @@ PROJECT_FILES = ('pyproject.toml', 'README.md', 'LICENSE')
 IGNORED_PACKAGE = re.compile(
     r"Package '([\w.]+)' is absent from the `packages` configuration",
 )
-SETUPTOOLS_CAP = re.compile(r'setuptools\s*>=\s*[\d.]+\s*,\s*<\s*\d+')
+SETUPTOOLS_CAP = re.compile(r'setuptools\s*>=\s*([\d.]+)\s*,\s*<\s*\d+')
 
 # Builds a wheel in argv[1], writes its name and the warnings of
 # setuptools as JSON in argv[2]. Read argv first: build_meta rewrites it.
@@ -210,6 +215,13 @@ class TestExtrasFloors(unittest.TestCase):
         floor = tuple(int(part) for part in floors[0].split('.'))
         self.assertGreaterEqual(floor, JUPYTERLAB_FLOOR)
 
+    def test_opengl_floors_stay_low(self) -> None:
+        """Test that the opengl extra asks no more than the code needs."""
+        self.assertEqual(
+            self.extras['opengl'],
+            [f'{ name }>={ floor }' for name, floor in OPENGL_FLOORS.items()],
+        )
+
 
 class TestLicenseNotice(unittest.TestCase):
     """Tests of the copyright notice the README carries to PyPI."""
@@ -243,17 +255,29 @@ class TestLicenseNotice(unittest.TestCase):
 class TestBuildSystem(unittest.TestCase):
     """Tests of the build requirements declared in pyproject.toml."""
 
-    def test_setuptools_is_capped(self) -> None:
-        """Test that setuptools has a ceiling as well as a floor."""
+    def setUp(self) -> None:
+        """Read the build requirements of pyproject.toml."""
         if not PYPROJECT.is_file():
             self.skipTest('pyproject.toml absent: installed package')
         config = tomllib.loads(PYPROJECT.read_text(encoding='utf-8'))
-        requires = config['build-system']['requires']
+        self.requires = config['build-system']['requires']
 
+    def test_setuptools_is_capped(self) -> None:
+        """Test that setuptools has a ceiling as well as a floor."""
         self.assertTrue(
-            any(SETUPTOOLS_CAP.fullmatch(item) for item in requires),
-            f'setuptools has no ceiling in { requires }',
+            any(SETUPTOOLS_CAP.fullmatch(item) for item in self.requires),
+            f'setuptools has no ceiling in { self.requires }',
         )
+
+    def test_setuptools_floor_stays_low(self) -> None:
+        """Test that the build asks no more than ext-modules needs."""
+        floors = [
+            match.group(1)
+            for item in self.requires
+            if (match := SETUPTOOLS_CAP.fullmatch(item))
+        ]
+
+        self.assertEqual(floors, [SETUPTOOLS_FLOOR])
 
 
 @unittest.skipUnless(

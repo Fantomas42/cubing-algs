@@ -51,6 +51,23 @@ def read_pyproject() -> dict[str, Any]:
     )
 
 
+def read_pip_updates() -> list[str]:
+    """
+    Read the entries of Dependabot watching the Python packages.
+
+    Returns:
+        The text of each entry of the pip ecosystem.
+
+    """
+    dependabot = (GITHUB / 'dependabot.yml').read_text(encoding='utf-8')
+
+    return [
+        update
+        for update in dependabot.split('\n  - ')[1:]
+        if update.startswith('package-ecosystem: "pip"')
+    ]
+
+
 def read_latest_classified_python() -> str:
     """
     Read the latest Python version named by the classifiers.
@@ -141,17 +158,33 @@ class TestWorkflows(unittest.TestCase):
 
     def test_dependabot_watches_pip(self) -> None:
         """Test that Dependabot proposes the updates of the pinned packages."""
-        dependabot = (GITHUB / 'dependabot.yml').read_text(encoding='utf-8')
-        updates = [
-            update
-            for update in dependabot.split('\n  - ')[1:]
-            if update.startswith('package-ecosystem: "pip"')
-        ]
+        updates = read_pip_updates()
 
         self.assertEqual(len(updates), 1)
         self.assertIn('directory: "/"', updates[0])
         self.assertIn('target-branch: "develop"', updates[0])
         self.assertIn('interval: "weekly"', updates[0])
+
+    def test_dependabot_keeps_the_floors(self) -> None:
+        """
+        Test that Dependabot leaves a range that admits the new version.
+
+        Its default strategy raises the floors of pyproject.toml at each
+        release, past the versions the code needs (OPS-013).
+        """
+        self.assertIn(
+            '\n    versioning-strategy: increase-if-necessary\n',
+            read_pip_updates()[0],
+        )
+
+    def test_dependabot_leaves_the_setuptools_ceiling(self) -> None:
+        """Test that a major version of setuptools is never proposed."""
+        self.assertIn(
+            '\n    ignore:\n'
+            '      - dependency-name: "setuptools"\n'
+            '        update-types: ["version-update:semver-major"]\n',
+            read_pip_updates()[0],
+        )
 
     def test_kwalitee_tries_latest_classified_python(self) -> None:
         """Test that the matrix runs the latest Python of the classifiers."""
