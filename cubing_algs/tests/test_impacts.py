@@ -12,6 +12,7 @@ from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
+from cubing_algs.extensions.rotate import rotate_moves
 from cubing_algs.impacts import CycleAnalysis
 from cubing_algs.impacts import DistanceMetrics
 from cubing_algs.impacts import ImpactData
@@ -852,7 +853,7 @@ class TestComputeQTMDistance(unittest.TestCase):
 
         # Edge on U face to edge on D face (opposite faces)
         distance = compute_qtm_distance(1, 28, self.cube)
-        self.assertEqual(distance, 2)
+        self.assertEqual(distance, 4)
 
         # Edge on L face to edge on R face (opposite faces)
         distance = compute_qtm_distance(37, 10, self.cube)
@@ -1206,12 +1207,12 @@ class TestComputeQTMDistance(unittest.TestCase):
         Edge positions: 1, 3, 5, 7 (relative to face start)
 
         Geometric reasoning for opposite faces:
-        - Aligned edges (same relative position): 2 QTM
-          Example: U edge 1 → D edge 1 (both top edge in their orientation)
+        - Aligned edges (on the same side of the cube): 2 QTM
+          Example: U edge 1 → D edge 7 (both on the B side, by B2)
         - 90° rotated: 3 QTM
-          Example: U edge 1 → D edge 3 (requires rotation + flip)
-        - 180° rotated (fully opposite): 4 QTM
-          Example: U edge 1 → D edge 7 (opposite edge)
+          Example: U edge 1 → D edge 3 (B2, then a quarter turn of D)
+        - 180° rotated (on opposite sides): 4 QTM
+          Example: U edge 1 → D edge 1 (B2, then D2)
 
         Cube physics constraint: Edges can only move to edge positions.
         """
@@ -1224,10 +1225,11 @@ class TestComputeQTMDistance(unittest.TestCase):
             (3, 30, 2), (30, 3, 2),  # left to left
             (5, 32, 2), (32, 5, 2),  # right to right
 
-            (1, 28, 2), (28, 1, 2),  # top to top
-            (7, 34, 2), (34, 7, 2),  # bottom to bottom
-            (3, 32, 2), (32, 3, 2),  # left to right
-            (5, 30, 2), (30, 5, 2),  # right to left
+            # 180° rotated positions (4 QTM)
+            (1, 28, 4), (28, 1, 4),  # top to top
+            (7, 34, 4), (34, 7, 4),  # bottom to bottom
+            (3, 32, 4), (32, 3, 4),  # left to right
+            (5, 30, 4), (30, 5, 4),  # right to left
 
             # 90° rotated positions (3 QTM)
             (1, 30, 3), (30, 1, 3),  # top to left
@@ -1249,10 +1251,11 @@ class TestComputeQTMDistance(unittest.TestCase):
             (12, 41, 2), (41, 12, 2),
             (14, 39, 2), (39, 14, 2),
 
-            (10, 43, 2), (43, 10, 2),
-            (16, 37, 2), (37, 16, 2),
-            (12, 39, 2), (39, 12, 2),
-            (14, 41, 2), (41, 14, 2),
+            # 180° rotated positions (4 QTM)
+            (10, 43, 4), (43, 10, 4),
+            (16, 37, 4), (37, 16, 4),
+            (12, 39, 4), (39, 12, 4),
+            (14, 41, 4), (41, 14, 4),
 
             # 90° rotated positions (3 QTM)
             (10, 39, 3), (39, 10, 3),
@@ -1274,10 +1277,11 @@ class TestComputeQTMDistance(unittest.TestCase):
             (21, 50, 2), (50, 21, 2),
             (23, 48, 2), (48, 23, 2),
 
-            (19, 52, 2), (52, 19, 2),
-            (25, 46, 2), (46, 25, 2),
-            (21, 48, 2), (48, 21, 2),
-            (23, 50, 2), (50, 23, 2),
+            # 180° rotated positions (4 QTM)
+            (19, 52, 4), (52, 19, 4),
+            (25, 46, 4), (46, 25, 4),
+            (21, 48, 4), (48, 21, 4),
+            (23, 50, 4), (50, 23, 4),
 
             # 90° rotated positions (3 QTM)
             (19, 48, 3), (48, 19, 3),
@@ -2096,6 +2100,82 @@ class TestComputeQTMDistance(unittest.TestCase):
                     f'Center distance from {orig_pos} to {final_pos} '
                     f'should be {expected_distance} QTM but got {distance}',
                 )
+
+
+class TestComputeQTMDistanceShortestPath(unittest.TestCase):
+    """Check the distances against the paths the moves really take."""
+
+    @staticmethod
+    def list_steps() -> dict[int, list[tuple[int, int]]]:
+        """
+        List where one move takes each facelet, and its cost.
+
+        A quarter turn of a face costs 1, of a slice 2.
+
+        Returns:
+            The (destination, cost) pairs of each facelet.
+
+        """
+        positions = ''.join(chr(ord('0') + index) for index in range(54))
+        steps: dict[int, list[tuple[int, int]]] = {
+            index: [] for index in range(54)
+        }
+
+        for faces, cost in (('URFDLB', 1), ('MES', 2)):
+            for face in faces:
+                for move in (face, f"{ face }'"):
+                    moved = rotate_moves(positions, move)
+                    for final, orig in enumerate(moved):
+                        steps[positions.index(orig)].append((final, cost))
+
+        return steps
+
+    @staticmethod
+    def compute_shortest_paths(
+            steps: dict[int, list[tuple[int, int]]],
+            start: int,
+    ) -> dict[int, int]:
+        """
+        Compute the cheapest path from a facelet to all it can reach.
+
+        Returns:
+            The cost of the cheapest path to each reachable facelet.
+
+        """
+        costs = {start: 0}
+        queue = [start]
+
+        while queue:
+            position = queue.pop()
+            for final, cost in steps[position]:
+                total = costs[position] + cost
+                if total < costs.get(final, total + 1):
+                    costs[final] = total
+                    queue.append(final)
+
+        return costs
+
+    def test_every_reachable_pair(self) -> None:
+        """Test that each distance is the one of the shortest path."""
+        cube = VCube()
+        steps = self.list_steps()
+        pairs = 0
+
+        for orig in range(54):
+            expected = self.compute_shortest_paths(steps, orig)
+            pairs += len(expected)
+
+            with self.subTest(orig=orig):
+                self.assertEqual(
+                    {
+                        final: compute_qtm_distance(orig, final, cube)
+                        for final in expected
+                    },
+                    expected,
+                )
+
+        # 24 corner, 24 edge and 6 center facelets, each among its own
+        self.assertEqual(pairs, 24 * 24 + 24 * 24 + 6 * 6)
 
 
 class TestRotationOnlyAlgorithms(unittest.TestCase):

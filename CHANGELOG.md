@@ -131,6 +131,8 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - The `repr()` of a `VCube` that is not a 3x3x3 names its size: evaluated,
   it gives back a cube of the same facelets instead of raising
   `InvalidCubeStateError`.
+- The QTM distance of `impacts()` counts 4 quarter turns, not 2, for an
+  edge facelet gone to the far side of the opposite face (`U2` to `D2`).
 - `VCube.image()` and the GPU rendering draw an unknown facelet (`?`) in
   the color the terminal gives it, instead of raising `KeyError`.
 

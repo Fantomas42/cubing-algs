@@ -514,15 +514,25 @@ def compute_opposite_face_qtm_distance(
     if orig.face_position == 4:
         return 4  # Center: slice move like M2 or S2
 
-    if orig.face_position == final.face_position:
-        return 2
-
     key = (orig.face_position, final.face_position)
 
-    if key in QTM_OPPOSITE_FACE_DOUBLE_PAIRS:
-        return 2
+    if (
+            orig.face_position != final.face_position
+            and key not in QTM_OPPOSITE_FACE_DOUBLE_PAIRS
+    ):
+        return 3
 
-    return 3
+    # A half turn brings a corner to both positions, but an edge only
+    # to the one on the same side of the cube: U2 to D8 by B2, not to D2
+    if orig.face_position in FACE_EDGES_INDEX:
+        aligned = transform_opposite_position(
+            final.face_name,
+            final.face_position,
+        )
+        if aligned != orig.face_position:
+            return 4
+
+    return 2
 
 
 def compute_adjacent_face_edge_qtm_distance(
