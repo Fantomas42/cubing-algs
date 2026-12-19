@@ -302,6 +302,9 @@ class ModeDisplay:
         positions. The realigned mask can then be replayed through the
         algorithm's move history by ``map_mask``.
 
+        Without fixed centers, the orientation undone is the one given by
+        the history alone: ``map_mask`` turns the mask no further.
+
         Args:
             mask: The mask to realign, in user-POV coordinates.
 
@@ -318,8 +321,12 @@ class ModeDisplay:
             check=False,
         )
 
+        if not self.cube.has_fixed_centers:
+            # The mask is held as the history leaves it
+            cube.follow_turns(self.cube.history)
+            moves = cube.compute_orientation_moves('UF')
         # Detect if internal orientation is broken
-        if len(set(self.cube.face_center_colors)) == self.cube.face_number:
+        elif len(set(self.cube.face_center_colors)) == self.cube.face_number:
             moves = self.cube.compute_orientation_moves('UF')
         else:
             moves = ' '.join(self.cube.history)

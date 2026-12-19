@@ -1,5 +1,6 @@
 """Virtual cube implementation for simulating moves and tracking state."""
 from collections.abc import Iterable
+from functools import cache
 from functools import cached_property
 from pathlib import Path
 
@@ -22,6 +23,9 @@ from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import MAX_CUBE_SIZE
 from cubing_algs.constants import OFFSET_ORIENTATION_MAP
+from cubing_algs.constants import ORIENTATION_FACE_MOVES
+from cubing_algs.constants import ROTATIONS
+from cubing_algs.constants import WIDE_CHAR
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.vcube import VCubeDisplay
 from cubing_algs.exceptions import InvalidCubeSizeError
@@ -42,6 +46,56 @@ from cubing_algs.solver import PartialSolution
 from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.transform.invert import invert_moves
+
+# The face centers of a cube held in UF, in the order of the faces
+UF_CENTERS = ''.join(FACE_ORDER)
+
+# The solved 2x2x2 held in each of the 24 orientations, by its face centers
+HELD_CUBES = {
+    held[::4]: held
+    for held in (
+        rotate.rotate_moves(get_solved_facelets(2), moves, 2)
+        for moves in ORIENTATION_FACE_MOVES.values()
+    )
+}
+
+
+@cache
+def whole_turns(size: int) -> dict[str, str]:
+    """
+    Map the moves turning a whole cube to the same turn of a 2x2x2.
+
+    They are the rotations, and the wide moves covering every layer:
+    ``4Rw`` turns a 4x4x4 as ``x`` does, and so does ``Rw`` a 2x2x2.
+
+    Args:
+        size: Size of the cube.
+
+    Returns:
+        The move of the 2x2x2 for every spelling of these moves, a layer
+        being written with two digits at most.
+
+    """
+    layers = [
+        f'{ first }{ last }'
+        for first in ('', '1-', '01-')
+        for last in (f'{ size }', f'{ size:02}')
+    ]
+    if size == 2:
+        layers.append('')
+
+    turns = {rotation: rotation for rotation in ROTATIONS}
+    for layer in layers:
+        for face in FACE_ORDER:
+            wide = f'{ face }{ WIDE_CHAR }'
+            turns[f'{ layer }{ wide }'] = wide
+            turns[f'{ layer }{ face.lower() }'] = wide
+
+    return {
+        f'{ move }{ modifier }': f'{ turn }{ modifier }'
+        for move, turn in turns.items()
+        for modifier in ('', "'", '2', "2'")
+    }
 
 
 def check_solver_sizes(method: str, *sizes: int) -> None:
@@ -113,6 +167,11 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         self.size = size
         self.face_size = size * size
 
+        # How a cube without fixed centers is held, which its state does
+        # not tell once scrambled: the centers it would have, kept by
+        # rotate(). Empty when the centers are read on the state.
+        self._centers = '' if size % 2 else UF_CENTERS
+
         if initial:
             self._state = initial
             if check:
@@ -123,6 +182,13 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             self._state = get_solved_facelets(size)
 
         self.history: list[str] = history or []
+
+        if self._centers and initial:
+            centers = self.solved_centers
+            if centers:
+                self._centers = centers
+            elif history:
+                self.follow_turns(history)
 
     @property
     def state(self) -> CubeFacelets:
@@ -221,8 +287,9 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         to determine the current orientation of the cube in space.
 
         For odd-sized cubes, uses the physical center facelet.
-        For even-sized cubes, uses a representative position to
-        determine orientation.
+        For even-sized cubes, uses the virtual centers, which follow the
+        turns of the whole cube. A cube built from a scrambled state
+        without its history is held to be in UF: nothing tells otherwise.
 
         It might not work well with an unchecked state.
 
@@ -231,6 +298,10 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             (e.g., 'UF' for white top, green front).
 
         """
+        if self._centers:
+            centers = self.solved_centers or self._centers
+            return centers[0] + centers[2]
+
         top_center_index = self.center_index
         front_center_index = 2 * self.face_size + top_center_index
 
@@ -242,20 +313,38 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         The center facelet colors for all faces.
 
         For odd-sized cubes, returns the physical center facelet colors.
-        For even-sized cubes, returns representative facelet colors at
-        the calculated center position.
+        For even-sized cubes, returns the colors of the virtual centers.
 
         Returns:
             A tuple of center colors for all six faces in order
             (U, R, F, D, L, B).
 
         """
+        if self._centers:
+            return tuple(self.solved_centers or self._centers)
+
         center_index = self.center_index
 
         return tuple(
             self._state[(i * self.face_size) + center_index]
             for i in range(self.face_number)
         )
+
+    @property
+    def solved_centers(self) -> str:
+        """
+        The center colors read on the faces of a solved cube.
+
+        They tell how it is held, whatever the moves which solved it.
+
+        Returns:
+            The six colors in the order of the faces, or an empty string
+            when the cube is not solved.
+
+        """
+        centers = self._state[::self.face_size]
+
+        return centers if centers in HELD_CUBES and self.is_solved else ''
 
     @property
     def is_solved(self) -> bool:
@@ -380,7 +469,26 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         else:
             if history:
                 self.history.extend(moves_str.split())
+            # Each move turning the whole cube has a lower case letter
+            if self._centers and not moves_str.isupper():
+                self.follow_turns(moves_str.split())
             return self._state
+
+    def follow_turns(self, played: list[str]) -> None:
+        """
+        Turn the virtual centers with the moves turning the whole cube.
+
+        Args:
+            played: The moves played, on a cube without fixed centers.
+
+        """
+        whole = whole_turns(self.size)
+        turns = [whole[move] for move in played if move in whole]
+
+        if turns:
+            self._centers = rotate.rotate_moves(
+                HELD_CUBES[self._centers], ' '.join(turns), 2,
+            )[::4]
 
     def undo(self, move_number: int = 1) -> CubeFacelets:
         """
@@ -406,6 +514,8 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         """
         Create a copy of the cube with optional history preservation.
 
+        The copy is held as the cube is, with or without the history.
+
         Args:
             full: If True, copy the move history as well.
 
@@ -413,16 +523,17 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             A new VCube instance with the same state.
 
         """
-        history = None
-        if full:
-            history = list(self.history)
-
-        return VCube(
+        cube = VCube(
             self._state,
             size=self.size,
             check=False,
-            history=history,
         )
+        cube._centers = self._centers
+
+        if full:
+            cube.history = list(self.history)
+
+        return cube
 
     def compute_orientation_moves(self, faces: CubeOrientation) -> str:
         """
@@ -468,13 +579,16 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             A new VCube instance oriented to the specified faces.
 
         """
-        cube = self.copy(full=full)
+        cube: VCube = self.copy(full=full)
+        if cube._centers:
+            # Read on the faces if solved, as the moves below are
+            cube._centers = self.solved_centers or self._centers
 
         try:
             moves = self.compute_orientation_moves(faces)
         except (InvalidFaceIndexError, InvalidOrientationError):
-            # Can only happen with scrambled non fixed center cube.
-            # So it's not necessary to find a better orientation.
+            # Can only happen with fixed centers which are not the six
+            # faces, on an unchecked state: there is nothing to orient.
             moves = ''
 
         if moves:

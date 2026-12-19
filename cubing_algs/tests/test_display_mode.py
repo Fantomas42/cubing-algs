@@ -1,10 +1,15 @@
 """Tests for ModeDisplay methods."""
 import unittest
+from typing import ClassVar
 
+from cubing_algs.cases.api import get_collection
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.display.masks import OLL_DISPLAY_MASK
 from cubing_algs.display.masks import PLL_DISPLAY_MASK
+from cubing_algs.display.mode import MODE_CONFIGS
+from cubing_algs.display.mode import ModeDisplay
 from cubing_algs.display.vcube import VCubeDisplay
+from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
 
 
@@ -709,3 +714,87 @@ class ResolveModeTestCase(ModeDisplayMixin, unittest.TestCase):
         display = VCubeDisplay(VCube(size=4))
         _, layout, _ = display.resolve_mode('oll')
         self.assertEqual(layout, 'top')
+
+
+class EvenCubeModeTestCase(unittest.TestCase):
+    """Tests for the modes on the cubes without fixed centers."""
+
+    SCRAMBLES: ClassVar[dict[int, str]] = {
+        2: 'R U F',
+        4: "R Uw2 F' Rw U' Fw2 R2 Uw' F 3Rw",
+        6: "3Rw Uw2 F' 5Rw U' 3Fw2 R2 2-5Uw' F Rw",
+    }
+
+    @staticmethod
+    def shown_mask(cube: VCube, mode: str) -> str:
+        """
+        Compute the mask a mode shows on a cube, as it is held.
+
+        Returns:
+            The codes of the facelets.
+
+        """
+        display = VCubeDisplay(cube)
+
+        return display.map_mask(cube, display.resolve_mode(mode)[0])
+
+    def lit_colors(self, cube: VCube) -> str:
+        """
+        List the colors of the facelets OLL lights.
+
+        Returns:
+            The colors, one per facelet.
+
+        """
+        mask = self.shown_mask(cube, 'oll')
+
+        return ''.join(
+            facelet
+            for facelet, code in zip(cube.state, mask, strict=True)
+            if code == '1'
+        )
+
+    def test_every_mode_follows_the_scramble_once(self) -> None:
+        """The mask is the one of the solved cube, moved by the scramble."""
+        for size, scramble in self.SCRAMBLES.items():
+            cube = VCube(size=size)
+            cube.rotate(scramble)
+
+            for mode, (mask, _, _) in MODE_CONFIGS.items():
+                with self.subTest(size=size, mode=mode):
+                    expected = VCube(
+                        ModeDisplay.scale_mask(mask, size),
+                        size=size, check=False,
+                    )
+                    expected.rotate(scramble)
+
+                    self.assertEqual(
+                        self.shown_mask(cube, mode), expected.state,
+                    )
+                    self.assertTrue(cube.display(mode=mode))
+
+    def test_cube_held_otherwise(self) -> None:
+        """Held D on top, OLL lights the D stickers, with the history."""
+        for size, scramble in self.SCRAMBLES.items():
+            for moves in (f'z2 { scramble }', f'{ scramble } { size }Fw2'):
+                with self.subTest(size=size, moves=moves):
+                    cube = VCube(size=size)
+                    cube.rotate(moves)
+                    self.assertEqual(self.lit_colors(cube), 'D' * size * size)
+
+                    # No history moves the mask: it stays on the top
+                    self.assertEqual(
+                        self.shown_mask(cube.copy(), 'oll'),
+                        ModeDisplay.scale_mask(OLL_DISPLAY_MASK, size),
+                    )
+
+    def test_ortega_oll_cases_light_the_top_color(self) -> None:
+        """The OLL cases of Ortega light the four stickers of the top."""
+        for name, case in get_collection('ORTEGA/OLL').cases.items():
+            with self.subTest(case=name):
+                cube = VCube(size=case.cube_size)
+                cube.rotate(case.main_algorithm.transform(invert_moves))
+
+                self.assertEqual(
+                    self.lit_colors(cube), cube.orientation[0] * 4,
+                )
