@@ -9,11 +9,14 @@ import ctypes
 import math
 import tempfile
 import unittest
+import weakref
+from collections.abc import Iterable
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import ClassVar
+from typing import Self
 from unittest import mock
 
 from cubing_algs.constants import FACE_ORDER
@@ -33,6 +36,7 @@ from cubing_algs.display.gl.context import describe
 from cubing_algs.display.gl.doctor import main as doctor_main
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.encode import encode_png
+from cubing_algs.display.gl.encode import gif_image
 from cubing_algs.display.gl.encode import has_pillow
 from cubing_algs.display.gl.geometry import CUBE_EXTENT
 from cubing_algs.display.gl.geometry import FACE_BASES
@@ -45,6 +49,7 @@ from cubing_algs.display.gl.renderer import OffscreenTarget
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.renderer import render_frames
 from cubing_algs.display.gl.renderer import render_scene
+from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_color
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.transforms import AXIS_Y
@@ -58,6 +63,7 @@ from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
     import moderngl
+    from PIL import Image
 
 IMAGE_SIZE = 128
 
@@ -1183,6 +1189,30 @@ class TestRender(unittest.TestCase):
         )
 
 
+class CountedFrame(bytes):
+    """A frame telling how many of its kind are alive."""
+
+    __slots__ = ()
+
+    alive: ClassVar[int] = 0
+
+    def __new__(cls, pixels: bytes) -> Self:
+        """
+        Count one more frame.
+
+        Returns:
+            The very same pixels, counted.
+
+        """
+        cls.alive += 1
+
+        return super().__new__(cls, pixels)
+
+    def __del__(self) -> None:
+        """Count one frame less."""
+        type(self).alive -= 1
+
+
 @requires_gpu
 class TestRenderFrames(unittest.TestCase):
     """Tests for the rendering of a whole series of scenes."""
@@ -1199,15 +1229,26 @@ class TestRenderFrames(unittest.TestCase):
         """Give the context back."""
         cls.context.release()
 
+    def frames_of(self, scenes: Iterable[Scene]) -> list[bytes]:
+        """
+        Draw a series of scenes once.
+
+        Args:
+            scenes: The cubes to draw.
+
+        Returns:
+            One frame per scene.
+
+        """
+        with render_frames(
+                scenes, CAMERA, TINY, context=self.context,
+        ) as frames:
+            return list(frames())
+
     def test_one_frame_per_scene(self) -> None:
         """Test that every scene handed over comes back as pixels."""
         animation = Animation(VCube(), "R U'", duration=0.5)
-        frames = render_frames(
-            animation.play(4.0),
-            OrbitCamera.from_rotation(),
-            TINY,
-            context=self.context,
-        )
+        frames = self.frames_of(animation.play(4.0))
 
         self.assertEqual(len(frames), 5)
 
@@ -1216,10 +1257,27 @@ class TestRenderFrames(unittest.TestCase):
 
     def test_nothing_to_draw_draws_nothing(self) -> None:
         """Test that an empty series creates no context at all."""
-        self.assertEqual(
-            render_frames([], OrbitCamera.from_rotation()),
-            [],
-        )
+        with mock.patch(
+                'cubing_algs.display.gl.renderer.create_standalone_context',
+        ) as create, render_frames([], CAMERA) as frames:
+            self.assertEqual(list(frames()), [])
+
+        create.assert_not_called()
+
+    def test_every_pass_draws_the_same_frames(self) -> None:
+        """Test that a series is read again without being built again."""
+        scenes = Animation(VCube(), 'R', duration=1.0).play(4.0)
+
+        with mock.patch.object(
+                Renderer, 'create', side_effect=Renderer.create,
+        ) as create, render_frames(
+                scenes, CAMERA, TINY, context=self.context,
+        ) as frames:
+            first, second = list(frames()), list(frames())
+
+        self.assertEqual(len(first), 5)
+        self.assertEqual(first, second)
+        create.assert_called_once()
 
     def test_a_single_scene_matches_a_plain_render(self) -> None:
         """Test that the two entry points agree pixel for pixel."""
@@ -1227,9 +1285,7 @@ class TestRenderFrames(unittest.TestCase):
         camera = OrbitCamera.from_rotation()
 
         self.assertEqual(
-            render_frames(
-                [scene], camera, TINY, context=self.context,
-            ),
+            self.frames_of([scene]),
             [
                 render_scene(
                     scene, camera, TINY, context=self.context,
@@ -1240,12 +1296,7 @@ class TestRenderFrames(unittest.TestCase):
     def test_the_frames_of_a_turn_differ(self) -> None:
         """Test that a move really moves something on screen."""
         animation = Animation(VCube(), 'R', duration=1.0)
-        frames = render_frames(
-            animation.play(4.0),
-            OrbitCamera.from_rotation(),
-            TINY,
-            context=self.context,
-        )
+        frames = self.frames_of(animation.play(4.0))
 
         self.assertEqual(len(set(frames)), len(frames))
 
@@ -1260,10 +1311,7 @@ class TestRenderFrames(unittest.TestCase):
         with mock.patch.object(
                 Renderer, 'draw', autospec=True, side_effect=Renderer.draw,
         ) as draw:
-            frames = render_frames(
-                scenes, OrbitCamera.from_rotation(), TINY,
-                context=self.context,
-            )
+            frames = self.frames_of(scenes)
 
         self.assertGreater(len(scenes), 60 * 25)
         self.assertEqual(len(frames), len(scenes))
@@ -1289,10 +1337,7 @@ class TestRenderFrames(unittest.TestCase):
         )
 
         self.assertEqual(
-            render_frames(
-                [solved, solved, emptied, emptied, solved], camera, TINY,
-                context=self.context,
-            ),
+            self.frames_of([solved, solved, emptied, emptied, solved]),
             [first, first, second, second, first],
         )
 
@@ -1301,22 +1346,203 @@ class TestRenderFrames(unittest.TestCase):
         solved = build_scene(VCube())
         turned = build_scene(VCube(), mask='3' * 54)
 
-        first, second = render_frames(
-            [turned, solved], OrbitCamera.from_rotation(), TINY,
-            context=self.context,
-        )
-        alone, = render_frames(
-            [solved], OrbitCamera.from_rotation(), TINY,
-            context=self.context,
-        )
+        first, second = self.frames_of([turned, solved])
+        alone, = self.frames_of([solved])
 
         self.assertNotEqual(first, second)
         self.assertEqual(second, alone)
 
 
+class TestReleaseOfTheContext(unittest.TestCase):
+    """
+    Tests for what a render gives back, whatever interrupts it.
+
+    The context is a mock: what is checked is who gets released, which
+    takes no GPU at all.
+    """
+
+    def setUp(self) -> None:
+        """Put mocks in place of everything a render builds."""
+        module = 'cubing_algs.display.gl.renderer'
+
+        self.context = self.enterContext(
+            mock.patch(f'{ module }.create_standalone_context'),
+        ).return_value
+        self.build_target = self.enterContext(
+            mock.patch.object(OffscreenTarget, 'create'),
+        )
+        self.build_renderer = self.enterContext(
+            mock.patch.object(Renderer, 'create'),
+        )
+        self.target = self.build_target.return_value
+        self.renderer = self.build_renderer.return_value
+        self.scene = build_scene(VCube())
+
+    def test_a_target_that_cannot_be_built(self) -> None:
+        """Test that the context created for a refused size is released."""
+        self.build_target.side_effect = ValueError('not complete')
+
+        with self.assertRaisesRegex(ValueError, 'not complete'):
+            render_scene(self.scene, CAMERA, TINY)
+
+        self.context.release.assert_called_once_with()
+        self.build_renderer.assert_not_called()
+
+    def test_a_renderer_that_cannot_be_built(self) -> None:
+        """Test that the target already built goes with the context."""
+        self.build_renderer.side_effect = ValueError('no program')
+
+        with self.assertRaisesRegex(ValueError, 'no program'):
+            render_scene(self.scene, CAMERA, TINY)
+
+        self.target.release.assert_called_once_with()
+        self.context.release.assert_called_once_with()
+
+    def test_a_context_handed_over_is_left_alone(self) -> None:
+        """Test that the context of a caller survives every failure."""
+        context = mock.Mock()
+
+        for refused in (None, self.build_renderer, self.build_target):
+            with self.subTest(refused=refused):
+                if refused is None:
+                    render_scene(self.scene, CAMERA, TINY, context=context)
+                else:
+                    refused.side_effect = ValueError
+
+                    with self.assertRaises(ValueError):
+                        render_scene(
+                            self.scene, CAMERA, TINY, context=context,
+                        )
+
+        context.release.assert_not_called()
+        self.assertEqual(self.target.release.call_count, 2)
+        self.renderer.release.assert_called_once_with()
+
+    def test_a_reading_that_stops_early(self) -> None:
+        """Test that frames left unread do not hold the context."""
+        with render_frames([self.scene] * 2, CAMERA, TINY) as frames:
+            next(iter(frames()))
+            self.context.release.assert_not_called()
+
+        self.renderer.release.assert_called_once_with()
+        self.target.release.assert_called_once_with()
+        self.context.release.assert_called_once_with()
+
+    @unittest.skipUnless(has_pillow(), 'Pillow is not installed')
+    def test_an_encoding_that_fails(self) -> None:
+        """Test that a GIF refused halfway gives the context back."""
+        self.target.read.return_value = bytes(32 * 32 * COLOR_CHANNELS)
+
+        with (
+                tempfile.TemporaryDirectory() as directory,
+                mock.patch(
+                    'cubing_algs.display.gl.encode.gif_frame',
+                    side_effect=MemoryError,
+                ),
+                self.assertRaises(MemoryError),
+        ):
+            animate(VCube(), 'R', Path(directory) / 'out.gif', TINY)
+
+        self.renderer.release.assert_called_once_with()
+        self.target.release.assert_called_once_with()
+        self.context.release.assert_called_once_with()
+
+
 @requires_gpu
 class TestAnimate(unittest.TestCase):
     """Tests for the public animation API."""
+
+    @staticmethod
+    def peak_of_frames(moves: str, *, pillow: bool) -> int:
+        """
+        Count the frames an animation holds at once, at the very most.
+
+        Both forms of a frame are counted: the pixels read back from
+        the GPU, and the image Pillow makes of them.
+
+        Args:
+            moves: The algorithm to write.
+            pillow: Whether a GIF is written, or PNG files.
+
+        Returns:
+            The largest number of RGBA frames alive at the same time.
+
+        """
+        CountedFrame.alive = 0
+        images: list[weakref.ref[Image.Image]] = []
+        peak = 0
+        read = OffscreenTarget.read
+
+        def count() -> None:
+            """Keep the largest number of frames alive so far."""
+            nonlocal peak
+
+            peak = max(
+                peak,
+                CountedFrame.alive
+                + sum(image() is not None for image in images),
+            )
+
+        def counted_read(target: OffscreenTarget) -> bytes:
+            """
+            Read the pixels of a target into a frame being counted.
+
+            Returns:
+                The rows of RGBA pixels.
+
+            """
+            frame = CountedFrame(read(target))
+            count()
+
+            return frame
+
+        def counted_image(
+                pixels: bytes,
+                size: tuple[int, int],
+        ) -> 'Image.Image':
+            """
+            Read a frame into a Pillow image being counted.
+
+            Returns:
+                The frame, as an image.
+
+            """
+            image = gif_image(pixels, size)
+            images.append(weakref.ref(image))
+            count()
+
+            return image
+
+        with (
+                tempfile.TemporaryDirectory() as directory,
+                mock.patch(
+                    'cubing_algs.display.gl.api.has_pillow',
+                    return_value=pillow,
+                ),
+                mock.patch(
+                    'cubing_algs.display.gl.encode.gif_image', counted_image,
+                ),
+                mock.patch.object(OffscreenTarget, 'read', counted_read),
+        ):
+            animate(
+                VCube(), moves, Path(directory) / 'out.gif',
+                Presentation(image_size=32), QUICK,
+            )
+
+        return peak
+
+    def test_the_frames_alive_at_once_are_bounded(self) -> None:
+        """Test that a long algorithm holds no more frames than a short."""
+        for pillow in (True, False):
+            if pillow and not has_pillow():
+                continue
+
+            with self.subTest(pillow=pillow):
+                short = self.peak_of_frames("R U R' U'", pillow=pillow)
+                long = self.peak_of_frames("R U R' U' " * 10, pillow=pillow)
+
+                self.assertEqual(short, long)
+                self.assertLessEqual(long, 3)
 
     def test_a_gif_comes_out(self) -> None:
         """Test that an algorithm is written as a single animation."""

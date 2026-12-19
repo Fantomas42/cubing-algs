@@ -13,6 +13,8 @@ animation with no Pillow around comes out as a series of PNG frames.
 import io
 import struct
 import zlib
+from collections.abc import Callable
+from collections.abc import Iterable
 from collections.abc import Sequence
 from importlib.util import find_spec
 from pathlib import Path
@@ -181,7 +183,29 @@ def gif_image(pixels: bytes, size: tuple[int, int]) -> 'Image.Image':
     )
 
 
-def gif_palette(images: Sequence['Image.Image']) -> 'Image.Image':
+def gif_sample(image: 'Image.Image') -> 'Image.Image':
+    """
+    Sample a frame down to what the choice of a palette needs of it.
+
+    To the nearest neighbour, so that no color is invented by the
+    resizing: what a palette needs is the colors of an image, not its
+    shape.
+
+    Args:
+        image: The frame, with its alpha channel.
+
+    Returns:
+        The sample, whose size is the same whatever the one of the frame.
+
+    """
+    from PIL import Image
+
+    return image.convert('RGB').resize(
+        (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE), Image.Resampling.NEAREST,
+    )
+
+
+def gif_palette(samples: Sequence['Image.Image']) -> 'Image.Image':
     """
     Pick the one palette the whole animation is drawn with.
 
@@ -191,12 +215,8 @@ def gif_palette(images: Sequence['Image.Image']) -> 'Image.Image':
     every frame, not from the first one alone, since a rotation brings
     faces into view that were nowhere to be seen at the start.
 
-    The frames are sampled down first, to the nearest neighbour so that
-    no color is invented by the resizing: what a palette needs is the
-    colors of an image, not its shape.
-
     Args:
-        images: The frames of the animation.
+        samples: The frames of the animation, each one sampled down.
 
     Returns:
         A paletted image, to be handed to ``quantize()`` as a reference.
@@ -204,14 +224,8 @@ def gif_palette(images: Sequence['Image.Image']) -> 'Image.Image':
     """
     from PIL import Image
 
-    size = (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE)
-    mosaic = Image.new('RGB', (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE * len(images)))
-
-    samples = convert_runs(
-        lambda image: image.convert('RGB').resize(
-            size, Image.Resampling.NEAREST,
-        ),
-        images,
+    mosaic = Image.new(
+        'RGB', (GIF_SAMPLE_SIZE, GIF_SAMPLE_SIZE * len(samples)),
     )
 
     for index, sample in enumerate(samples):
@@ -258,7 +272,7 @@ def gif_frame(
 
 
 def encode_gif(
-        frames: Sequence[bytes],
+        frames: Callable[[], Iterable[bytes]],
         size: tuple[int, int],
         *,
         playback: Playback = DEFAULT_PLAYBACK,
@@ -270,11 +284,17 @@ def encode_gif(
     starts from and the one it ends on costs no frame at all: the two of
     them are simply shown longer than the rest.
 
+    The frames are read twice, once to pick the palette they share and
+    once to be converted to it, so that none of them has to be kept with
+    its alpha channel. Pillow still holds every converted one until the
+    file is written, about a byte per pixel.
+
     A frame coming several times in a row, as the same object, is
-    converted once: a cube at rest weighs one image here as well.
+    converted once a pass.
 
     Args:
-        frames: The frames, each one rows of RGBA pixels.
+        frames: What gives the frames, each one rows of RGBA pixels. It
+            is called once per reading, and gives the same ones back.
         size: Width and height of the images, in pixels.
         playback: How the animation runs: frame rate, how long the first
             and the last frame are held, and how many times it plays.
@@ -290,24 +310,29 @@ def encode_gif(
     if not has_pillow():
         raise ImportError(PILLOW_MISSING)
 
-    if not frames:
+    samples = list(convert_runs(
+        lambda frame: gif_sample(gif_image(frame, size)), frames(),
+    ))
+
+    if not samples:
         msg = 'An animation needs at least one frame'
         raise ValueError(msg)
 
-    read = convert_runs(lambda frame: gif_image(frame, size), frames)
-    palette = gif_palette(read)
-    images = convert_runs(lambda image: gif_frame(image, palette), read)
+    palette = gif_palette(samples)
+    images = convert_runs(
+        lambda frame: gif_frame(gif_image(frame, size), palette), frames(),
+    )
 
     buffer = io.BytesIO()
 
-    images[0].save(
+    next(images).save(
         buffer,
         format='GIF',
         save_all=True,
-        append_images=images[1:],
+        append_images=images,
         duration=[
             round(seconds * MILLISECONDS)
-            for seconds in playback.durations(len(images))
+            for seconds in playback.durations(len(samples))
         ],
         loop=playback.loop,
         disposal=GIF_DISPOSAL_BACKGROUND,
@@ -319,7 +344,7 @@ def encode_gif(
 
 def write_gif(
         path: str | Path,
-        frames: Sequence[bytes],
+        frames: Callable[[], Iterable[bytes]],
         size: tuple[int, int],
         *,
         playback: Playback = DEFAULT_PLAYBACK,
@@ -332,7 +357,8 @@ def write_gif(
 
     Args:
         path: Destination of the file.
-        frames: The frames, each one rows of RGBA pixels.
+        frames: What gives the frames, each one rows of RGBA pixels. It
+            is called once per reading, and gives the same ones back.
         size: Width and height of the images, in pixels.
         playback: How the animation runs: frame rate, how long the first
             and the last frame are held, and how many times it plays.
@@ -351,7 +377,7 @@ def write_gif(
 
 def write_frames(
         path: str | Path,
-        frames: Sequence[bytes],
+        frames: Iterable[bytes],
         size: tuple[int, int],
 ) -> list[Path]:
     """
@@ -359,7 +385,8 @@ def write_frames(
 
     What an animation falls back to when Pillow is missing: the frames
     are numbered next to the file the GIF would have been, and whatever
-    encoder the caller has at hand can assemble them.
+    encoder the caller has at hand can assemble them. Each one is written
+    before the next one is read.
 
     Args:
         path: Destination the GIF would have been written to. Its stem

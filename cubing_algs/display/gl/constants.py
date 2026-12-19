@@ -19,6 +19,7 @@ from typing import NamedTuple
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
     from collections.abc import Iterable
+    from collections.abc import Iterator
 
 # Minimum OpenGL version required by the shaders, as a version code
 # (3.3 core). Chosen because it is the lowest version supporting
@@ -324,9 +325,13 @@ def blended(start: object, end: object, share: float) -> object:
 def convert_runs[Source, Result](
         convert: 'Callable[[Source], Result]',
         items: 'Iterable[Source]',
-) -> list[Result]:
+) -> 'Iterator[Result]':
     """
     Convert a series of items, a run of the same one only once.
+
+    Each item is converted when its result is asked for, and nothing is
+    kept past the run it belongs to: how long the series is costs no
+    memory.
 
     A cube at rest hands the very same scene over, frame after frame:
     the entries of such a run share one result, so that a rest costs
@@ -339,22 +344,17 @@ def convert_runs[Source, Result](
         convert: What turns an item into its result.
         items: The items to convert, in order.
 
-    Returns:
+    Yields:
         One result per item, in order.
 
     """
-    results: list[Result] = []
-    previous: Source | None = None
+    run: tuple[Source, Result] | None = None
 
     for item in items:
-        if results and item is previous:
-            results.append(results[-1])
-        else:
-            results.append(convert(item))
+        if run is None or item is not run[0]:
+            run = (item, convert(item))
 
-        previous = item
-
-    return results
+        yield run[1]
 
 
 @dataclass(frozen=True, slots=True)

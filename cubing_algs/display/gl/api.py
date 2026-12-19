@@ -90,13 +90,16 @@ def animate(
     included, only reaches the GIF: what a PNG frame lasts is for the
     encoder assembling them to say.
 
-    Every frame is held in memory until the file is written, and nothing
-    bounds it. Writing a GIF takes about ten bytes per pixel and per
-    frame where something turns: 2.5 MiB a frame at 512 pixels, 10 MiB
-    at 1024, hence some 60 and 250 MiB per second of turning at 25
-    frames per second. A cube at rest is drawn once however long it
-    rests, and costs about 50 KiB a frame whatever the size of the
-    image, 1.2 MiB per second.
+    The frames are encoded as they are drawn, a couple of them being held
+    at once. A GIF draws the animation twice, once to pick the colors it
+    is painted with and once to write it, and Pillow holds the reduced
+    frames until the file is written, about a byte per pixel wherever
+    something turns: 0.3 MiB a frame at 512 pixels, 1.2 MiB at 1024,
+    hence some 8 and 30 MiB per second of turning at 25 frames per
+    second. A cube at rest is drawn once a pass however long it rests,
+    and costs about 25 KiB a frame whatever the size of the image, 0.6
+    MiB per second. The PNG files take nothing that grows with the
+    length of the animation but the scenes to draw.
 
     Args:
         cube: The cube to play the algorithm on.
@@ -116,15 +119,14 @@ def animate(
         cube, moves, presentation, duration=playback.duration,
     )
 
-    frames = render_frames(
-        animation.play(playback.frame_rate),
-        presentation.camera(animation.geometry.radius),
-        presentation,
-    )
+    with render_frames(
+            animation.play(playback.frame_rate),
+            presentation.camera(animation.geometry.radius),
+            presentation,
+    ) as frames:
+        if not has_pillow():
+            return write_frames(path, frames(), presentation.size)
 
-    if not has_pillow():
-        return write_frames(path, frames, presentation.size)
-
-    return [
-        write_gif(path, frames, presentation.size, playback=playback),
-    ]
+        return [
+            write_gif(path, frames, presentation.size, playback=playback),
+        ]

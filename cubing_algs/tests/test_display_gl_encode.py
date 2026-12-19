@@ -245,7 +245,7 @@ class TestEncodeGif(unittest.TestCase):
     def test_signature(self) -> None:
         """Test that the file starts with the GIF signature."""
         data = encode_gif(
-            [RED_FRAME, BLUE_FRAME], FRAME_SIZE, playback=PLAIN,
+            lambda: [RED_FRAME, BLUE_FRAME], FRAME_SIZE, playback=PLAIN,
         )
 
         self.assertEqual(data[:6], GIF_SIGNATURE)
@@ -253,7 +253,9 @@ class TestEncodeGif(unittest.TestCase):
     def test_holds_every_frame(self) -> None:
         """Test that the animation keeps all of its frames."""
         data = encode_gif(
-            [RED_FRAME, BLUE_FRAME, RED_FRAME], FRAME_SIZE, playback=PLAIN,
+            lambda: [RED_FRAME, BLUE_FRAME, RED_FRAME],
+            FRAME_SIZE,
+            playback=PLAIN,
         )
 
         self.assertEqual(len(frames_of(data)), 3)
@@ -261,7 +263,7 @@ class TestEncodeGif(unittest.TestCase):
     def test_the_frame_rate_sets_the_delay(self) -> None:
         """Test that the duration of a frame follows the frame rate."""
         data = encode_gif(
-            [RED_FRAME],
+            lambda: [RED_FRAME],
             FRAME_SIZE,
             playback=Playback(frame_rate=10.0, hold_start=0.0, hold_end=0.0),
         )
@@ -271,7 +273,7 @@ class TestEncodeGif(unittest.TestCase):
     def test_both_ends_are_held(self) -> None:
         """Test that the first and the last frame are shown longer."""
         data = encode_gif(
-            [RED_FRAME, BLUE_FRAME, RED_FRAME],
+            lambda: [RED_FRAME, BLUE_FRAME, RED_FRAME],
             FRAME_SIZE,
             playback=Playback(
                 frame_rate=25.0, hold_start=0.8, hold_end=1.2,
@@ -286,7 +288,7 @@ class TestEncodeGif(unittest.TestCase):
     def test_a_rest_is_folded_into_one_frame_lasting_as_long(self) -> None:
         """Test that the frames of a cube standing still keep their time."""
         data = encode_gif(
-            [RED_FRAME, RED_FRAME, RED_FRAME, BLUE_FRAME],
+            lambda: [RED_FRAME, RED_FRAME, RED_FRAME, BLUE_FRAME],
             FRAME_SIZE,
             playback=PLAIN,
         )
@@ -302,7 +304,7 @@ class TestEncodeGif(unittest.TestCase):
         )
 
     def test_a_rest_is_converted_once(self) -> None:
-        """Test that a frame coming again and again is read only once."""
+        """Test that a frame coming again and again is read once a pass."""
         frames = [RED_FRAME] * 50 + [BLUE_FRAME] + [RED_FRAME] * 50
 
         with (
@@ -315,9 +317,10 @@ class TestEncodeGif(unittest.TestCase):
                     side_effect=gif_frame,
                 ) as reduced,
         ):
-            encode_gif(frames, FRAME_SIZE, playback=PLAIN)
+            encode_gif(lambda: frames, FRAME_SIZE, playback=PLAIN)
 
-        self.assertEqual(read.call_count, 3)
+        # Once for the palette, once for the image itself.
+        self.assertEqual(read.call_count, 6)
         self.assertEqual(reduced.call_count, 3)
 
     def test_a_shared_frame_changes_nothing_to_the_file(self) -> None:
@@ -328,14 +331,16 @@ class TestEncodeGif(unittest.TestCase):
 
         self.assertEqual(len({id(frame) for frame in apart}), len(apart))
         self.assertEqual(
-            encode_gif(shared, FRAME_SIZE, playback=playback),
-            encode_gif(apart, FRAME_SIZE, playback=playback),
+            encode_gif(lambda: shared, FRAME_SIZE, playback=playback),
+            encode_gif(lambda: apart, FRAME_SIZE, playback=playback),
         )
 
     def test_the_colors_of_the_frames_survive(self) -> None:
         """Test that a frame keeps the colors it was given."""
         first, second = frames_of(
-            encode_gif([RED_FRAME, BLUE_FRAME], FRAME_SIZE, playback=PLAIN),
+            encode_gif(
+                lambda: [RED_FRAME, BLUE_FRAME], FRAME_SIZE, playback=PLAIN,
+            ),
         )
 
         self.assertEqual(pixel_of(first, 'RGB', (0, 0)), (255, 0, 0))
@@ -344,7 +349,7 @@ class TestEncodeGif(unittest.TestCase):
     def test_the_background_stays_transparent(self) -> None:
         """Test that an empty pixel is not painted at all."""
         frame = frames_of(
-            encode_gif([RED_FRAME], FRAME_SIZE, playback=PLAIN),
+            encode_gif(lambda: [RED_FRAME], FRAME_SIZE, playback=PLAIN),
         )[0]
 
         # Pillow shrinks a palette that holds a handful of colors, and
@@ -358,7 +363,7 @@ class TestEncodeGif(unittest.TestCase):
         pixels = b'\x00\x00\xff\xff' * 2 + b'\xff\x00\x00\xff' * 2
 
         frame = frames_of(
-            encode_gif([pixels], FRAME_SIZE, playback=PLAIN),
+            encode_gif(lambda: [pixels], FRAME_SIZE, playback=PLAIN),
         )[0]
 
         # The last row read is the top one of the picture.
@@ -367,7 +372,7 @@ class TestEncodeGif(unittest.TestCase):
     def test_no_frame_is_rejected(self) -> None:
         """Test that an empty animation cannot be encoded."""
         with self.assertRaises(ValueError) as context:
-            encode_gif([], FRAME_SIZE, playback=PLAIN)
+            encode_gif(lambda: (), FRAME_SIZE, playback=PLAIN)
 
         self.assertIn('one frame', str(context.exception))
 
@@ -381,7 +386,7 @@ class TestWriteGif(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / 'out.gif'
             written = write_gif(
-                destination, [RED_FRAME, BLUE_FRAME], FRAME_SIZE,
+                destination, lambda: [RED_FRAME, BLUE_FRAME], FRAME_SIZE,
                 playback=PLAIN,
             )
 
@@ -401,6 +406,6 @@ class TestPillowMissing(unittest.TestCase):
                 ),
                 self.assertRaises(ImportError) as context,
         ):
-            encode_gif([RED_FRAME], FRAME_SIZE, playback=PLAIN)
+            encode_gif(lambda: [RED_FRAME], FRAME_SIZE, playback=PLAIN)
 
         self.assertIn('Pillow', str(context.exception))

@@ -13,8 +13,10 @@ framebuffer of a window and into an offscreen one, which is the whole
 point of the backend. moderngl is imported lazily, as everywhere else in
 this sub-module.
 """
+from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
+from contextlib import ExitStack
 from contextlib import contextmanager
 from dataclasses import dataclass
 from dataclasses import field
@@ -724,22 +726,29 @@ class OffscreenTarget:
                     attachment.release()
 
 
+@contextmanager
 def render_frames(
         scenes: Iterable[Scene],
         camera: OrbitCamera,
         presentation: Presentation = DEFAULT_PRESENTATION,
         *,
         context: 'moderngl.Context | None' = None,
-) -> list[bytes]:
+) -> Generator[Callable[[], Iterable[bytes]]]:
     """
     Render a series of scenes offscreen, and read the pixels back.
 
-    Every scene shares one context, one framebuffer and one program: a
-    headless context alone costs more than the whole animation it would
-    otherwise be created for.
+    What is entered is a function drawing the whole series, one frame at
+    a time as they are asked for: no frame is kept, and a reader needing
+    the series twice calls it twice rather than holding it.
+
+    Every scene of every pass shares one context, one framebuffer and
+    one program: a headless context alone costs more than the whole
+    animation it would otherwise be created for. They are released on
+    the way out, however far the reading went.
 
     A scene handed over several times in a row, as a cube at rest is, is
-    drawn and read once: its entries are the same ``bytes`` object.
+    drawn and read once a pass: its entries are the same ``bytes``
+    object.
 
     Args:
         scenes: The cubes to draw, all of the same geometry.
@@ -750,43 +759,45 @@ def render_frames(
         context: A context to draw with. A headless one is created, and
             released, when left out.
 
-    Returns:
-        One frame per scene, as rows of RGBA pixels, bottom row first.
+    Yields:
+        What draws the series: one frame per scene, as rows of RGBA
+        pixels, bottom row first.
 
     """
     ordered = list(scenes)
     if not ordered:
-        return []
-
-    owned = context is None
-    used = context or create_standalone_context()
+        yield lambda: ()
+        return
 
     look = presentation.look
 
-    target = OffscreenTarget.create(used, presentation.size, look.samples)
-    renderer = Renderer.create(used, ordered[0].geometry)
+    with ExitStack() as built:
+        if context is None:
+            context = create_standalone_context()
+            built.callback(context.release)
 
-    def draw(scene: Scene) -> bytes:
-        """
-        Draw one scene, and read its pixels back.
+        target = OffscreenTarget.create(
+            context, presentation.size, look.samples,
+        )
+        built.callback(target.release)
 
-        Returns:
-            The rows of RGBA pixels, bottom row first.
+        renderer = Renderer.create(context, ordered[0].geometry)
+        built.callback(renderer.release)
 
-        """
-        target.use()
-        renderer.draw(scene, camera, look, presentation.orientation)
+        def draw(scene: Scene) -> bytes:
+            """
+            Draw one scene, and read its pixels back.
 
-        return target.read()
+            Returns:
+                The rows of RGBA pixels, bottom row first.
 
-    try:
-        return convert_runs(draw, ordered)
-    finally:
-        renderer.release()
-        target.release()
+            """
+            target.use()
+            renderer.draw(scene, camera, look, presentation.orientation)
 
-        if owned:
-            used.release()
+            return target.read()
+
+        yield lambda: convert_runs(draw, ordered)
 
 
 def render_scene(
@@ -811,9 +822,9 @@ def render_scene(
         The rows of RGBA pixels, bottom row first.
 
     """
-    return render_frames(
-        [scene],
-        camera,
-        presentation,
-        context=context,
-    )[0]
+    with render_frames(
+            [scene], camera, presentation, context=context,
+    ) as frames:
+        pixels, = frames()
+
+    return pixels

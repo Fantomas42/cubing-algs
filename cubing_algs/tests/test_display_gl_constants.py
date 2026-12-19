@@ -43,7 +43,7 @@ class TestConvertRuns(unittest.TestCase):
 
             return list(item)
 
-        results = convert_runs(convert, [first, first, equal, first])
+        results = list(convert_runs(convert, [first, first, equal, first]))
 
         self.assertEqual(results, [[1], [1], [1], [1]])
         self.assertEqual(len(converted), 3)
@@ -53,11 +53,13 @@ class TestConvertRuns(unittest.TestCase):
 
     def test_none_is_an_item_like_any_other(self) -> None:
         """Test that a series may open on None."""
-        self.assertEqual(convert_runs(str, [None, None]), ['None', 'None'])
+        self.assertEqual(
+            list(convert_runs(str, [None, None])), ['None', 'None'],
+        )
 
     def test_nothing_gives_nothing(self) -> None:
         """Test that an empty series converts nothing."""
-        self.assertEqual(convert_runs(str, []), [])
+        self.assertEqual(list(convert_runs(str, [])), [])
 
 
 class TestClamp(unittest.TestCase):
