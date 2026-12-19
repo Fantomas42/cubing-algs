@@ -8,15 +8,16 @@ One entry of 92 moves was regenerated when setups were capped at 20 moves
 (SEC-004): a 20 moves setup now stands where a 21 moves one was found.
 """
 import json
-import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.structure import LONG_ALGO_MIN_SCORE
 from cubing_algs.structure import MAX_ACTION_LENGTH
 from cubing_algs.structure import MAX_SETUP_LENGTH
+from cubing_algs.structure import MoveIndex
 from cubing_algs.structure import Structure
 from cubing_algs.structure import build_move_index
 from cubing_algs.structure import build_structure
@@ -1876,22 +1877,80 @@ class CommutatorOnlyBranchTestCase(unittest.TestCase):
         self.assertEqual(structures[0].type, 'commutator')
 
 
+# MoveIndex is typed with lists, which a UserList is not
+# ruff: ignore[subclass-builtin]
+class CountingList(list[str]):
+    """Moves of an index, counting those the search reads."""
+
+    read = 0
+
+    def __getitem__(self, key: Any) -> Any:  # ruff: ignore[any-type]
+        """
+        Read one move, or a slice of them, and count them.
+
+        Returns:
+            What the list holds there.
+
+        """
+        item = super().__getitem__(key)
+        CountingList.read += len(item) if isinstance(key, slice) else 1
+        return item
+
+
+def count_moves_read(algo: Algorithm) -> int:
+    """
+    Count the moves the structure analysis of an algorithm reads.
+
+    Args:
+        algo: The algorithm to analyse, which must hold a structure.
+
+    Returns:
+        The moves read in the indexes of the algorithm and of its parts.
+
+    Raises:
+        AssertionError: If no structure is found.
+
+    """
+    def counting_index(algo: Algorithm) -> MoveIndex:
+        index = build_move_index(algo)
+        return index._replace(
+            moves=CountingList(index.moves),
+            inverses=CountingList(index.inverses),
+        )
+
+    CountingList.read = 0
+    with patch('cubing_algs.structure.build_move_index', counting_index):
+        if not algo.structure.total_structures:
+            msg = 'No structure found'
+            raise AssertionError(msg)
+
+    return CountingList.read
+
+
 class SearchBoundTestCase(unittest.TestCase):
     """The search of a position stops where no better score can follow."""
 
     def test_long_algorithms_are_analysed_in_linear_time(self) -> None:
-        """Thousands of moves take no more than a moment."""
-        # 20 s and 9 s when every occurrence was tried
-        for moves, repeat in (("R U R' U'", 4000), ('R2 U2', 2000)):
+        """
+        Twice the moves take about twice the work, not four times.
+
+        The work is counted, not timed: a loaded machine or the coverage
+        tracer changes the seconds, never the moves read. They grow by 2.2
+        and 2.3 here, and by 3.2 at least once MAX_ACTION_LENGTH no longer
+        bounds the conjugates, or the commutators.
+        """
+        # 2,000 then 4,000 moves, far beyond the longest action
+        for moves, repeat in (("R U R' U'", 500), ('R2 U2', 1000)):
             with self.subTest(moves=moves):
-                algo = Algorithm.parse_moves(f'{moves} ' * repeat)
+                short, long = (
+                    count_moves_read(
+                        Algorithm.parse_moves(f'{moves} ' * times),
+                    )
+                    for times in (repeat, repeat * 2)
+                )
 
-                start = time.perf_counter()
-                data = algo.structure
-                elapsed = time.perf_counter() - start
-
-                self.assertGreater(data.total_structures, 0)
-                self.assertLess(elapsed, 3.0)
+                self.assertGreater(short, 0)
+                self.assertLess(long / short, 2.75)
 
     def test_no_better_score_past_the_full_score_length(self) -> None:
         """Past that length, a longer action never scores higher."""

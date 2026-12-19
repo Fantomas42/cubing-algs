@@ -1,18 +1,73 @@
 """Tests for the budget of work shared by the expansions of a text."""
-import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from unittest.mock import patch
 
 from cubing_algs.budget import CURRENT_BUDGET
 from cubing_algs.budget import ExpansionBudget
 from cubing_algs.budget import expansion_budget
+from cubing_algs.commutator_conjugate import expand_bracket
 from cubing_algs.constants import MAX_COPIED_CHARS
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.constants import MAX_TEXT_COPIES
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.parenthesis import apply_multiplier
 from cubing_algs.parsing import parse_moves
+
+# Characters a text of up to 40,000 may have expanded. Written out, not
+# computed: raising the constants it comes from slows every refusal down
+COMMON_BUDGET = 320_000
+
+
+def count_expanded_chars(moves: str, *, trust_input: bool) -> int:
+    """
+    Count the characters expanded before a text is refused.
+
+    They are counted where they are read and copied, not where they are
+    spent: an expansion that no longer draws on the budget still counts.
+
+    Args:
+        moves: The text, which must be refused.
+        trust_input: Passed on to parse_moves.
+
+    Returns:
+        The characters expanded by the brackets and the groups.
+
+    Raises:
+        AssertionError: If the text is accepted.
+
+    """
+    expanded = 0
+
+    def counted_bracket(content: str) -> str:
+        nonlocal expanded
+        expanded += len(content)
+        return expand_bracket(content)
+
+    def counted_multiplier(content: str, multiplier: int) -> str:
+        nonlocal expanded
+        expanded += (len(content) + 1) * multiplier
+        return apply_multiplier(content, multiplier)
+
+    with (
+            patch(
+                'cubing_algs.commutator_conjugate.expand_bracket',
+                counted_bracket,
+            ),
+            patch(
+                'cubing_algs.parenthesis.apply_multiplier',
+                counted_multiplier,
+            ),
+    ):
+        try:
+            parse_moves(moves, trust_input=trust_input)
+        except CubingAlgsError:
+            return expanded
+
+    msg = f'Not refused, after { expanded } characters'
+    raise AssertionError(msg)
 
 
 class ExpansionBudgetTestCase(unittest.TestCase):
@@ -52,7 +107,13 @@ class SharedWorkTestCase(unittest.TestCase):
     """Tests for the work of a whole text, its inverted parts included."""
 
     def test_extreme_texts_are_refused_at_once(self) -> None:
-        """Test that no level nor bracket gets a budget of its own."""
+        """
+        Test that no level nor bracket gets a budget of its own.
+
+        The work is counted, not timed: a loaded machine or the coverage
+        tracer changes the seconds, never the characters. Without the
+        shared budget, these texts expand from 16 to 160 million of them.
+        """
         for name, moves in (
                 ('cancelled', '[' * 400 + '((R)9999)0' * 12 + ':]' * 400),
                 ('nested', '[U:' * 8000 + 'R' + ']' * 8000),
@@ -61,12 +122,12 @@ class SharedWorkTestCase(unittest.TestCase):
         ):
             for trust_input in (True, False):
                 with self.subTest(name=name, trust_input=trust_input):
-                    start = time.perf_counter()
-                    with self.assertRaises(CubingAlgsError):
-                        parse_moves(moves, trust_input=trust_input)
-                    elapsed = time.perf_counter() - start
+                    expanded = count_expanded_chars(
+                        moves, trust_input=trust_input,
+                    )
 
-                    self.assertLess(elapsed, 1.0)
+                    self.assertGreater(expanded, 0)
+                    self.assertLessEqual(expanded, COMMON_BUDGET)
 
     def test_reasonable_nesting_expands(self) -> None:
         """Test that nesting far beyond any real notation still expands."""
