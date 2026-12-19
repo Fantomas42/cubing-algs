@@ -124,8 +124,8 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 
 - The CI runs weekly, mypy and ruff block it, Dependabot watches the
   actions; the GL tests are skipped without the `opengl` extra.
-- The Python examples of the README are run by the tests, the GPU ones
-  compiled only.
+- The Python examples of the README are run by the tests and the outputs
+  they show compared with the real ones, the GPU ones compiled only.
 - The release checks the tag against `__version__`, tests the built
   wheels, and publishes from a separate job that can be run again.
 

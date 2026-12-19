@@ -41,17 +41,17 @@ from cubing_algs import Algorithm, VCube
 # Parse a classic algorithm
 sexy_move = Algorithm.parse_moves("R U R' U'")
 
-# Analyze it
-print(f"Moves: {sexy_move.metrics.htm} HTM")        # 4 HTM
-print(f"Pattern: {sexy_move.structure.compressed}") # [R, U] (commutator)
-print(f"Cycles: {sexy_move.cycles}")                # 6 (repeats 6 times to solve)
-print(f"Comfort: {sexy_move.ergonomics.ergonomic_rating}")  # Excellent
+# Analyze it: a commutator, back to the solved state after 6 repetitions
+print(f"Moves: {sexy_move.metrics.htm} HTM")         # Moves: 4 HTM
+print(f"Pattern: {sexy_move.structure.compressed}")  # Pattern: [R, U]
+print(f"Cycles: {sexy_move.cycles}")                 # Cycles: 6
+print(f"Comfort: {sexy_move.ergonomics.ergonomic_rating}")  # Comfort: Excellent
 
 # Test on virtual cube
 cube = VCube()
 cube.rotate(sexy_move)
 cube.show()  # Display the result
-print(f"Solved: {cube.is_solved}")  # False
+print(f"Solved: {cube.is_solved}")  # Solved: False
 
 # Find the shortest cross of a scramble
 from cubing_algs.masks import CROSS_TOP_MASK
@@ -242,25 +242,25 @@ from cubing_algs.parsing import parse_moves
 
 algo = parse_moves("R U R' U' R' F R2 U' R' U' R U R' F'")  # T-Perm
 
-# Access metrics
-print(algo.metrics._asdict())
-# {
-#   'pauses': 0,
-#   'rotations': 0,
-#   'outer_moves': 14,
-#   'inner_moves': 0,
-#   'htm': 14,
-#   'qtm': 16,
-#   'stm': 14,
-#   'etm': 14,
-#   'qstm': 16,
-#   'generators': ['R', 'U', 'F']
-# }
+# All the metrics
+for name, value in algo.metrics._asdict().items():
+    print(f"{name}: {value}")
+# pauses: 0
+# rotations: 0
+# outer_moves: 14
+# inner_moves: 0
+# htm: 14
+# qtm: 15
+# stm: 14
+# etm: 14
+# rtm: 0
+# qstm: 15
+# generators: ['R', 'U', 'F']
 
 # Individual metrics
-print(f"HTM: {algo.metrics.htm}")   # 14
-print(f"QTM: {algo.metrics.qtm}")   # 16
-print(f"Generators: {', '.join(algo.metrics.generators)}")  # R, U, F
+print(algo.metrics.htm)  # 14
+print(algo.metrics.qtm)  # 15
+print(', '.join(algo.metrics.generators))  # R, U, F
 ```
 
 **Metric definitions:**
@@ -288,7 +288,7 @@ from cubing_algs.parsing import parse_moves
 algo = parse_moves("R U R' U'")
 
 # Structure analysis - detect commutators and conjugates
-print(algo.structure.compressed)         # "[R, U]" (commutator notation)
+print(algo.structure.compressed)         # [R, U]
 print(algo.structure.commutator_count)   # 1
 print(algo.structure.conjugate_count)    # 0
 print(algo.structure.total_structures)   # 1
@@ -296,25 +296,32 @@ print(algo.structure.max_nesting_depth)  # 1
 
 # Impact analysis - spatial effects on cube
 impacts = algo.impacts()
-print(impacts.facelets_mobilized_count)     # Number of facelets that change position
-print(impacts.facelets_scrambled_percent)   # Fraction of movable facelets displaced
-print(impacts.facelets_face_mobility)       # Impact breakdown by face
+# Number of facelets that change position
+print(impacts.facelets_mobilized_count)  # 18
+# Fraction of movable facelets displaced
+print(impacts.facelets_scrambled_percent)  # 0.375
+# Impact breakdown by face
+print(impacts.facelets_face_mobility)
+# {'U': 5, 'R': 5, 'F': 3, 'D': 1, 'L': 1, 'B': 3}
 
-# Impact analysis on larger cubes
+# Impact analysis on larger cubes, here the facelets affected on a 5x5x5
 impacts_5x5 = algo.impacts(size=5)
-print(impacts_5x5.facelets_mobilized_count)  # Facelets affected on 5x5x5
+print(impacts_5x5.facelets_mobilized_count)  # 30
 
-# Ergonomics analysis - execution comfort
-print(algo.ergonomics.ergonomic_rating)     # Execution comfort, Excellent to Very Poor
-print(algo.ergonomics.estimated_execution_time)  # Estimated execution time, in seconds
-print(algo.ergonomics.regrip_count)         # Number of regrips needed
-print(algo.ergonomics.index_finger_moves)   # Moves of the index finger, as for each finger
+# Ergonomics analysis - execution comfort, from Excellent to Very Poor
+print(algo.ergonomics.ergonomic_rating)  # Excellent
+# Estimated execution time, in seconds
+print(round(algo.ergonomics.estimated_execution_time, 2))  # 0.58
+# Number of regrips needed
+print(algo.ergonomics.regrip_count)  # 0
+# Moves of the index finger, as for each finger
+print(algo.ergonomics.index_finger_moves)  # 2
 
-# Cycle analysis
-print(algo.cycles)  # 6 - How many repetitions return to solved state
+# Cycle analysis - how many repetitions return to solved state
+print(algo.cycles)  # 6
 
-# Minimum cube size
-print(algo.min_cube_size)  # 2 - Minimum cube size to execute this algorithm
+# Minimum cube size to execute this algorithm
+print(algo.min_cube_size)  # 2
 ```
 
 **Analysis use cases:**
@@ -376,11 +383,11 @@ print(scramble_3x3)
 
 # Generate scramble for 4x4x4 cube (includes wide moves)
 scramble_4x4 = scramble(4)
-print(scramble_4x4)  # Example: Rw U R D' Fw2 R' Uw F2 ...
+print(scramble_4x4)  # e.g. Rw U R D' Fw2 R' Uw F2 ...
 
 # Generate scramble for 6x6x6 cube (includes multi-layer moves)
 scramble_6x6 = scramble(6)
-print(scramble_6x6)  # Example: 3Rw F' 3Uw2 Fw R Bw' ...
+print(scramble_6x6)  # e.g. 3Rw F' 3Uw2 Fw R Bw' ...
 
 # Generate scramble with specific number of moves
 custom_scramble = scramble(3, iterations=20)
@@ -550,10 +557,10 @@ from cubing_algs import VCube
 from cubing_algs.masks import F2L_MASK
 from cubing_algs.parsing import parse_moves
 
-# Create a new solved cube
+# Create a new solved cube, in the default orientation
 cube = VCube()
-print(cube.is_solved)  # True
-print(cube.orientation)  # "UF" - default orientation
+print(cube.is_solved)    # True
+print(cube.orientation)  # UF
 
 # Apply moves
 cube.rotate("R U R' U'")
@@ -572,17 +579,23 @@ cube.show(mode='oll')              # OLL pattern visualization
 cube.show(palette='colorblind')    # Colorblind-friendly colors
 cube.show(mask=F2L_MASK)           # Highlight specific pieces
 
-# Get cube state
-print(cube.state)       # 54-character facelet string
-print(cube.orientation) # Current orientation (e.g., "UF")
-print(cube.history)     # List of all moves applied
+# Get cube state: 54-character facelet string
+print(cube.state)
+# LFBUUFFRLUUUBRRURRRUFFFUFFFDDRDDDDDDBLDLLLLLLRRUBBBBBB
+
+# Current orientation
+print(cube.orientation)  # UF
+
+# List of all moves applied
+print(cube.history)
+# ['R', 'U', "R'", "U'", 'F', 'R', 'U', "R'", "U'", "F'"]
 
 # Orientation features
 oriented = cube.oriented_copy('UB')  # Create copy with U top, B front
-print(oriented.orientation)  # "UB"
+print(oriented.orientation)  # UB
 
 moves = cube.compute_orientation_moves('DR')  # Calculate moves to get D top, R front
-print(moves)  # e.g., "x2 y"
+print(moves)  # x2 y
 
 # Create cube from specific state
 custom_cube = VCube("UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB")
@@ -713,12 +726,13 @@ from cubing_algs.masks import union_masks
 scrambled = VCube()
 scrambled.rotate("D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U")
 
-# The white cross, its edges aligned with the centers
+# The white cross, its edges aligned with the centers: not a fallback,
+# so no shorter cross exists
 algorithm, is_fallback = scrambled.to_partial_algorithm(
     VCube(), CROSS_TOP_MASK,
 )
 print(algorithm)    # L F' U R' U
-print(is_fallback)  # False: no shorter cross exists
+print(is_fallback)  # False
 
 # The yellow cross and a pair
 x_cross = union_masks(CROSS_BOTTOM_MASK, F2L_FR_MASK)
@@ -1066,8 +1080,8 @@ wide_sign = Move("r")
 rotation = Move("x")
 
 # Properties
-print(move.base_move)  # R
-print(move.modifier)   # ''
+print(move.base_move)       # R
+print(repr(move.modifier))  # ''
 
 # Checking move type
 print(move.is_rotation_move)   # False
@@ -1143,7 +1157,7 @@ from cubing_algs.transform.size import compress_moves
 
 algo = parse_moves("R U U U R' R R F F' F F")
 compressed = algo.transform(compress_moves)
-print(compressed)  # R U' R2 F2
+print(compressed)  # R U' R F2
 ```
 
 ### Changing the viewpoint of an algorithm
@@ -1154,7 +1168,7 @@ from cubing_algs.transform.offset import offset_y_moves
 
 algo = parse_moves("R U R' U'")
 y_rotated = algo.transform(offset_y_moves)
-print(y_rotated)  # F R F' R'
+print(y_rotated)  # F U F' U'
 ```
 
 ### De-gripping a fingertrick sequence
@@ -1165,7 +1179,7 @@ from cubing_algs.transform.degrip import degrip_y_moves
 
 algo = parse_moves("y F R U R' U' F'")
 degripped = algo.transform(degrip_y_moves)
-print(degripped)  # R F R F' R' y
+print(degripped)  # R B U B' U' R' y
 ```
 
 ### Working with commutators and patterns
@@ -1251,9 +1265,9 @@ test_scramble = scramble(3, iterations=15)
 test_cube.rotate(test_scramble)
 print(f"Applied scramble: {test_scramble}")
 
-# Apply algorithm and check result
+# Apply algorithm and check result, on the first 9 facelets
 test_cube.rotate(base_alg)
-print(f"Cube state after algorithm: {test_cube.state[:9]}...")  # First 9 facelets
+print(f"Cube state after algorithm: {test_cube.state[:9]}...")
 
 # Create conjugate setup
 setup = parse_moves("R U")
