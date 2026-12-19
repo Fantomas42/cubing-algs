@@ -9,7 +9,7 @@ This module handles expansion of:
 import re
 
 from cubing_algs.annotations import RegexPattern
-from cubing_algs.constants import MAX_COPIED_CHARS
+from cubing_algs.budget import expansion_budget
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.tokens import count_moves
@@ -100,6 +100,26 @@ def append_text(pieces: list[str], text: str) -> None:
         pieces.append(text)
 
 
+def join_group(texts: list[list[str]]) -> str:
+    """
+    Join what a group holds, the groups without modifier in it included.
+
+    The parentheses of these become spaces, as cleaning does, so that
+    their content never modifies what it follows.
+
+    Args:
+        texts: The pieces of the texts between the parentheses found from
+            the one opening the group to the one closing it.
+
+    Returns:
+        The content of the group, without any parenthesis.
+
+    """
+    parts = (''.join(pieces).strip() for pieces in texts)
+
+    return ' '.join(part for part in parts if part)
+
+
 def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
     """
     Expand parenthesis multipliers and inversions.
@@ -109,7 +129,8 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
     - (R U)' - invert (reverse and invert each move)
     - (R U)3' - repeat 3 times then invert
 
-    Parentheses without modifiers are left as-is (to be removed by cleaning).
+    Parentheses without modifiers are left as-is (to be removed by cleaning),
+    unless a group with a modifier holds them: it expands without them.
     Handles nested parentheses from inside out.
 
     The string is read once per kind of modifier, left to right: each
@@ -124,14 +145,15 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
     Raises:
         InvalidMoveError: If a multiplier is too long, if the
             multipliers add more than MAX_EXPANDED_MOVES moves, or if
-            the groups copy more text than MAX_COPIED_CHARS allows,
-            before they are expanded.
+            the groups copy more text than the budget of the whole text
+            allows, before they are expanded.
 
     Examples:
         "(R U R' U')3" -> "R U R' U' R U R' U' R U R' U'"
         "(R U)'" -> "U' R'"
         "(R U R' U')3'" -> "U R U' R' U R U' R' U R U' R'"
         "((R U)2)3" -> "R U R U R U R U R U R U" (6 times total)
+        "((R U) F)2" -> "R U F R U F"
 
     """
     if '(' not in moves:
@@ -140,58 +162,67 @@ def expand_parenthesis_multipliers_and_inversions(moves: str) -> str:
     result = moves
     # Moves added by the multipliers so far, net of those removed
     added = 0
-    # Characters copied by the groups so far, whatever becomes of them
-    copied = 0
-    max_copied = MAX_COPIED_CHARS * max(MAX_EXPANDED_MOVES, len(moves))
 
-    for pattern in MODIFIER_PASSES:
-        head, *rest = PARENTHESIS_PATTERN.split(result)
-        # The parentheses left as text, and the pieces of what follows each
-        parentheses = ['']
-        texts = [[head]]
+    with expansion_budget(moves) as budget:
+        for pattern in MODIFIER_PASSES:
+            # Only the last pass leaves no modifier unread inside a group
+            is_last_pass = pattern is MODIFIER_PASSES[-1]
+            head, *rest = PARENTHESIS_PATTERN.split(result)
+            # The parentheses left as text, the pieces of what follows each,
+            # and where the group that each one closes starts
+            parentheses = ['']
+            texts = [[head]]
+            starts: list[int | None] = [None]
+            # Where the groups still open start, the outermost first
+            opened: list[int] = []
 
-        for parenthesis, text in zip(rest[::2], rest[1::2], strict=True):
-            parentheses.append(parenthesis)
-            texts.append([text])
+            for parenthesis, text in zip(rest[::2], rest[1::2], strict=True):
+                start = None
+                if parenthesis == '(':
+                    opened.append(len(parentheses))
+                elif opened:
+                    start = opened.pop()
+                parentheses.append(parenthesis)
+                texts.append([text])
+                starts.append(start)
 
-            # Expanding a group may complete the modifier of the one before
-            while (
-                    parentheses[-2:] == ['(', ')']
-                    and (match := pattern.match(texts[-1][0]))
-            ):
-                del parentheses[-2:]
-                # A modifier not read yet is in the only piece
-                remainder = texts.pop()[0][match.end():]
-                content = ''.join(texts.pop()).strip()
-
-                multiplier = read_multiplier(match[1] or '1')
-                added += count_moves(content) * (multiplier - 1)
-                if added > MAX_EXPANDED_MOVES:
-                    msg = (
-                        f'Multipliers add more than { MAX_EXPANDED_MOVES } '
-                        'moves'
-                    )
-                    raise InvalidMoveError(msg)
-
-                copied += (len(content) + 1) * multiplier
-                if copied > max_copied:
-                    msg = f'Parentheses copy more than { max_copied } chars'
-                    raise InvalidMoveError(msg)
-
-                expanded = apply_multiplier(content, multiplier)
-                if match[2]:
-                    expanded = apply_inversion(expanded)
-                # A layer number stays the one of its move
-                if (
-                        MODIFIER_START.match(expanded)
-                        and not texts[-1][-1].endswith(' ')
+                # Expanding a group may complete the modifier of the one
+                # before
+                while (
+                        (start := starts[-1]) is not None
+                        and (is_last_pass or start == len(starts) - 2)
+                        and (match := pattern.match(texts[-1][0]))
                 ):
-                    expanded = f' { expanded }'
-                append_text(texts[-1], expanded + remainder)
+                    # A modifier not read yet is in the only piece
+                    remainder = texts[-1][0][match.end():]
+                    content = join_group(texts[start:-1])
+                    del parentheses[start:], texts[start:], starts[start:]
 
-        result = ''.join(
-            parenthesis + ''.join(pieces)
-            for parenthesis, pieces in zip(parentheses, texts, strict=True)
-        )
+                    multiplier = read_multiplier(match[1] or '1')
+                    added += count_moves(content) * (multiplier - 1)
+                    if added > MAX_EXPANDED_MOVES:
+                        msg = (
+                            'Multipliers add more than '
+                            f'{ MAX_EXPANDED_MOVES } moves'
+                        )
+                        raise InvalidMoveError(msg)
+
+                    budget.spend((len(content) + 1) * multiplier)
+
+                    expanded = apply_multiplier(content, multiplier)
+                    if match[2]:
+                        expanded = apply_inversion(expanded)
+                    # A layer number stays the one of its move
+                    if (
+                            MODIFIER_START.match(expanded)
+                            and not texts[-1][-1].endswith(' ')
+                    ):
+                        expanded = f' { expanded }'
+                    append_text(texts[-1], expanded + remainder)
+
+            result = ''.join(
+                parenthesis + ''.join(pieces)
+                for parenthesis, pieces in zip(parentheses, texts, strict=True)
+            )
 
     return result.strip()

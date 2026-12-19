@@ -23,11 +23,17 @@ MAX_CUBE_SIZE = 20
 # few characters must not expand into gigabytes.
 MAX_EXPANDED_MOVES = 10_000
 
-# Most characters the parentheses may copy while they expand, for each
-# move they may add, or for each character of a longer text: a content
-# holding no move copies without adding any, and a nested group copies
-# again at every level. A move and its time take a dozen characters.
+# Most characters the brackets and the parentheses of a text may read
+# and copy while they expand, all of them together, for each move they
+# may add: a content holding no move copies without adding any, and a
+# nested one copies again at every level. A move and its time take a
+# dozen characters.
 MAX_COPIED_CHARS = 32
+
+# Most times they may read and copy the whole of a text too long for the
+# bound above. Inverting timed moves is the slowest, about 2 microseconds
+# a character: 64 KiB are refused within a second.
+MAX_TEXT_COPIES = 8
 
 # Most pauses pause_moves(multiple=True) inserts between two moves:
 # past a few, another pause tells the reader nothing, and an unbounded

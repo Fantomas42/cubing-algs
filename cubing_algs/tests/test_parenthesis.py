@@ -422,6 +422,57 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
         self.assertEqual(result, "U' R'" * 8000)
         self.assertLess(elapsed, 1.0)
 
+    def test_groups_without_modifier_in_a_modified_one(self) -> None:
+        """Test that a group expands whatever groups it holds."""
+        for moves, expected in (
+                ('((R U) F)2', 'R U F R U F'),
+                ("(R (U))'", "U' R'"),
+                ('((R U)(F))2', 'R U F R U F'),
+                ('((R U))2', 'R U R U'),
+                ("((R U) F)2'", "F' U' R' F' U' R'"),
+                ('((((R) U)) F)2', 'R U F R U F'),
+                ("(((R)' U)2 (F))2", "R' U R' U F R' U R' U F"),
+                ('((R)(2U))2', 'R 2U R 2U'),
+                ('(())2 R', 'R'),
+        ):
+            for trust_input in (True, False):
+                with self.subTest(moves=moves, trust_input=trust_input):
+                    result = parse_moves(moves, trust_input=trust_input)
+
+                    self.assertEqual(str(result), expected)
+
+    def test_groups_without_modifier_on_their_own(self) -> None:
+        """Test that groups no modifier reaches are left to cleaning."""
+        for moves in ('(R U)', '((R U) F)', '(R)(U)', '((R U) F'):
+            with self.subTest(moves=moves):
+                result = expand_parenthesis_multipliers_and_inversions(moves)
+
+                self.assertEqual(result, moves)
+
+    def test_layer_number_before_a_group_without_modifier(self) -> None:
+        """Test that a group gives its moves no layer, held or not."""
+        for moves in ('3(U)', '(3(U))2'):
+            with self.subTest(moves=moves), self.assertRaises(
+                    InvalidMoveError,
+            ):
+                parse_moves(moves, trust_input=False)
+
+    def test_deep_groups_without_modifier(self) -> None:
+        """Test that the bare groups are removed once, however deep."""
+        depth = 16000
+        for modifier in ('', '2', "'"):
+            moves = f'{ "(" * depth }R{ ")" * depth }{ modifier }'
+
+            with self.subTest(modifier=modifier):
+                start = time.perf_counter()
+                result = parse_moves(moves, trust_input=False)
+                elapsed = time.perf_counter() - start
+
+                self.assertEqual(
+                    str(result), {'': 'R', '2': 'R R', "'": "R'"}[modifier],
+                )
+                self.assertLess(elapsed, 1.0)
+
     def test_groups_that_touch(self) -> None:
         """
         Test that what a group leaves never modifies what it follows.
@@ -445,9 +496,9 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
                 ("(R)2()1''", "R' R'"),
                 ("(R)()1'()1'2", 'R R'),
                 ("(R)(')1", "(R) '"),
-                ('((R)(2)1)3', '((R) 2)3'),
-                ('((R)(U)2)3', '((R)U U)3'),
-                ('((R U))2', '((R U))2'),
+                ('((R)(2)1)3', 'R 2 R 2 R 2'),
+                ('((R)(U)2)3', 'R U U R U U R U U'),
+                ('((R U))2', 'R U R U'),
                 ('R)2 (U', 'R)2 (U'),
         ):
             with self.subTest(moves=moves):

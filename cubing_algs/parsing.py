@@ -10,6 +10,7 @@ import re
 from collections.abc import Iterable
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.budget import expansion_budget
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
 from cubing_algs.constants import AUF_CHAR
 from cubing_algs.exceptions import InvalidMoveError
@@ -191,7 +192,8 @@ def parse_moves(
 
     Raises:
         InvalidMoveError: If trust_input is False and the input contains
-            invalid moves.
+            invalid moves, or if its brackets and parentheses expand
+            beyond MAX_EXPANDED_MOVES or the budget of the text.
 
     """
     if isinstance(raw_moves, Algorithm):
@@ -211,12 +213,16 @@ def parse_moves(
         # Before the expansions, whose patterns only read a plain quote
         raw_moves_str = raw_moves_str.translate(APOSTROPHE_CHARS)
 
-    # First expand commutators/conjugates so modifiers work on simple moves
-    expanded_moves = expand_commutators_and_conjugates(raw_moves_str)
-    # Then expand multipliers and inversions
-    expanded_moves = expand_parenthesis_multipliers_and_inversions(
-        expanded_moves,
-    )
+    expanded_moves = raw_moves_str
+    if '[' in raw_moves_str or '(' in raw_moves_str:
+        with expansion_budget(raw_moves_str):
+            # First expand commutators/conjugates so modifiers work on
+            # simple moves
+            expanded_moves = expand_commutators_and_conjugates(expanded_moves)
+            # Then expand multipliers and inversions
+            expanded_moves = expand_parenthesis_multipliers_and_inversions(
+                expanded_moves,
+            )
 
     if not trust_input:
         moves = split_moves(clean_moves(expanded_moves))

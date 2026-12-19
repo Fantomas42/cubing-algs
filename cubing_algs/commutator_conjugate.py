@@ -14,6 +14,7 @@ Examples:
 import re
 
 from cubing_algs.annotations import RegexPattern
+from cubing_algs.budget import expansion_budget
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidBracketError
 from cubing_algs.exceptions import InvalidMoveError
@@ -136,7 +137,9 @@ def expand_commutators_and_conjugates(moves: str) -> str:
         InvalidBracketError: If brackets are malformed.
         InvalidMoveError: If the brackets add more than MAX_EXPANDED_MOVES
             moves; each level doubling at most the moves of the one it
-            holds, the expansion stops before it grows any further.
+            holds, the expansion stops before it grows any further. Or
+            if the brackets read more than the budget of the whole text
+            allows, each level reading again all that it holds.
 
     """
     # The pieces of text of the brackets still open, the outermost first
@@ -146,28 +149,32 @@ def expand_commutators_and_conjugates(moves: str) -> str:
     # Moves added by the brackets so far
     added = 0
 
-    for match in BRACKET_PATTERN.finditer(moves):
-        stack[-1].append(moves[position:match.start()])
-        position = match.end()
+    with expansion_budget(moves) as budget:
+        for match in BRACKET_PATTERN.finditer(moves):
+            stack[-1].append(moves[position:match.start()])
+            position = match.end()
 
-        if match.group() == '[':
-            if stray_closing:
-                msg = f'Malformed bracket in { moves!r }'
-                raise InvalidBracketError(msg)
-            stack.append([])
-        elif len(stack) > 1:
-            content = ''.join(stack.pop())
-            expanded = expand_bracket(content)
-            added += count_moves(expanded) - count_moves(content)
-            if added > MAX_EXPANDED_MOVES:
-                msg = f'Brackets add more than { MAX_EXPANDED_MOVES } moves'
-                raise InvalidMoveError(msg)
-            stack[-1].append(f' { expanded } ')
-        else:
-            # A closing bracket that opens nothing is left as text,
-            # unless another bracket opens after it
-            stray_closing = True
-            stack[-1].append(']')
+            if match.group() == '[':
+                if stray_closing:
+                    msg = f'Malformed bracket in { moves!r }'
+                    raise InvalidBracketError(msg)
+                stack.append([])
+            elif len(stack) > 1:
+                content = ''.join(stack.pop())
+                budget.spend(len(content))
+                expanded = expand_bracket(content)
+                added += count_moves(expanded) - count_moves(content)
+                if added > MAX_EXPANDED_MOVES:
+                    msg = (
+                        f'Brackets add more than { MAX_EXPANDED_MOVES } moves'
+                    )
+                    raise InvalidMoveError(msg)
+                stack[-1].append(f' { expanded } ')
+            else:
+                # A closing bracket that opens nothing is left as text,
+                # unless another bracket opens after it
+                stray_closing = True
+                stack[-1].append(']')
 
     if len(stack) > 1:
         msg = f'Malformed bracket in { moves!r }'

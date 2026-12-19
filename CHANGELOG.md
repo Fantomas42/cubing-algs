@@ -96,13 +96,18 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   in logs and error messages, a move with two times (`@1@1`) is refused
   with `InvalidMoveError`, and the layer number opening a group no longer
   modifies what it follows: `R(2U)2` reads `R 2U 2U`, not `R2 U 2U`.
+  A group with a modifier may hold groups without any: `((R U) F)2`
+  reads `R U F R U F` instead of being refused.
 - `VCube`: `undo(0)` is a no-op, `to_algorithm` brings a rotated source
   back to UF, the facelets are checked before reaching kociemba,
   `check_moves` joins the logged moves with a space.
 - Bounded work: the cache of `Move` instances, the slopes of structure
   detection and the bracket expansion have a ceiling; parentheses are
   expanded without rescanning the text, and refused past a bound on the
-  characters they copy.
+  characters they copy. The brackets and the parentheses of a text share
+  this bound, 320,000 characters or 8 times the length of a longer text:
+  hundreds of nested brackets raise `InvalidMoveError` at once instead
+  of running for seconds.
 - `scramble_with_piece_constraints` holds every constraint, buffer pieces
   included, and raises `InvalidPieceSpecError` only when no cube
   satisfies them all; cycles are counted up to a whole cube rotation.
