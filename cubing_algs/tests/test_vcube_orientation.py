@@ -146,6 +146,78 @@ class EvenCubeOrientationTestCase(unittest.TestCase):
                 self.assertEqual(cube.orientation, 'DF')
 
 
+class EvenCubeEqualityTestCase(unittest.TestCase):
+    """Tests for the comparison of even cubes, however they are held."""
+
+    def test_same_state_by_other_moves(self) -> None:
+        """Two ways to the same state may hold the cube differently."""
+        for size, moves, other_moves in (
+                (2, 'R U', 'L x U'),
+                (4, '3Rw U', 'L x U'),
+                (6, '5Rw U', 'L x U'),
+        ):
+            with self.subTest(size=size):
+                cube = build_cube(size, moves)
+                other = build_cube(size, other_moves)
+
+                self.assertNotEqual(cube.orientation, other.orientation)
+                self.assertTrue(cube.is_equal(other))
+                self.assertTrue(cube.is_equal(other, strict=False))
+                self.assertTrue(other.is_equal(cube, strict=False))
+
+    def test_bare_state_of_a_turned_cube(self) -> None:
+        """A cube built from a state is equal to the cube it comes from."""
+        for size, scramble in SCRAMBLES.items():
+            bare = VCube(build_cube(size, scramble).state, size=size)
+            for orientation, moves in ORIENTATION_FACE_MOVES.items():
+                with self.subTest(size=size, orientation=orientation):
+                    cube = build_cube(size, f'{ scramble } { moves }')
+                    rebuilt = VCube(cube.state, size=size)
+
+                    for other in (bare, rebuilt):
+                        self.assertTrue(cube.is_equal(other, strict=False))
+                        self.assertTrue(other.is_equal(cube, strict=False))
+                    self.assertEqual(bare.is_equal(cube), not moves)
+
+    def test_different_cubes(self) -> None:
+        """Two scrambles stay different in every orientation."""
+        for size, scramble in SCRAMBLES.items():
+            cube = build_cube(size, scramble)
+            for orientation, moves in ORIENTATION_FACE_MOVES.items():
+                with self.subTest(size=size, orientation=orientation):
+                    other = build_cube(size, f'{ scramble } R { moves }')
+
+                    self.assertFalse(cube.is_equal(other, strict=False))
+                    self.assertFalse(other.is_equal(cube, strict=False))
+
+    def test_different_sizes(self) -> None:
+        """Cubes of different sizes are never equal."""
+        for size, other_size in ((2, 4), (4, 2), (2, 3), (3, 2)):
+            with self.subTest(size=size, other_size=other_size):
+                self.assertFalse(
+                    VCube(size=size).is_equal(
+                        VCube(size=other_size), strict=False,
+                    ),
+                )
+
+    def test_unchecked_state_which_cannot_be_turned(self) -> None:
+        """A state too short to be turned is still equal to itself."""
+        cube = VCube('UU', size=2, check=False)
+
+        self.assertTrue(cube.is_equal(cube.copy(), strict=False))
+
+    def test_cubes_are_left_as_they_are(self) -> None:
+        """The comparison turns neither of the cubes."""
+        cube = build_cube(4, SCRAMBLES[4])
+        other = build_cube(4, f'{ SCRAMBLES[4] } x y')
+        before = (other.state, other.orientation, list(other.history))
+
+        self.assertTrue(cube.is_equal(other, strict=False))
+        self.assertEqual(
+            (other.state, other.orientation, other.history), before,
+        )
+
+
 class BrokenCentersTestCase(unittest.TestCase):
     """Tests for an odd cube whose centers are not those of a cube."""
 

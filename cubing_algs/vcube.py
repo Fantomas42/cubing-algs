@@ -417,7 +417,9 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
 
         In strict mode, compares exact facelet states.
         In non-strict mode, reorients the other cube to match
-        this cube's orientation before comparing.
+        this cube's orientation before comparing. The state of a cube
+        without fixed centers does not tell how it is held: the other
+        cube is then compared in each of the 24 orientations.
 
         Args:
             other_cube: The cube to compare against.
@@ -428,12 +430,21 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             True if the cubes are equal according to the comparison mode.
 
         """
+        if self._state == other_cube.state:
+            return True
+
         if strict:
-            return self._state == other_cube.state
+            return False
 
-        oriented_copy = other_cube.oriented_copy(self.orientation)
+        orientations = (
+            (self.orientation, ) if self.has_fixed_centers
+            else ORIENTATION_FACE_MOVES
+        )
 
-        return self._state == oriented_copy.state
+        return any(
+            self._state == other_cube.oriented_copy(orientation).state
+            for orientation in orientations
+        )
 
     def rotate(
             self,
