@@ -1286,13 +1286,18 @@ This library is designed for both end-users and developers:
 
 **For developers:**
 - Comprehensive test suite with pytest
-- C extension source in `cubing_algs/extensions/rotate.c`
+- C extension sources in `cubing_algs/extensions/`: `partial.c`, `rotate.c`
+  and `twophase.c`, with the header `search_control.h`
 - Full type hints and docstrings throughout the codebase
 
 **Development commands:**
 ```bash
 # Install in development mode
 pip install -e .[dev,opengl]
+
+# Recompile the C extensions, after any change of their sources or header,
+# including a change of branch that modifies them
+pip install -e .
 
 # Run tests, failing under 100 % of coverage (needs an OpenGL context)
 pytest cubing_algs
