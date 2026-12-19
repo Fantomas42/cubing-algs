@@ -554,7 +554,7 @@ Track cube state and visualize the cube:
 
 ```python
 from cubing_algs import VCube
-from cubing_algs.masks import F2L_MASK
+from cubing_algs.display.masks import F2L_DISPLAY_MASK
 from cubing_algs.parsing import parse_moves
 
 # Create a new solved cube, in the default orientation
@@ -577,7 +577,7 @@ cube.show()
 cube.show(orientation='UB')        # View from different angle
 cube.show(mode='oll')              # OLL pattern visualization
 cube.show(palette='colorblind')    # Colorblind-friendly colors
-cube.show(mask=F2L_MASK)           # Highlight specific pieces
+cube.show(mask=F2L_DISPLAY_MASK)   # Highlight specific pieces
 
 # Get cube state: 54-character facelet string
 print(cube.state)

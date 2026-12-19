@@ -9,11 +9,11 @@ from cubing_algs.constants import OPPOSITE_FACES
 from cubing_algs.display.masks import AF2L_MASK
 from cubing_algs.display.masks import CLL_MASK
 from cubing_algs.display.masks import CLS_MASK
-from cubing_algs.display.masks import CMLL_MASK
+from cubing_algs.display.masks import CMLL_DISPLAY_MASK
 from cubing_algs.display.masks import COLL_MASK
 from cubing_algs.display.masks import CPLL_MASK
-from cubing_algs.display.masks import CROSS_BOTTOM_MASK
-from cubing_algs.display.masks import CROSS_TOP_MASK
+from cubing_algs.display.masks import CROSS_BOTTOM_DISPLAY_MASK
+from cubing_algs.display.masks import CROSS_TOP_DISPLAY_MASK
 from cubing_algs.display.masks import DIMMED_MASK
 from cubing_algs.display.masks import ELL_MASK
 from cubing_algs.display.masks import ELS_MASK
@@ -24,11 +24,11 @@ from cubing_algs.display.masks import EO_MASK
 from cubing_algs.display.masks import EO_SLICE_MASK
 from cubing_algs.display.masks import EOLL_MASK
 from cubing_algs.display.masks import EPLL_MASK
-from cubing_algs.display.masks import F2L_BL_MASK
-from cubing_algs.display.masks import F2L_BR_MASK
-from cubing_algs.display.masks import F2L_FL_MASK
-from cubing_algs.display.masks import F2L_FR_MASK
-from cubing_algs.display.masks import F2L_MASK
+from cubing_algs.display.masks import F2L_BL_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_BR_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_FL_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_FR_DISPLAY_MASK
 from cubing_algs.display.masks import HIDDEN_MASK
 from cubing_algs.display.masks import L6EO_MASK
 from cubing_algs.display.masks import L10P_MASK
@@ -36,15 +36,15 @@ from cubing_algs.display.masks import LL_MASK
 from cubing_algs.display.masks import LS_MASK
 from cubing_algs.display.masks import LS_OCLL_MASK
 from cubing_algs.display.masks import LS_OLL_MASK
-from cubing_algs.display.masks import LSE_MASK
+from cubing_algs.display.masks import LSE_DISPLAY_MASK
 from cubing_algs.display.masks import MASKED_MASK
 from cubing_algs.display.masks import NO_CENTER_MASK
 from cubing_algs.display.masks import NO_CORNER_MASK
 from cubing_algs.display.masks import NO_EDGE_MASK
 from cubing_algs.display.masks import OCLL_MASK
-from cubing_algs.display.masks import OLL_MASK
+from cubing_algs.display.masks import OLL_DISPLAY_MASK
 from cubing_algs.display.masks import ORIENTED_MASK
-from cubing_algs.display.masks import PLL_MASK
+from cubing_algs.display.masks import PLL_DISPLAY_MASK
 from cubing_algs.display.masks import VISIBLE_MASK
 from cubing_algs.display.masks import ZBLL_MASK
 from cubing_algs.display.masks import ZBLS_MASK
@@ -54,52 +54,52 @@ if TYPE_CHECKING:
 
 # ruff: disable[multiple-spaces-after-comma]
 MODE_CONFIGS: dict[str, tuple[POVDisplayMask, str, str]] = {
-    'll':           (LL_MASK,           'top', ''),
-    'oll':          (OLL_MASK,          'top', ''),
-    'ocll':         (OCLL_MASK,         'top', ''),
-    'pll':          (PLL_MASK,          'top', ''),
-    'cpll':         (CPLL_MASK,         'top', ''),
-    'epll':         (EPLL_MASK,         'top', ''),
-    'zbll':         (ZBLL_MASK,         'top', ''),
-    'cll':          (CLL_MASK,          'top', ''),
-    'coll':         (COLL_MASK,         'top', ''),
-    'ell':          (ELL_MASK,          'top', ''),
-    'eoll':         (EOLL_MASK,         'top', ''),
-    'ls':           (LS_MASK,           '',    ''),
-    'ls-oll':       (LS_OLL_MASK,       '',    ''),
-    'ls-ocll':      (LS_OCLL_MASK,      '',    ''),
-    'els':          (ELS_MASK,          '',    ''),
-    'zbls':         (ZBLS_MASK,         '',    ''),
+    'll':           (LL_MASK,                   'top', ''),
+    'oll':          (OLL_DISPLAY_MASK,          'top', ''),
+    'ocll':         (OCLL_MASK,                 'top', ''),
+    'pll':          (PLL_DISPLAY_MASK,          'top', ''),
+    'cpll':         (CPLL_MASK,                 'top', ''),
+    'epll':         (EPLL_MASK,                 'top', ''),
+    'zbll':         (ZBLL_MASK,                 'top', ''),
+    'cll':          (CLL_MASK,                  'top', ''),
+    'coll':         (COLL_MASK,                 'top', ''),
+    'ell':          (ELL_MASK,                  'top', ''),
+    'eoll':         (EOLL_MASK,                 'top', ''),
+    'ls':           (LS_MASK,                   '', ''),
+    'ls-oll':       (LS_OLL_MASK,               '', ''),
+    'ls-ocll':      (LS_OCLL_MASK,              '', ''),
+    'els':          (ELS_MASK,                  '', ''),
+    'zbls':         (ZBLS_MASK,                 '', ''),
     # vls / wvls show the same pieces as ls-oll / ls-ocll, so share the mask
-    'vls':          (LS_OLL_MASK,       '',    ''),
-    'wvls':         (LS_OCLL_MASK,      '',    ''),
-    'cls':          (CLS_MASK,          '',    ''),
-    'cross-top':    (CROSS_TOP_MASK,    '',    'cross_top_orientation'),
-    'cross-bottom': (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),
-    'cross':        (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),
-    'f2l':          (F2L_MASK,          '',    'f2l_orientation'),
-    'af2l':         (AF2L_MASK,         '',    'f2l_orientation'),
-    'f2l-fr':       (F2L_FR_MASK,       '',    ''),
-    'f2l-fl':       (F2L_FL_MASK,       '',    ''),
-    'f2l-br':       (F2L_BR_MASK,       '',    ''),
-    'f2l-bl':       (F2L_BL_MASK,       '',    ''),
-    'cmll':         (CMLL_MASK,         '',    ''),
-    'lse':          (LSE_MASK,          '',    ''),
-    'l6eo':         (L6EO_MASK,         '',    ''),
-    'l10p':         (L10P_MASK,         '',    ''),
-    'eo':           (EO_MASK,           '',    ''),
-    'eo-cross':     (EO_CROSS_MASK,     '',    ''),
-    'eo-line':      (EO_LINE_MASK,      '',    ''),
-    'eo-slice':     (EO_SLICE_MASK,     '',    ''),
-    'eo-edge':      (EO_EDGE_MASK,      '',    ''),
-    'visible':      (VISIBLE_MASK,      '',    ''),
-    'dimmed':       (DIMMED_MASK,       '',    ''),
-    'masked':       (MASKED_MASK,       '',    ''),
-    'oriented':     (ORIENTED_MASK,     '',    ''),
-    'hidden':       (HIDDEN_MASK,       '',    ''),
-    'no-center':    (NO_CENTER_MASK,    '',    ''),
-    'no-corner':    (NO_CORNER_MASK,    '',    ''),
-    'no-edge':      (NO_EDGE_MASK,      '',    ''),
+    'vls':          (LS_OLL_MASK,               '', ''),
+    'wvls':         (LS_OCLL_MASK,              '', ''),
+    'cls':          (CLS_MASK,                  '', ''),
+    'cross-top':    (CROSS_TOP_DISPLAY_MASK,    '', 'cross_top_orientation'),
+    'cross-bottom': (CROSS_BOTTOM_DISPLAY_MASK, '', 'cross_bottom_orientation'),
+    'cross':        (CROSS_BOTTOM_DISPLAY_MASK, '', 'cross_bottom_orientation'),
+    'f2l':          (F2L_DISPLAY_MASK,          '', 'f2l_orientation'),
+    'af2l':         (AF2L_MASK,                 '', 'f2l_orientation'),
+    'f2l-fr':       (F2L_FR_DISPLAY_MASK,       '', ''),
+    'f2l-fl':       (F2L_FL_DISPLAY_MASK,       '', ''),
+    'f2l-br':       (F2L_BR_DISPLAY_MASK,       '', ''),
+    'f2l-bl':       (F2L_BL_DISPLAY_MASK,       '', ''),
+    'cmll':         (CMLL_DISPLAY_MASK,         '', ''),
+    'lse':          (LSE_DISPLAY_MASK,          '', ''),
+    'l6eo':         (L6EO_MASK,                 '', ''),
+    'l10p':         (L10P_MASK,                 '', ''),
+    'eo':           (EO_MASK,                   '', ''),
+    'eo-cross':     (EO_CROSS_MASK,             '', ''),
+    'eo-line':      (EO_LINE_MASK,              '', ''),
+    'eo-slice':     (EO_SLICE_MASK,             '', ''),
+    'eo-edge':      (EO_EDGE_MASK,              '', ''),
+    'visible':      (VISIBLE_MASK,              '', ''),
+    'dimmed':       (DIMMED_MASK,               '', ''),
+    'masked':       (MASKED_MASK,               '', ''),
+    'oriented':     (ORIENTED_MASK,             '', ''),
+    'hidden':       (HIDDEN_MASK,               '', ''),
+    'no-center':    (NO_CENTER_MASK,            '', ''),
+    'no-corner':    (NO_CORNER_MASK,            '', ''),
+    'no-edge':      (NO_EDGE_MASK,              '', ''),
 }
 # ruff: enable[multiple-spaces-after-comma]
 

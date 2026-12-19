@@ -2,8 +2,8 @@
 """Demonstrate emoji facelet display mode for cube visualization."""
 from cubing_algs.annotations import CubeFacelets
 from cubing_algs.annotations import CubeMask
-from cubing_algs.display.masks import F2L_MASK
-from cubing_algs.display.masks import OLL_MASK
+from cubing_algs.display.masks import F2L_DISPLAY_MASK
+from cubing_algs.display.masks import OLL_DISPLAY_MASK
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.vcube import VCube
 
@@ -31,7 +31,7 @@ c = VCube()
 c.rotate("R U R' U' L F L' F' z2 F U F' R' F R U' R' F' R z2")
 
 c_hidden = VCube(
-    facelets_masked(SOLVED_FACELETS_3x3x3, F2L_MASK),
+    facelets_masked(SOLVED_FACELETS_3x3x3, F2L_DISPLAY_MASK),
     check=False,
 )
 
@@ -42,7 +42,7 @@ c.show()
 print()
 c.show(layout='linear')
 print()
-c.show(layout='linear', mask=OLL_MASK)
+c.show(layout='linear', mask=OLL_DISPLAY_MASK)
 print()
 c_hidden.show(layout='linear')
 
@@ -52,6 +52,6 @@ c.show(facelet='emoji')
 print()
 c.show(layout='linear', facelet='emoji')
 print()
-c.show(layout='linear', mask=OLL_MASK, facelet='emoji')
+c.show(layout='linear', mask=OLL_DISPLAY_MASK, facelet='emoji')
 print()
 c_hidden.show(layout='linear', facelet='emoji')

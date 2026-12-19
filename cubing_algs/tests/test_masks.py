@@ -1,7 +1,9 @@
 """Tests for binary mask operations."""
 import unittest
 
+from cubing_algs import masks
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.display import masks as display_masks
 from cubing_algs.masks import compute_algorithm_mask
 from cubing_algs.masks import compute_degripped_mask
 from cubing_algs.masks import intersection_masks
@@ -9,6 +11,21 @@ from cubing_algs.masks import negate_mask
 from cubing_algs.masks import union_masks
 from cubing_algs.solved_state import get_unique_facelets
 from cubing_algs.transform.degrip import degrip_moves
+
+
+class TestMaskNames(unittest.TestCase):
+    """Tests for the names of the two families of masks."""
+
+    def test_no_name_in_both_families(self) -> None:
+        """An analysis mask and a display mask never share a name."""
+        analysis, display = (
+            {name for name in vars(module) if name.endswith('_MASK')}
+            for module in (masks, display_masks)
+        )
+
+        self.assertIn('OLL_MASK', analysis)
+        self.assertIn('OCLL_MASK', display)
+        self.assertEqual(analysis & display, set())
 
 
 class TestBinaryMasks(unittest.TestCase):

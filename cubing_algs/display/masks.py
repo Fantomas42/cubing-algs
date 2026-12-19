@@ -1,6 +1,9 @@
 """
 Display masks for displaying different pieces.
 
+A display mask is named ``X_DISPLAY_MASK`` when ``cubing_algs.masks``
+holds an ``X_MASK``, the binary mask for analysis, and ``X_MASK`` otherwise.
+
 The OCLL, COLL, EOLL, CPLL, EPLL, ZBLL, LS, LS_OLL, LS_OCLL, ELS, ZBLS,
 CLS, EO, EO_LINE, EO_CROSS, L6EO and L10P masks are ported from the
 stickerings of cubing.js (``cube-like-stickerings.ts``), licensed under
@@ -24,7 +27,7 @@ HIDDEN_MASK: POVDisplayMask = '3' * 54
 
 ORIENTED_MASK: POVDisplayMask = '4' * 54
 
-CROSS_BOTTOM_MASK: POVDisplayMask = (
+CROSS_BOTTOM_DISPLAY_MASK: POVDisplayMask = (
     '222202222'
     '222202212'
     '222202212'
@@ -33,7 +36,7 @@ CROSS_BOTTOM_MASK: POVDisplayMask = (
     '222202212'
 )
 
-CROSS_TOP_MASK: POVDisplayMask = (
+CROSS_TOP_DISPLAY_MASK: POVDisplayMask = (
     '212111212'
     '212202222'
     '212202222'
@@ -42,7 +45,7 @@ CROSS_TOP_MASK: POVDisplayMask = (
     '212202222'
 )
 
-F2L_MASK: POVDisplayMask = (
+F2L_DISPLAY_MASK: POVDisplayMask = (
     '222222222'
     '222111111'
     '222111111'
@@ -51,7 +54,7 @@ F2L_MASK: POVDisplayMask = (
     '222111111'
 )
 
-F2L_FR_MASK: POVDisplayMask = (
+F2L_FR_DISPLAY_MASK: POVDisplayMask = (
     '222222222'
     '222112112'
     '222211211'
@@ -60,7 +63,7 @@ F2L_FR_MASK: POVDisplayMask = (
     '222222222'
 )
 
-F2L_FL_MASK: POVDisplayMask = (
+F2L_FL_DISPLAY_MASK: POVDisplayMask = (
     '222222222'
     '222222222'
     '222112112'
@@ -69,7 +72,7 @@ F2L_FL_MASK: POVDisplayMask = (
     '222222222'
 )
 
-F2L_BR_MASK: POVDisplayMask = (
+F2L_BR_DISPLAY_MASK: POVDisplayMask = (
     '222222222'
     '222211211'
     '222222222'
@@ -78,7 +81,7 @@ F2L_BR_MASK: POVDisplayMask = (
     '222112112'
 )
 
-F2L_BL_MASK: POVDisplayMask = (
+F2L_BL_DISPLAY_MASK: POVDisplayMask = (
     '222222222'
     '222222222'
     '222222222'
@@ -105,7 +108,7 @@ LL_MASK: POVDisplayMask = (
     '111000000'
 )
 
-OLL_MASK: POVDisplayMask = (
+OLL_DISPLAY_MASK: POVDisplayMask = (
     '111111111'
     '222000000'
     '222000000'
@@ -123,7 +126,7 @@ OCLL_MASK: POVDisplayMask = (
     '222000000'
 )
 
-PLL_MASK: POVDisplayMask = (
+PLL_DISPLAY_MASK: POVDisplayMask = (
     '000000000'
     '111000000'
     '111000000'
@@ -249,7 +252,7 @@ CLS_MASK: POVDisplayMask = (
     '222000000'
 )
 
-LSE_MASK: POVDisplayMask = (
+LSE_DISPLAY_MASK: POVDisplayMask = (
     '010111010'
     '010000000'
     '010010010'
@@ -258,7 +261,7 @@ LSE_MASK: POVDisplayMask = (
     '010010010'
 )
 
-CMLL_MASK: POVDisplayMask = (
+CMLL_DISPLAY_MASK: POVDisplayMask = (
     '121222121'
     '121000000'
     '121020020'

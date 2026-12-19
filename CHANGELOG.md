@@ -35,6 +35,13 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `FACE_CORNERS_INDEX` of `cubing_algs.constants` and
   `SOLVED_CUBIES_3x3x3` of `cubing_algs.solved_state`
   (`get_solved_cubies(3)` gives its value).
+- Eleven masks of `cubing_algs.display.masks` shared their name with a
+  mask of `cubing_algs.masks`, of another meaning, and are renamed, with
+  no alias: `CMLL_MASK`, `CROSS_BOTTOM_MASK`, `CROSS_TOP_MASK`,
+  `F2L_MASK`, `F2L_BL_MASK`, `F2L_BR_MASK`, `F2L_FL_MASK`,
+  `F2L_FR_MASK`, `LSE_MASK`, `OLL_MASK` and `PLL_MASK` become
+  `CMLL_DISPLAY_MASK`, `CROSS_BOTTOM_DISPLAY_MASK` and so on. Their
+  values do not change, nor do the names in `cubing_algs.masks`.
 
 ### Added
 
