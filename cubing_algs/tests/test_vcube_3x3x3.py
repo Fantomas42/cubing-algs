@@ -479,6 +479,26 @@ class VCubeTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
             "VCube('LUULUUFFFLBBRRRRRRUUUFFDFFDRRBDDBDDBFFRLLDLLDLLDUBBUBB')",
         )
 
+    def test_repr_recreates_the_cube(self) -> None:
+        """The repr evaluates to the same cube, whatever its size."""
+        for size in range(2, 8):
+            with self.subTest(size=size):
+                cube = VCube(size=size)
+                cube.rotate('F R U')
+
+                # ruff: ignore[eval]
+                recreated = eval(repr(cube), {'VCube': VCube})
+
+                self.assertEqual(recreated.size, size)
+                self.assertEqual(recreated.state, cube.state)
+
+    def test_repr_names_the_size_of_other_cubes(self) -> None:
+        """The size is in the repr of a cube that is not a 3x3x3."""
+        self.assertEqual(
+            repr(VCube(size=2)),
+            "VCube('UUUURRRRFFFFDDDDLLLLBBBB', size=2)",
+        )
+
 
 class VCubeOrientedCopyTestCase(unittest.TestCase):
     """Tests for oriented cube copying with different face configurations."""

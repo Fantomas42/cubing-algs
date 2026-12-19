@@ -1102,4 +1102,7 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             A Python expression that can recreate this VCube object.
 
         """
-        return f"VCube('{ self._state }')"
+        if self.size == DEFAULT_CUBE_SIZE:
+            return f"VCube('{ self._state }')"
+
+        return f"VCube('{ self._state }', size={ self.size })"

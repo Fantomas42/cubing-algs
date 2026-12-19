@@ -128,6 +128,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - `Algorithm.copy()` is twice as fast.
 - `cubies_suggested_approach` no longer tells "PLL case" of an
   algorithm that misorients the pieces it moves, such as Sune.
+- The `repr()` of a `VCube` that is not a 3x3x3 names its size: evaluated,
+  it gives back a cube of the same facelets instead of raising
+  `InvalidCubeStateError`.
 - `VCube.image()` and the GPU rendering draw an unknown facelet (`?`) in
   the color the terminal gives it, instead of raising `KeyError`.
 
