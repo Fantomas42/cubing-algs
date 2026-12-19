@@ -1358,6 +1358,12 @@ Thanks to their authors, whose pages are worth a visit:
   license found: aliases and groups of the OLL and PLL cases.
 - **[Ruwix](https://ruwix.com/the-rubiks-cube/rubiks-cube-patterns-algorithms/)**,
   no license found: the patterns of `cubing_algs/patterns.py`.
+- **[Dracula](https://github.com/dracula/dracula-theme)**,
+  © 2023 Dracula Theme, `MIT`: the colors of the `dracula` and `alucard`
+  palettes, taken from its two themes of the same names.
+- **[Solarized](https://github.com/altercation/solarized)**,
+  © 2011 Ethan Schoonover, `MIT`: the colors of the `solarized-dark` and
+  `solarized-light` palettes.
 - **Jared Ziegler**, contributor: the letters of the alphabet in
   `cubing_algs/patterns.py`.
 
