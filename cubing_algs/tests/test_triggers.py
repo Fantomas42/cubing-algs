@@ -9,6 +9,7 @@ from cubing_algs.triggers import TriggerMatch
 from cubing_algs.triggers import TriggerPattern
 from cubing_algs.triggers import TriggerVariation
 from cubing_algs.triggers import VariationKind
+from cubing_algs.vcube import VCube
 
 
 class TestTriggerPattern(unittest.TestCase):
@@ -102,6 +103,24 @@ class TestTriggerVariationKinds(unittest.TestCase):
         self.assertEqual(kinds["L' U' L U"], VariationKind.LEFTY)
         self.assertEqual(kinds["R' U' R U"], VariationKind.INVERSE)
         self.assertEqual(kinds["L U L' U'"], VariationKind.LEFTY)
+
+
+class TestTriggerDescriptions(unittest.TestCase):
+    """Test that the descriptions say what the moves do to a cube."""
+
+    def test_orientation_claims(self) -> None:
+        """Test the pieces a description says keep their orientation."""
+        for pattern in TRIGGER_PATTERNS:
+            cube = VCube()
+            cube.rotate(pattern.moves)
+            _, co, _, eo, _ = cube.cubies
+
+            with self.subTest(pattern=pattern.name):
+                if 'no orientation changes' in pattern.description:
+                    self.assertFalse(any(co))
+                    self.assertFalse(any(eo))
+                if 'no edge orientation changes' in pattern.description:
+                    self.assertFalse(any(eo))
 
 
 class TestTriggerMatch(unittest.TestCase):

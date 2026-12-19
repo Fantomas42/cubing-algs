@@ -54,8 +54,9 @@ Relationship with other transform modules:
         B  U  B' U'  y               (degripped, trailing y preserved)
 
     ``translate_moves`` handles a full orientation (possibly multi-rotation,
-    e.g. z2 or x y) applied to the whole algorithm at once.  It chains
-    offset calls through the degrip tables for each rotation in order.
+    e.g. z2 or x y) applied to the whole algorithm at once.  It composes
+    the offset tables of its rotations, in order, into a single table,
+    then renames every move through that table in one pass.
 
     ``translate_pov_moves`` walks an algorithm left-to-right and
     accumulates rotations as they appear, translating only the

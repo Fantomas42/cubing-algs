@@ -79,9 +79,9 @@ TRIGGER_PATTERNS = [
         aliases=['Cool Move', 'Sexy'],
         description=(
             'Pure commutator [R, U]. Cycles 4 corners (2 swaps) and 3 edges'
-            ' (one 3-cycle) with no orientation changes. Repeating 6 times'
-            ' returns to solved. The single most common trigger in CFOP,'
-            ' appearing in dozens of OLL and PLL algorithms.'
+            ' (one 3-cycle) with no edge orientation changes. Repeating'
+            ' 6 times returns to solved. The single most common trigger in'
+            ' CFOP, appearing in dozens of OLL and PLL algorithms.'
         ),
     ),
     TriggerPattern(
@@ -134,8 +134,8 @@ TRIGGER_PATTERNS = [
         aliases=['Su', 'Half Sune', 'Semi-Sexy', 'Homely'],
         description=(
             'First half of the Sune algorithm. Moves 5 corners and 5 edges'
-            ' in 5-cycles with no orientation changes, leaving the cube in'
-            ' an unsolved intermediate state. Recognized by the double U'
+            ' in 5-cycles with no edge orientation changes, leaving the cube'
+            ' in an unsolved intermediate state. Recognized by the double U'
             ' turns when combined with its complement to complete Sune.'
         ),
     ),
@@ -151,7 +151,7 @@ TRIGGER_PATTERNS = [
         aliases=['Sa', 'Half Sane', 'Su backwark'],
         description=(
             "U' mirror of Sune Trigger. Moves 5 corners and 5 edges "
-            'in 5-cycles with no orientation changes. Appears in OLL, '
+            'in 5-cycles with no edge orientation changes. Appears in OLL, '
             'and various ZZ last-layer algorithms.'
         ),
     ),
@@ -220,8 +220,8 @@ TRIGGER_PATTERNS = [
         aliases=['Triple Cool', 'Sexy Sexy Sexy'],
         description=(
             'Three consecutive Sexy Moves. Produces a pure corner permutation:'
-            ' 4 corners swap (2 two-cycles) with no orientation changes and'
-            ' all edges return to their original positions. Rarely used'
+            ' 4 corners swap (2 two-cycles) with no edge orientation changes'
+            ' and all edges return to their original positions. Rarely used'
             ' directly but illustrates the order-6 nature of the Sexy Move.'
         ),
     ),
@@ -331,9 +331,9 @@ TRIGGER_PATTERNS = [
         aliases=['Ne', 'Super', 'Double Extract', 'Long Pull'],
         description=(
             'Double-turn slot manipulation. Swaps 4 corners (2 two-cycles)'
-            ' and 2 edge pairs (2 two-cycles) with no orientation changes,'
-            ' making it self-inverse. Used in F2L when the slot piece needs'
-            ' to be rotated 180° before reinsertion.'
+            ' and 2 edge pairs (2 two-cycles) with no edge orientation'
+            ' changes, making it self-inverse. Used in F2L when the slot'
+            ' piece needs to be rotated 180° before reinsertion.'
         ),
     ),
 
