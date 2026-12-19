@@ -5,6 +5,7 @@ from typing import cast
 from unittest import mock
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_collection
 from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import SOLVED_CO
@@ -4021,6 +4022,79 @@ class TestComputeCubieComplexity(unittest.TestCase):
             approach,
             'Complex case - multi-stage solving approach recommended',
         )
+
+    def test_moved_and_misoriented_pieces(self) -> None:
+        """Test that moved pieces known misoriented are no PLL case."""
+        complexity, approach = compute_cubie_complexity(
+            3, 0, 3, 0, is_oriented=False,
+        )
+        self.assertEqual(complexity, 6)
+        self.assertEqual(
+            approach,
+            'Simple case - direct algorithms may be sufficient',
+        )
+
+    def test_moved_and_oriented_pieces(self) -> None:
+        """Test that moved pieces known oriented are a PLL case."""
+        self.assertEqual(
+            compute_cubie_complexity(3, 0, 3, 0, is_oriented=True),
+            compute_cubie_complexity(3, 0, 3, 0),
+        )
+
+
+class TestSuggestedApproach(unittest.TestCase):
+    """Test the approach suggested from an algorithm."""
+
+    PLL = 'PLL case - permutation only, use permutation algorithms'
+
+    def test_sune(self) -> None:
+        """Test that Sune, which twists the corners it moves, is no PLL."""
+        result = parse_moves("R U R' U R U2 R'").impacts()
+
+        self.assertEqual(
+            result.cubies_suggested_approach,
+            'Simple case - direct algorithms may be sufficient',
+        )
+        # Only the pieces misoriented in place are counted
+        self.assertEqual(result.cubies_corners_twisted, 0)
+        self.assertEqual(result.cubies_edges_flipped, 0)
+        self.assertEqual(result.cubies_complexity_score, 7)
+
+    def test_orientation_in_place(self) -> None:
+        """Test that pieces misoriented in place stay an OLL case."""
+        result = parse_moves(
+            "R U R' U R U2 R' L' U' L U' L' U2 L",
+        ).impacts()
+
+        self.assertEqual(
+            result.cubies_suggested_approach,
+            'OLL case - orientation only, use orientation algorithms',
+        )
+
+    def test_oll_algorithms(self) -> None:
+        """Test that no OLL algorithm is told permutation only."""
+        for case in get_collection('OLL').cases.values():
+            for algorithm in case.algorithms:
+                with self.subTest(case=case.name, algorithm=str(algorithm)):
+                    self.assertNotEqual(
+                        algorithm.impacts().cubies_suggested_approach,
+                        self.PLL,
+                    )
+
+    def test_pll_algorithms(self) -> None:
+        """
+        Test that every PLL algorithm is told permutation only.
+
+        The wide moves of some leave the cube rotated, which reads the
+        pieces of the last layer as misoriented.
+        """
+        for case in get_collection('PLL').cases.values():
+            for algorithm in case.algorithms:
+                with self.subTest(case=case.name, algorithm=str(algorithm)):
+                    self.assertEqual(
+                        algorithm.impacts().cubies_suggested_approach,
+                        self.PLL,
+                    )
 
 
 class TestOrientationInvariance(unittest.TestCase):

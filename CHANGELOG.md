@@ -126,6 +126,8 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - A case hands out a copy of its algorithms on every read: modifying one
   in place no longer changes the case for the whole process.
 - `Algorithm.copy()` is twice as fast.
+- `cubies_suggested_approach` no longer tells "PLL case" of an
+  algorithm that misorients the pieces it moves, such as Sune.
 - `VCube.image()` and the GPU rendering draw an unknown facelet (`?`) in
   the color the terminal gives it, instead of raising `KeyError`.
 

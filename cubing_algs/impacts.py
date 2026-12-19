@@ -1291,6 +1291,8 @@ def compute_cubie_complexity(
     corners_twisted: int,
     edges_moved: int,
     edges_flipped: int,
+    *,
+    is_oriented: bool | None = None,
 ) -> tuple[int, str]:
     """
     Compute complexity score and suggested solving approach.
@@ -1303,6 +1305,9 @@ def compute_cubie_complexity(
         corners_twisted: Number of corners in their home position but twisted.
         edges_moved: Number of edges out of place.
         edges_flipped: Number of edges in their home position but flipped.
+        is_oriented: Whether every piece is oriented, the moved ones
+            included. When None, it is read from the counts, which miss
+            the pieces both moved and misoriented.
 
     Returns:
         Tuple of (complexity_score, suggested_approach).
@@ -1310,9 +1315,12 @@ def compute_cubie_complexity(
     """
     complexity = corners_moved + corners_twisted + edges_moved + edges_flipped
 
+    if is_oriented is None:
+        is_oriented = corners_twisted == 0 and edges_flipped == 0
+
     if complexity == 0:
         approach = 'Solved state'
-    elif corners_twisted == 0 and edges_flipped == 0:
+    elif is_oriented:
         approach = 'PLL case - permutation only, use permutation algorithms'
     elif corners_moved == 0 and edges_moved == 0:
         approach = 'OLL case - orientation only, use orientation algorithms'
@@ -1442,11 +1450,17 @@ def compute_impacts(  # ruff: ignore[too-many-locals, too-many-statements]
         corner_cycles = find_permutation_cycles(cp)
         edge_cycles = find_permutation_cycles(ep)
 
+        # Held as at the start: the rotation left by wide and slice moves
+        # makes pieces read as misoriented
+        _cp, held_co, _ep, held_eo, _so = (
+            cubie_cube.oriented_copy('UF').cubies
+        )
         complexity_score, suggested_approach = compute_cubie_complexity(
             corners_moved,
             corners_twisted,
             edges_moved,
             edges_flipped,
+            is_oriented=held_co == SOLVED_CO and held_eo == SOLVED_EO,
         )
 
         corner_parity = compute_parity(cp)
