@@ -18,6 +18,7 @@ from cubing_algs.display.constants import EMOJIS
 from cubing_algs.display.constants import LAYOUT_METHODS
 from cubing_algs.display.effects import load_effect
 from cubing_algs.display.mode import ModeDisplay
+from cubing_algs.display.palettes import ansi_background_to_foreground
 from cubing_algs.display.palettes import load_palette
 from cubing_algs.display.styles import load_style
 
@@ -256,14 +257,14 @@ class VCubeDisplay(ModeDisplay):
 
         if self.facelet_type == 'compact':
             return (
-                f"\x1b{ face_color.split('\x1b')[1].replace('48', '38') }"
+                f'{ ansi_background_to_foreground(face_color) }'
                 f'◼︎ '
                 f'{ self.palette["reset"] }'
             )
 
         if self.facelet_type == 'condensed':
             return (
-                f'\x1b{ face_color.split("\x1b")[1].replace("48", "38") }'
+                f'{ ansi_background_to_foreground(face_color) }'
                 f'◼︎'
                 f'{ self.palette["reset"] }'
             )

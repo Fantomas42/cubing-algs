@@ -6,6 +6,7 @@ from unittest.mock import patch
 from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.display.constants import EMOJIS
+from cubing_algs.display.palettes import PALETTES
 from cubing_algs.display.vcube import VCubeDisplay
 from cubing_algs.display.vcube import color_support
 from cubing_algs.vcube import VCube
@@ -1403,6 +1404,45 @@ class TestVCubeDisplayFaceletTypes(unittest.TestCase):
         compact_printer = VCubeDisplay(self.cube, facelet_type='compact')
         compact_result = compact_printer.display_facelet('U')
         self.assertLess(len(result), len(compact_result))
+
+    @patch('cubing_algs.display.vcube.USE_COLORS', new=True)
+    def test_display_facelet_block_color(self) -> None:
+        """
+        A block is painted with the background of the lettered facelet,
+        whatever the palette, even when a channel contains 48.
+        """
+        facelets = (
+            *((face, mask, False) for face in FACE_ORDER for mask in '014'),
+            *((face, '1', True) for face in FACE_ORDER),
+            ('X', '1', False),
+            ('X', '1', True),
+        )
+
+        for palette in PALETTES:
+            lettered = VCubeDisplay(self.cube, palette)
+
+            for facelet_type in ('compact', 'condensed'):
+                printer = VCubeDisplay(
+                    self.cube, palette, facelet_type=facelet_type,
+                )
+
+                for facelet, mask, adjacent in facelets:
+                    with self.subTest(
+                            palette=palette, facelet_type=facelet_type,
+                            facelet=facelet, mask=mask, adjacent=adjacent,
+                    ):
+                        background = lettered.display_facelet(
+                            facelet, mask, adjacent=adjacent,
+                        ).split('m')[0]
+                        color = printer.display_facelet(
+                            facelet, mask, adjacent=adjacent,
+                        ).split('m')[0]
+
+                        self.assertTrue(background.startswith('\x1b[48;2;'))
+                        self.assertEqual(
+                            color,
+                            '\x1b[38;2;' + background[len('\x1b[48;2;'):],
+                        )
 
     @patch.dict(os.environ, {'TERM': 'xterm-256color'})
     @patch('cubing_algs.display.vcube.USE_COLORS', new=True)

@@ -16,6 +16,12 @@ ANSI_COLOR_PATTERN: RegexPattern = re.compile(
     r'\b([34]8);2;(\d+);(\d+);(\d+)',
 )
 
+# A 24-bit or numbered color in an ANSI sequence, matched with all its
+# parameters, for a channel of 48 not to be read as a background.
+ANSI_DOMAIN_PATTERN: RegexPattern = re.compile(
+    r'\b[34]8;(2;\d+;\d+;\d+|5;\d+)',
+)
+
 
 class FaceColorConfig(TypedDict):
     """
@@ -216,6 +222,25 @@ def ansi_background_to_hex(sequence: str) -> str:
             color = rgb_to_hex((int(red), int(green), int(blue)))
 
     return color
+
+
+def ansi_background_to_foreground(sequence: str) -> str:
+    """
+    Turn the background color that an ANSI sequence sets into a foreground.
+
+    Only the first escape code is kept, the one that sets the background
+    in what ``build_ansi_color()`` writes.
+
+    Args:
+        sequence: ANSI escape sequence, in one part or several.
+
+    Returns:
+        ANSI foreground color escape sequence.
+
+    """
+    escape_code = sequence.split('\x1b')[1]
+
+    return '\x1b' + ANSI_DOMAIN_PATTERN.sub(r'38;\1', escape_code)
 
 
 PALETTES: dict[str, PaletteConfig] = {

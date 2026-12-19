@@ -7,6 +7,7 @@ from cubing_algs.display.palettes import LOADED_PALETTES
 from cubing_algs.display.palettes import PALETTES
 from cubing_algs.display.palettes import FaceColorConfig
 from cubing_algs.display.palettes import PaletteConfig
+from cubing_algs.display.palettes import ansi_background_to_foreground
 from cubing_algs.display.palettes import ansi_background_to_hex
 from cubing_algs.display.palettes import background_hex_to_ansi
 from cubing_algs.display.palettes import build_ansi_color
@@ -343,6 +344,36 @@ class TestAnsiBackgroundToHex(unittest.TestCase):
         for name, sequence in cases:
             with self.subTest(name=name):
                 self.assertEqual(ansi_background_to_hex(sequence), '')
+
+
+class TestAnsiBackgroundToForeground(unittest.TestCase):
+    """Test the conversion of a background into a foreground."""
+
+    def test_only_the_domain_changes(self) -> None:
+        """Test that the channels and the numbers are left as they are."""
+        cases = (
+            (
+                'channels of 48',
+                '\x1b[48;2;48;148;248m\x1b[38;2;1;2;3m',
+                '\x1b[38;2;48;148;248m',
+            ),
+            (
+                'one sequence',
+                '\x1b[1;38;2;48;2;1;48;2;4;48;5m',
+                '\x1b[1;38;2;48;2;1;38;2;4;48;5m',
+            ),
+            (
+                'palette of 256 colors',
+                '\x1b[48;5;48m',
+                '\x1b[38;5;48m',
+            ),
+        )
+        for name, sequence, expected in cases:
+            with self.subTest(name=name):
+                self.assertEqual(
+                    ansi_background_to_foreground(sequence),
+                    expected,
+                )
 
 
 class TestRegisterPalette(unittest.TestCase):
