@@ -109,7 +109,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   back to UF, the facelets are checked before reaching kociemba,
   `check_moves` joins the logged moves with a space.
 - Bounded work: the cache of `Move` instances, the slopes of structure
-  detection and the bracket expansion have a ceiling; parentheses are
+  detection and the bracket expansion have a ceiling; the structure of
+  an algorithm is found in a time linear in its length, a commutator
+  whose second part is longer than 360 moves left out; parentheses are
   expanded without rescanning the text, and refused past a bound on the
   characters they copy. The brackets and the parentheses of a text share
   this bound, 320,000 characters or 8 times the length of a longer text:

@@ -8,11 +8,15 @@ One entry of 92 moves was regenerated when setups were capped at 20 moves
 (SEC-004): a 20 moves setup now stands where a 21 moves one was found.
 """
 import json
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.structure import LONG_ALGO_MIN_SCORE
+from cubing_algs.structure import MAX_ACTION_LENGTH
+from cubing_algs.structure import MAX_SETUP_LENGTH
 from cubing_algs.structure import Structure
 from cubing_algs.structure import build_move_index
 from cubing_algs.structure import build_structure
@@ -29,6 +33,7 @@ from cubing_algs.structure import count_all_structures
 from cubing_algs.structure import detect_move_cancellations
 from cubing_algs.structure import detect_structures
 from cubing_algs.structure import find_commutator
+from cubing_algs.structure import full_score_action_length
 from cubing_algs.structure import inverse_at
 from cubing_algs.structure import inverse_sequence
 from cubing_algs.structure import score_structure
@@ -1869,6 +1874,70 @@ class CommutatorOnlyBranchTestCase(unittest.TestCase):
 
         self.assertEqual(len(structures), 1)
         self.assertEqual(structures[0].type, 'commutator')
+
+
+class SearchBoundTestCase(unittest.TestCase):
+    """The search of a position stops where no better score can follow."""
+
+    def test_long_algorithms_are_analysed_in_linear_time(self) -> None:
+        """Thousands of moves take no more than a moment."""
+        # 20 s and 9 s when every occurrence was tried
+        for moves, repeat in (("R U R' U'", 4000), ('R2 U2', 2000)):
+            with self.subTest(moves=moves):
+                algo = Algorithm.parse_moves(f'{moves} ' * repeat)
+
+                start = time.perf_counter()
+                data = algo.structure
+                elapsed = time.perf_counter() - start
+
+                self.assertGreater(data.total_structures, 0)
+                self.assertLess(elapsed, 3.0)
+
+    def test_no_better_score_past_the_full_score_length(self) -> None:
+        """Past that length, a longer action never scores higher."""
+        for is_commutator in (True, False):
+            for setup_len in range(1, MAX_SETUP_LENGTH + 1):
+                with self.subTest(
+                        is_commutator=is_commutator, setup_len=setup_len,
+                ):
+                    scores = [
+                        score_structure(
+                            setup_len, action_len,
+                            is_commutator=is_commutator,
+                        )
+                        for action_len in range(
+                            full_score_action_length(setup_len),
+                            MAX_ACTION_LENGTH + 1,
+                        )
+                    ]
+
+                    self.assertEqual(scores, sorted(scores, reverse=True))
+
+    def test_no_conjugate_is_lost_to_the_longest_action(self) -> None:
+        """A longer conjugate scores under the minimum of long algorithms."""
+        self.assertLess(
+            score_structure(MAX_SETUP_LENGTH, MAX_ACTION_LENGTH + 1),
+            LONG_ALGO_MIN_SCORE,
+        )
+
+    def test_longest_commutator_action(self) -> None:
+        """Past the bound, a shorter conjugate stands for the commutator."""
+        for action_len, expected in (
+                (MAX_ACTION_LENGTH, ['commutator']),
+                (MAX_ACTION_LENGTH + 1, ['conjugate']),
+        ):
+            with self.subTest(action_len=action_len):
+                action = Algorithm.parse_moves(
+                    ' '.join(('U', 'D')[i % 2] for i in range(action_len)),
+                )
+                algo = Algorithm.parse_moves(
+                    f"R {action} R' {inverse_sequence(action)}",
+                )
+
+                self.assertEqual(
+                    [s.type for s in detect_structures(algo)],
+                    expected,
+                )
 
 
 class GoldenStructureTestCase(unittest.TestCase):

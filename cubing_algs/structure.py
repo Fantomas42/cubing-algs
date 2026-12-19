@@ -19,6 +19,7 @@ The module follows speedcubing conventions and the Beyer-Hardwick (BH)
 classification system for systematic algorithm analysis.
 """
 from bisect import bisect_left
+from bisect import bisect_right
 from typing import TYPE_CHECKING
 from typing import Literal
 from typing import NamedTuple
@@ -34,9 +35,12 @@ SCORE_MULTIPLIER = 100  # Multiplier to scale scores to readable range
 MIN_SETUP_LENGTH = 2  # Minimum setup length (allows pure commutators)
 SETUP_LENGTH_DIVISOR = 3  # Divisor for calculating max setup from algo length
 # Longest setup searched: past it a setup makes no cubing sense, and the
-# search, quadratic in the length of the algorithm for each setup length,
-# would grow with the cube of the length
+# search of each position would grow with the length of the algorithm
 MAX_SETUP_LENGTH = 20
+# Longest action searched, which keeps the search linear in the length of
+# the algorithm. No conjugate of a long algorithm is lost: with the longest
+# setup, a longer action scores under LONG_ALGO_MIN_SCORE
+MAX_ACTION_LENGTH = 360
 SHORT_ALGO_THRESHOLD = 6  # Threshold for "very short" algorithms
 MEDIUM_ALGO_THRESHOLD = 12  # Threshold for "medium" algorithms
 SHORT_ALGO_MIN_SCORE = 0.1  # Min score for short algorithms (very permissive)
@@ -525,6 +529,24 @@ def score_structure(
     return base
 
 
+def full_score_action_length(setup_len: int) -> int:
+    """
+    Return the action length past which no longer action scores higher.
+
+    From there the action weighs fully in score_structure and the setup is
+    no longer penalized: the score of a commutator is constant, the score
+    of a conjugate decreases.
+
+    Args:
+        setup_len: Length of the setup (A) part of the structure.
+
+    Returns:
+        The action length where the score stops growing.
+
+    """
+    return max(int(ACTION_WEIGHT_DIVISOR), setup_len)
+
+
 def find_conjugate(
     index: MoveIndex,
     start: int,
@@ -534,8 +556,9 @@ def find_conjugate(
     Find the best conjugate [A: B] = A B A' starting at the given position.
 
     For each setup length, only the positions holding the first move of
-    A' are tried as the end of B. On equal scores the shortest setup,
-    then the shortest action, wins.
+    A' are tried as the end of B, up to MAX_ACTION_LENGTH and to the first
+    match no longer action can outscore. On equal scores the shortest
+    setup, then the shortest action, wins.
 
     Args:
         index: The indexed algorithm to search
@@ -555,17 +578,22 @@ def find_conjugate(
             break
 
         setup_inv = inverse_at(index, start, setup_len)
-        occurrences = index.positions.get(setup_inv[0], [])
-        first = bisect_left(occurrences, start + setup_len + 1)
+        occurrences = index.positions.get(setup_inv[0])
+        action_start = start + setup_len
+        if occurrences is None or occurrences[-1] <= action_start:
+            continue
 
         # A' starts right after B, and must fit in the algorithm
-        for action_end in occurrences[first:]:
-            if action_end + setup_len > algo_len:
-                break
+        first = bisect_left(occurrences, action_start + 1)
+        last = bisect_right(
+            occurrences,
+            min(algo_len - setup_len, action_start + MAX_ACTION_LENGTH),
+        )
+        for action_end in occurrences[first:last]:
             if moves[action_end:action_end + setup_len] != setup_inv:
                 continue
 
-            action_len = action_end - start - setup_len
+            action_len = action_end - action_start
             score = score_structure(setup_len, action_len)
             if best is None or score > best.score:
                 best = Candidate(
@@ -577,6 +605,8 @@ def find_conjugate(
                     score=score,
                     is_pure=False,
                 )
+            if action_len >= full_score_action_length(setup_len):
+                break
 
     return best
 
@@ -590,8 +620,9 @@ def find_commutator(
     Find the best commutator [A, B] = A B A' B' at the given position.
 
     For each A length, only the positions holding the first move of A'
-    are tried as the end of B. On equal scores the shortest A, then the
-    shortest B, wins.
+    are tried as the end of B, up to MAX_ACTION_LENGTH and to the first
+    match no longer B can outscore. On equal scores the shortest A, then
+    the shortest B, wins.
 
     Args:
         index: The indexed algorithm to search
@@ -611,21 +642,22 @@ def find_commutator(
             break
 
         a_inv = inverse_at(index, start, a_len)
-        occurrences = index.positions.get(a_inv[0], [])
-        first = bisect_left(occurrences, start + a_len + 1)
+        occurrences = index.positions.get(a_inv[0])
+        b_start = start + a_len
+        if occurrences is None or occurrences[-1] <= b_start:
+            continue
 
         # A B A' B' must fit in the algorithm: the longest B is bounded
-        last_b_end = start + a_len + (algo_len - start - a_len * 2) // 2
+        first = bisect_left(occurrences, b_start + 1)
+        longest_b = min((algo_len - start - a_len * 2) // 2, MAX_ACTION_LENGTH)
+        last = bisect_right(occurrences, b_start + longest_b)
 
-        for b_end in occurrences[first:]:
-            if b_end > last_b_end:
-                break
-
-            b_len = b_end - start - a_len
+        for b_end in occurrences[first:last]:
+            b_len = b_end - b_start
             if (
                 moves[b_end:b_end + a_len] != a_inv or
                 moves[b_end + a_len:b_end + a_len + b_len] != inverse_at(
-                    index, start + a_len, b_len,
+                    index, b_start, b_len,
                 )
             ):
                 continue
@@ -647,6 +679,8 @@ def find_commutator(
                     score=score,
                     is_pure=is_pure,
                 )
+            if b_len >= full_score_action_length(a_len):
+                break
 
     return best
 
@@ -787,7 +821,7 @@ def detect_structures(
     ]
 
 
-def compress_recursive(  # ruff: ignore[complex-structure, too-many-branches]
+def compress_recursive(
     algo: 'Algorithm',
     structures: list[Structure],
     offset: int = 0,
@@ -809,16 +843,15 @@ def compress_recursive(  # ruff: ignore[complex-structure, too-many-branches]
     if structure_cache is None:
         structure_cache = {}
 
+    # On a shared start, the first structure of the list wins
+    by_start = {struct.start: struct for struct in reversed(structures)}
+
     result: list[str] = []
     i = 0
 
     while i < len(algo):
         # Find structure at current position (accounting for offset)
-        found = None
-        for struct in structures:
-            if struct.start == offset + i:
-                found = struct
-                break
+        found = by_start.get(offset + i)
 
         if found:
             # Recursively compress nested structures in setup and action
