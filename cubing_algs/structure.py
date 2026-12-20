@@ -38,9 +38,10 @@ SETUP_LENGTH_DIVISOR = 3  # Divisor for calculating max setup from algo length
 # search of each position would grow with the length of the algorithm
 MAX_SETUP_LENGTH = 20
 # Longest action searched, which keeps the search linear in the length of
-# the algorithm. No conjugate of a long algorithm is lost: with the longest
-# setup, a longer action scores under LONG_ALGO_MIN_SCORE
-MAX_ACTION_LENGTH = 360
+# the algorithm, and the work of each position small. Longer structures are
+# left out: the commutators, and the conjugates whose setup has 4 moves or
+# more; with a shorter setup, they score under LONG_ALGO_MIN_SCORE
+MAX_ACTION_LENGTH = 60
 SHORT_ALGO_THRESHOLD = 6  # Threshold for "very short" algorithms
 MEDIUM_ALGO_THRESHOLD = 12  # Threshold for "medium" algorithms
 SHORT_ALGO_MIN_SCORE = 0.1  # Min score for short algorithms (very permissive)

@@ -119,13 +119,14 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `check_moves` joins the logged moves with a space.
 - Bounded work: the cache of `Move` instances, the slopes of structure
   detection and the bracket expansion have a ceiling; the structure of
-  an algorithm is found in a time linear in its length, a commutator
-  whose second part is longer than 360 moves left out; parentheses are
-  expanded without rescanning the text, and refused past a bound on the
-  characters they copy. The brackets and the parentheses of a text share
-  this bound, 320,000 characters or 8 times the length of a longer text:
-  hundreds of nested brackets raise `InvalidMoveError` at once instead
-  of running for seconds.
+  an algorithm is found in a time linear in its length, a commutator or
+  a conjugate whose second part (`B` in `[A, B]` and `[A: B]`) is longer
+  than 60 moves left out; parentheses are expanded without rescanning the
+  text, and refused past a bound on the characters they copy. The
+  brackets and the parentheses of a text share this bound, 320,000
+  characters or 8 times the length of a longer text: hundreds of nested
+  brackets raise `InvalidMoveError` at once instead of running for
+  seconds.
 - `scramble_with_piece_constraints` holds every constraint, buffer pieces
   included, and raises `InvalidPieceSpecError` only when no cube
   satisfies them all; cycles are counted up to a whole cube rotation.

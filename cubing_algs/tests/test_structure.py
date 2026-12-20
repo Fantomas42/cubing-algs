@@ -4,8 +4,11 @@ Tests for algorithm structure analysis.
 The golden fixture was generated from the structure search it was
 rewritten from: the main algorithm of every case, random scrambles and
 random nested structures, analyzed by cubing_algs/structure.py at 3be3e6f.
-One entry of 92 moves was regenerated when setups were capped at 20 moves
-(SEC-004): a 20 moves setup now stands where a 21 moves one was found.
+Two entries were regenerated when the search was bounded (SEC-004). In one
+of 92 moves, setups being capped at 20 moves, a setup of 20 moves now stands
+where one of 21 was found. In one of 150 moves, actions being capped at 60
+moves, five structures stand where a single commutator was found, the second
+part of which had 74 moves.
 """
 import json
 import unittest
@@ -1500,6 +1503,58 @@ class ComputeStructureAdditionalTestCase(unittest.TestCase):
             self.assertLess(struct.coverage_ratio, 1.0)
             self.assertGreater(struct.uncovered_moves, 0)
 
+    def test_compute_structure_exact_statistics(self) -> None:
+        """
+        Test every statistic over two disjoint structures.
+
+        A free move stands before each structure, and nothing is equal
+        between the two: a sum, a product or a position taken for a mean
+        or a length gives another value.
+        """
+        algo = Algorithm.parse_moves("D F R U R' U' F' B R U F U U' R' U' F'")
+
+        struct = compute_structure(algo)
+        conjugate, commutator = struct.structures
+
+        self.assertEqual(struct.compressed, 'D [F: [R, U]] B [R U, F U]')
+        self.assertEqual((conjugate.start, conjugate.end), (1, 7))
+        self.assertEqual((commutator.start, commutator.end), (8, 16))
+
+        # The scores depend on the calibration, their mean does not
+        self.assertNotEqual(conjugate.score, commutator.score)
+        self.assertAlmostEqual(
+            struct.average_structure_score,
+            (conjugate.score + commutator.score) / 2,
+        )
+        self.assertEqual(
+            struct.best_structure_score,
+            max(conjugate.score, commutator.score),
+        )
+
+        # Setups F and R U, actions R U R' U' and F U
+        self.assertEqual(struct.shortest_setup_length, 1)
+        self.assertEqual(struct.longest_setup_length, 2)
+        self.assertEqual(struct.average_setup_length, 1.5)
+        self.assertEqual(struct.shortest_action_length, 2)
+        self.assertEqual(struct.longest_action_length, 4)
+        self.assertEqual(struct.average_action_length, 3.0)
+
+        # 6 and 8 moves out of 16
+        self.assertEqual(struct.average_move_count, 7.0)
+        self.assertEqual(struct.coverage_ratio, 14 / 16)
+        self.assertEqual(struct.uncovered_moves, 2)
+
+        self.assertEqual(struct.nested_conjugate_count, 1)
+        self.assertEqual(struct.simple_conjugate_count, 0)
+        self.assertEqual(struct.pure_commutator_count, 1)
+        self.assertEqual(struct.a9_commutator_count, 0)
+        # U U' between F U and its setup undone
+        self.assertEqual(struct.structures_with_cancellations, 1)
+
+        # 26 characters written for 38
+        self.assertEqual(struct.compressed_notation_char_length, 26)
+        self.assertAlmostEqual(struct.compression_ratio, 1 - 26 / 38)
+
     def test_compute_structure_multiple_structures_stats(self) -> None:
         """Test statistics with multiple structures."""
         algo = Algorithm.parse_moves("R U R' U' F D F' D'")
@@ -1935,9 +1990,10 @@ class SearchBoundTestCase(unittest.TestCase):
         Twice the moves take about twice the work, not four times.
 
         The work is counted, not timed: a loaded machine or the coverage
-        tracer changes the seconds, never the moves read. They grow by 2.2
-        and 2.3 here, and by 3.2 at least once MAX_ACTION_LENGTH no longer
-        bounds the conjugates, or the commutators.
+        tracer changes the seconds, never the moves read. They double here,
+        and grow by 3.9 at least on one of the two algorithms once
+        MAX_ACTION_LENGTH no longer bounds the conjugates, or the
+        commutators.
         """
         # 2,000 then 4,000 moves, far beyond the longest action
         for moves, repeat in (("R U R' U'", 500), ('R2 U2', 1000)):
@@ -1972,12 +2028,56 @@ class SearchBoundTestCase(unittest.TestCase):
 
                     self.assertEqual(scores, sorted(scores, reverse=True))
 
-    def test_no_conjugate_is_lost_to_the_longest_action(self) -> None:
-        """A longer conjugate scores under the minimum of long algorithms."""
-        self.assertLess(
-            score_structure(MAX_SETUP_LENGTH, MAX_ACTION_LENGTH + 1),
-            LONG_ALGO_MIN_SCORE,
+    def test_repeated_half_turns_cost_a_bounded_work(self) -> None:
+        """
+        The moves read for each move stay few on the costliest shape.
+
+        A half turn is its own inverse: A' is found everywhere, B' almost
+        never, and each trial compares the whole of B. The search reads
+        2,800 moves per move here, and 36,000 with actions of 360 moves.
+        """
+        algo = Algorithm.parse_moves('((R2)40 B)24')
+
+        self.assertLess(count_moves_read(algo) / len(algo), 5000)
+
+    def test_conjugates_lost_to_the_longest_action(self) -> None:
+        """
+        From a setup of 4 moves, the bound leaves good conjugates out.
+
+        With a shorter setup, a conjugate past the bound scores under the
+        minimum of long algorithms: nothing is lost.
+        """
+        self.assertEqual(
+            [
+                setup_len
+                for setup_len in range(1, MAX_SETUP_LENGTH + 1)
+                if score_structure(
+                    setup_len, MAX_ACTION_LENGTH + 1,
+                ) >= LONG_ALGO_MIN_SCORE
+            ],
+            list(range(4, MAX_SETUP_LENGTH + 1)),
         )
+
+    def test_longest_conjugate_action(self) -> None:
+        """Past the bound, the conjugate is no longer detected."""
+        setup = Algorithm.parse_moves('R U F L')
+        for action_len, expected in (
+                (MAX_ACTION_LENGTH, [(4, MAX_ACTION_LENGTH)]),
+                (MAX_ACTION_LENGTH + 1, []),
+        ):
+            with self.subTest(action_len=action_len):
+                action = ' '.join(('D', 'B')[i % 2] for i in range(action_len))
+                algo = Algorithm.parse_moves(
+                    f'{setup} {action} {inverse_sequence(setup)}',
+                )
+
+                self.assertEqual(
+                    [
+                        (len(s.setup), len(s.action))
+                        for s in detect_structures(algo)
+                    ],
+                    expected,
+                )
 
     def test_longest_commutator_action(self) -> None:
         """Past the bound, a shorter conjugate stands for the commutator."""

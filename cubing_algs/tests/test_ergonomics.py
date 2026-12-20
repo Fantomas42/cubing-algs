@@ -9,6 +9,7 @@ from cubing_algs.ergonomics import BASE_MOVE_TIME
 from cubing_algs.ergonomics import MOVE_DATA
 from cubing_algs.ergonomics import PAUSE_TIME
 from cubing_algs.ergonomics import REGRIP_TIME_PENALTY
+from cubing_algs.ergonomics import SCORE_WEIGHT_REGRIPS
 from cubing_algs.ergonomics import TRANSITION_PENALTIES
 from cubing_algs.ergonomics import VARIATION_FACTORS
 from cubing_algs.ergonomics import WEIGHT_THRESHOLD
@@ -918,6 +919,18 @@ class TestCalculateErgonomicScore(unittest.TestCase):
         score = calculate_ergonomic_score(score_inputs(alg))
         self.assertGreaterEqual(score, 0.0)
         self.assertLessEqual(score, 1.0)
+
+    def test_regrips_lower_the_score(self) -> None:
+        """Test that regrips cost their share of the moves."""
+        # Each of the three transitions is a regrip, out of four moves
+        inputs = score_inputs(Algorithm.parse_moves('R L R L'))
+        self.assertEqual((inputs.regrip_count, inputs.total_moves), (3, 4))
+
+        self.assertAlmostEqual(
+            calculate_ergonomic_score(inputs._replace(regrip_count=0))
+            - calculate_ergonomic_score(inputs),
+            SCORE_WEIGHT_REGRIPS * 3 / 4,
+        )
 
 
 class TestErgonomicScoreDesaturation(unittest.TestCase):

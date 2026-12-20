@@ -4,6 +4,14 @@ from typing import ClassVar
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.memory import MILLER_HARD_CHUNKS
+from cubing_algs.memory import WEIGHT_CHUNK
+from cubing_algs.memory import WEIGHT_FACE_FAMILIARITY
+from cubing_algs.memory import WEIGHT_FLOW
+from cubing_algs.memory import WEIGHT_LENGTH
+from cubing_algs.memory import WEIGHT_MOVE_FAMILIARITY
+from cubing_algs.memory import WEIGHT_REPETITION
+from cubing_algs.memory import WEIGHT_STRUCTURE
 from cubing_algs.memory import MemoryData
 from cubing_algs.memory import compute_chunk_score
 from cubing_algs.memory import compute_face_familiarity_score
@@ -79,6 +87,16 @@ class ChunkScoreTestCase(unittest.TestCase):
         score = compute_chunk_score(12, 1)
         self.assertLess(score, 0.15)
 
+    def test_each_chunk_beyond_miller_costs_the_same(self) -> None:
+        """The score goes on from the one of 9 chunks, step by step."""
+        at_limit, one_more, two_more = (
+            compute_chunk_score(MILLER_HARD_CHUNKS + extra, 1)
+            for extra in range(3)
+        )
+        self.assertGreater(two_more, 0.0)
+        self.assertGreater(at_limit, one_more)
+        self.assertAlmostEqual(at_limit - one_more, one_more - two_more)
+
     def test_variety_penalty(self) -> None:
         """More distinct triggers should decrease score."""
         score_1 = compute_chunk_score(5, 1)
@@ -150,6 +168,10 @@ class RepetitionScoreTestCase(unittest.TestCase):
         score = compute_repetition_score(10, 10)
         self.assertGreater(score, 0.6)
 
+    def test_repetition_score_is_a_share_of_the_length(self) -> None:
+        """Under the cap, the score is the repeats per move."""
+        self.assertAlmostEqual(compute_repetition_score(3, 10), 0.3)
+
     def test_repetition_score_capped(self) -> None:
         """Repeats alone cannot push the score beyond the cap."""
         score = compute_repetition_score(100, 10)
@@ -216,6 +238,17 @@ class FlowMemoryScoreTestCase(unittest.TestCase):
         """No interruptions → score 1."""
         score = compute_flow_memory_score(0, 10)
         self.assertEqual(score, 1.0)
+
+    def test_interruptions_are_a_share_of_the_length(self) -> None:
+        """The loss follows the interruptions per move."""
+        score = compute_flow_memory_score(2, 10)
+        self.assertGreater(score, 0.0)
+        self.assertLess(score, 1.0)
+        self.assertAlmostEqual(compute_flow_memory_score(4, 20), score)
+        self.assertAlmostEqual(
+            1.0 - score,
+            2 * (1.0 - compute_flow_memory_score(1, 10)),
+        )
 
     def test_many_interruptions(self) -> None:
         """Many interruptions → low score."""
@@ -391,6 +424,48 @@ class ComputeMemoryIntegrationTestCase(unittest.TestCase):
         mem = algo.memory
         self.assertGreater(mem.memory_score, 0.35)
         self.assertLess(mem.memory_score, 0.7)
+
+    def test_t_perm_exact_data(self) -> None:
+        """T-Perm → the raw data counted by hand, and their scores."""
+        mem = Algorithm.parse_moves(
+            "R U R' U' R' F R2 U' R' U' R U R' F'",
+        ).memory
+
+        self.assertEqual(mem.move_count, 14)
+        # Two Sexy Moves of 4 moves, and the 6 moves left alone
+        self.assertEqual(mem.distinct_triggers, 1)
+        self.assertEqual(mem.trigger_coverage_percent, 8 / 14)
+        self.assertEqual(mem.effective_chunks, 2 + 6)
+        # R, U and F
+        self.assertEqual(mem.distinct_faces, 3)
+        self.assertEqual(mem.unfamiliar_move_percent, 0.0)
+        self.assertTrue(mem.has_structure)
+        # R U, U R', R' U', U' R' and R U R' are each played twice
+        self.assertEqual(mem.repeated_patterns, 5)
+        self.assertAlmostEqual(mem.repetition_score, 5 / 14)
+
+    def test_memory_score_is_the_weighted_mean(self) -> None:
+        """Every sub-score adds its weight to the score."""
+        mem = Algorithm.parse_moves(
+            "R U R' U' R' F R2 U' R' U' R U R' F'",
+        ).memory
+
+        self.assertAlmostEqual(
+            mem.memory_score,
+            mem.length_score * WEIGHT_LENGTH
+            + mem.chunk_score * WEIGHT_CHUNK
+            + mem.structure_score * WEIGHT_STRUCTURE
+            + mem.repetition_score * WEIGHT_REPETITION
+            + mem.face_familiarity_score * WEIGHT_FACE_FAMILIARITY
+            + mem.flow_score * WEIGHT_FLOW
+            + mem.move_familiarity_score * WEIGHT_MOVE_FAMILIARITY,
+        )
+
+    def test_no_structure(self) -> None:
+        """Nothing repeated nor undone → no structure, score 0."""
+        mem = Algorithm.parse_moves('R U F').memory
+        self.assertFalse(mem.has_structure)
+        self.assertEqual(mem.structure_score, 0.0)
 
     def test_empty_algorithm(self) -> None:
         """Empty algorithm → maximum scores, Trivial."""
