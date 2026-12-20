@@ -1,4 +1,4 @@
-# ruff: noqa: T201
+# ruff: file-ignore[print]
 """
 Example usage of step-based scramble generation functions.
 
@@ -95,42 +95,42 @@ STEP_INFO: dict[str, tuple[str, str]] = {
     'LL': ('Full Last Layer (orientation + permutation)', 'll'),
     'OLL': ('Orient Last Layer (make top face yellow)', 'oll'),
     'PLL': ('Permute Last Layer (oriented, needs permutation)', 'pll'),
-    'CLL': ('Corners Last Layer (corners + edges scrambled)', 'oll'),
-    'OLLCP': ('OLL + Corner Permutation', 'oll'),
-    'COLL': ('Corner OLL (corners oriented+permuted)', 'oll'),
-    'ZBLL': ('Zborowski-Bruchem LL (corners oriented, all permuted)', 'll'),
-    '2GLL': ('2-Gen Last Layer (phase edges only)', 'oll'),
-    'OCLL': ('Orient Corners Last Layer (corner orientation only)', 'oll'),
-    'ELL': ('Edge Last Layer (edge orientation + permutation)', 'pll'),
+    'CLL': ('Corners Last Layer (corners + edges scrambled)', 'cll'),
+    'OLLCP': ('OLL + Corner Permutation', 'cpll'),
+    'COLL': ('Corner OLL (corners oriented+permuted)', 'coll'),
+    'ZBLL': ('Zborowski-Bruchem LL (corners oriented, all permuted)', 'zbll'),
+    '2GLL': ('2-Gen Last Layer (phase edges only)', 'zbll'),
+    'OCLL': ('Orient Corners Last Layer (corner orientation only)', 'ocll'),
+    'ELL': ('Edge Last Layer (edge orientation + permutation)', 'ell'),
     'EPLL': ('Edge Permutation Last Layer (edges permuted only)', 'pll'),
-    'CPLL': ('Corner Permutation Last Layer (corners permuted only)', 'pll'),
+    'CPLL': ('Corner Permutation Last Layer (corners permuted only)', 'cpll'),
     'ZZLL': ('ZZ Last Layer (phase edges, corners oriented)', 'll'),
     # F2L variants
     'F2L': ('First Two Layers (cross + 4 F2L pairs)', 'f2l'),
-    'ZZF2L': ('ZZ F2L (edges oriented, R/U/L moveset)', 'f2l'),
-    'ZZRB': ('ZZ Right Block (R+U pieces scrambled)', 'f2l'),
-    'PETRUSF2L': ('Petrus F2L (R+U block remaining)', 'f2l'),
+    'ZZF2L': ('ZZ F2L (edges oriented, R/U/L moveset)', 'zbls'),
+    'ZZRB': ('ZZ Right Block (R+U pieces scrambled)', ''),
+    'PETRUSF2L': ('Petrus F2L (R+U block remaining)', ''),
     # Last Slot variants
-    'LS': ('Last Slot (one F2L pair + last layer)', 'f2l'),
-    'ELS': ('Edge Last Slot (LS with edge orientation)', 'f2l'),
-    'ZZLS': ('ZZ Last Slot (edges oriented)', 'f2l'),
-    'TSLE': ('Top Slot + Last Edge', 'f2l'),
-    'CLS': ('Corner Last Slot (corner + U edges)', 'f2l'),
-    'CPLS': ('Corner Permutation Last Slot', 'f2l'),
-    'EJLS': ('Edge Just Last Slot (DFR disoriented)', 'f2l'),
-    'EJF2L': ('Edge Just F2L', 'f2l'),
-    'TTLL': ('Two-Twist Last Layer (DFR + U corners)', 'f2l'),
-    'WV': ("Winter Variation (after R U R')", 'f2l+ll'),
-    'SV': ("Summer Variation (after R U' R')", 'f2l+ll'),
-    'VLS': ("Valk Last Slot (after R U' R')", 'f2l'),
-    'VHLS': ('Valk-Harris Last Slot', 'f2l'),
+    'LS': ('Last Slot (one F2L pair + last layer)', 'ls'),
+    'ELS': ('Edge Last Slot (LS with edge orientation)', 'els'),
+    'ZZLS': ('ZZ Last Slot (edges oriented)', 'zbls'),
+    'TSLE': ('Top Slot + Last Edge', ''),
+    'CLS': ('Corner Last Slot (corner + U edges)', 'cls'),
+    'CPLS': ('Corner Permutation Last Slot', 'cls'),
+    'EJLS': ('Edge Just Last Slot (DFR disoriented)', 'els'),
+    'EJF2L': ('Edge Just F2L', ''),
+    'TTLL': ('Two-Twist Last Layer (DFR + U corners)', ''),
+    'WV': ("Winter Variation (after R U R')", 'wvls'),
+    'SV': ("Summer Variation (after R U' R')", 'wvls'),
+    'VLS': ("Valk Last Slot (after R U' R')", 'vls'),
+    'VHLS': ('Valk-Harris Last Slot', 'vls'),
     # Roux method
     'CMLL': ('Corners of Last Layer (Roux)', 'cmll'),
-    'CMLLEO': ('CMLL + Edge Orientation (Roux)', 'lse'),
-    'SB': ('Second Block (Roux R+U+DF+DB)', 'f2l'),
+    'CMLLEO': ('CMLL + Edge Orientation (Roux)', 'l6eo'),
+    'SB': ('Second Block (Roux R+U+DF+DB)', ''),
     # Petrus method
-    'PETRUS2X2X3': ('Petrus 2x2x3 block (U+R+F scrambled)', 'f2l'),
-    'PETRUSEO': ('Petrus Edge Orientation (U+F scrambled)', 'f2l'),
+    'PETRUS2X2X3': ('Petrus 2x2x3 block (U+R+F scrambled)', ''),
+    'PETRUSEO': ('Petrus Edge Orientation (U+F scrambled)', ''),
 }
 
 
@@ -363,7 +363,8 @@ def main() -> None:
     args = parse_args()
 
     # Initialize RNG with seed
-    rng = Random(args.seed)  # noqa: S311
+    # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    rng = Random(args.seed)
 
     auf = args.auf
     orientation = args.orientation

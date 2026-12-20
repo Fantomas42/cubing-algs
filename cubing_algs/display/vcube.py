@@ -18,6 +18,7 @@ from cubing_algs.display.constants import EMOJIS
 from cubing_algs.display.constants import LAYOUT_METHODS
 from cubing_algs.display.effects import load_effect
 from cubing_algs.display.mode import ModeDisplay
+from cubing_algs.display.palettes import ansi_background_to_foreground
 from cubing_algs.display.palettes import load_palette
 from cubing_algs.display.styles import load_style
 
@@ -35,9 +36,13 @@ def color_support() -> bool:
        Is the terminal support colors.
 
     """
-    if os.environ.get('COLORTERM', '') in {'truecolor', '24bit'}:
+    if os.getenv('COLORTERM', '') in {'truecolor', '24bit'}:
         return True
-    return '256color' in os.environ.get('TERM', '')
+    if '256color' in os.getenv('TERM', ''):
+        return True
+    if os.getenv('WT_SESSION') or os.getenv('ANSICON'):
+        return True
+    return os.getenv('TERM_PROGRAM') in {'vscode', 'Hyper'}
 
 
 USE_COLORS = color_support()
@@ -119,8 +124,7 @@ class VCubeDisplay(ModeDisplay):
             mode: Solving-stage preset.
                 Sets mask, orientation, and layout together.
                 Supported values: ``'oll'``, ``'pll'``, ``'ll'``,
-                ``'cross'``, ``'f2l'``, ``'af2l'``, ``'f2l+ll'``,
-                ``'f2l+cll'``, ``'f2l+ell'``.
+                ``'cross'``, ``'f2l'``, ``'af2l'``, etc...
             layout: Face arrangement for the output.
                 One of ``'cube'`` (cross net, default),
                 ``'top'`` (U face with one row of each adjacent face),
@@ -181,7 +185,9 @@ class VCubeDisplay(ModeDisplay):
 
         return ' ' * (self.facelet_size * count)
 
-    def display_facelet(  # noqa: C901, PLR0911, PLR0912
+    # ruff: ignore[complex-structure, too-many-return-statements]
+    # ruff: ignore[too-many-branches]
+    def display_facelet(
             self,
             facelet: str,
             mask: str = '',
@@ -205,6 +211,8 @@ class VCubeDisplay(ModeDisplay):
         if self.facelet_type == 'emoji':
             if mask in {'0', '2'}:
                 return EMOJIS['masked']
+            if mask == '4':
+                return EMOJIS['oriented']
             if mask == '3':
                 return '  '
             if facelet not in FACE_ORDER:
@@ -222,11 +230,17 @@ class VCubeDisplay(ModeDisplay):
                 'hidden_adjacent' if adjacent else 'hidden'
             ]
         else:
-            face_key = facelet
+            face_key: str = facelet
             if adjacent:
                 face_key += '_adjacent'
-            elif mask in {'0', '2'}:
+            elif mask == '0':
                 face_key += '_masked'
+            elif mask == '2':
+                facelet = ' '
+                face_key += '_masked'
+            elif mask == '4':
+                facelet = ' '
+                face_key = 'oriented'
             face_color = self.palette[face_key]
 
         if self.effect and not adjacent and facelet_index is not None:
@@ -243,14 +257,14 @@ class VCubeDisplay(ModeDisplay):
 
         if self.facelet_type == 'compact':
             return (
-                f"\x1b{ face_color.split('\x1b')[1].replace('48', '38') }"
+                f'{ ansi_background_to_foreground(face_color) }'
                 f'◼︎ '
                 f'{ self.palette["reset"] }'
             )
 
         if self.facelet_type == 'condensed':
             return (
-                f'\x1b{ face_color.split("\x1b")[1].replace("48", "38") }'
+                f'{ ansi_background_to_foreground(face_color) }'
                 f'◼︎'
                 f'{ self.palette["reset"] }'
             )
@@ -366,7 +380,8 @@ class VCubeDisplay(ModeDisplay):
             for idx in indexes
         )
 
-    def display_row_with_sides(  # noqa: PLR0913 PLR0917
+    # ruff: ignore[too-many-parameters, too-many-positional-parameters]
+    def display_row_with_sides(
             self,
             faces: list[FaceFacelets],
             faces_mask: list[FaceMask],
@@ -449,7 +464,7 @@ class VCubeDisplay(ModeDisplay):
 
         return result
 
-    def display_top_down_adjacent_facelets(  # noqa: PLR0913
+    def display_top_down_adjacent_facelets(  # ruff: ignore[too-many-parameters]
             self,
             face: FaceFacelets,
             face_mask: FaceMask,
@@ -787,7 +802,7 @@ class VCubeDisplay(ModeDisplay):
         else:
             return facelet_colors
 
-        assert self.effect is not None  # noqa: S101
+        assert self.effect is not None  # ruff: ignore[assert]
 
         new_background_rgb, new_foreground_rgb = self.effect(
             background_rgb, foreground_rgb, facelet_index,

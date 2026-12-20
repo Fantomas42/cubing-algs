@@ -8,7 +8,8 @@ from cubing_algs.transform.kociemba import kociemba_moves
 from cubing_algs.vcube import VCube
 
 
-class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TransformKociembaTestCase(unittest.TestCase):
     """
     Tests for Kociemba transformation
     that returns solver-generated algorithms.
@@ -116,7 +117,7 @@ class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
         self.assertEqual(cube1.state, cube2.state)
         self.assertEqual(
             str(result),
-            "R U R2 U' R2 U R U2 F2 R2 F2 U2 F2 R2 F2 U",
+            "R U R' U R U2 R'",
         )
 
         for m in result:
@@ -339,7 +340,7 @@ class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
         cube2.rotate(result)
 
         self.assertEqual(cube1.state, cube2.state)
-        self.assertEqual(str(result), "F R F U F' R' F U' F2")
+        self.assertEqual(str(result), "R U R' U' R' F R F'")
 
         for m in result:
             self.assertTrue(isinstance(m, Move))
@@ -356,7 +357,7 @@ class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
         cube2.rotate(result)
 
         self.assertEqual(cube1.state, cube2.state)
-        self.assertEqual(str(result), "U2 F2 R2 U R2 U' R2 D R2 D' F2")
+        self.assertEqual(str(result), "R2 U R2 D' R2 D B2 U' B2 R2")
 
         for m in result:
             self.assertTrue(isinstance(m, Move))
@@ -427,7 +428,7 @@ class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
         self.assertEqual(cube1.state, cube2.state)
         self.assertEqual(
             str(result),
-            "R' F2 R' B2 R F2 R' U B2 U' B2 R2 F2 D' L2 D F2",
+            "L' U2 L' F2 R B2 R' L2 U L2 F2 R2 D R2 L2",
         )
 
         for m in result:
@@ -536,7 +537,7 @@ class TransformKociembaTestCase(unittest.TestCase):  # noqa: PLR0904
         cube2.rotate(result)
 
         self.assertEqual(cube1.state, cube2.state)
-        self.assertEqual(str(result), "F R F U F' R' F U' F2")
+        self.assertEqual(str(result), "R U R' U' R' F R F'")
 
         for m in result:
             self.assertTrue(isinstance(m, Move))

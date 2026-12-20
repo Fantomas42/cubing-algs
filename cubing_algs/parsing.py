@@ -10,26 +10,30 @@ import re
 from collections.abc import Iterable
 
 from cubing_algs.algorithm import Algorithm
-from cubing_algs.annotations import RegexPattern
+from cubing_algs.budget import expansion_budget
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
-from cubing_algs.constants import MOVE_SPLIT
+from cubing_algs.constants import AUF_CHAR
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.move import Move
 from cubing_algs.parenthesis import (
     expand_parenthesis_multipliers_and_inversions,
 )
+from cubing_algs.tokens import split_tokens
 from cubing_algs.transform.trim import trim_moves
 
 logger = logging.getLogger(__name__)
 
-CLEAN_PATTERNS: list[tuple[RegexPattern, str]] = [
-    (re.compile(r'[`’]'), "'"),  # noqa: RUF001
-    (re.compile(r'[():,\[\]]'), ' '),
-    (re.compile(r'\s+'), ' '),
-    (re.compile(r"2'"), '2'),
-]
+APOSTROPHES = {'`': "'", '\u2019': "'"}
 
-CASE_FIXES = str.maketrans('mseXYZ', 'MSExyz')
+APOSTROPHE_CHARS = str.maketrans(APOSTROPHES)
+
+CLEAN_CHARS = str.maketrans({
+    **APOSTROPHES,
+    '(': ' ', ')': ' ', ':': ' ', ',': ' ', '[': ' ', ']': ' ',
+    'm': 'M', 's': 'S', 'e': 'E', 'X': 'x', 'Y': 'y', 'Z': 'z',
+})
+
+SPACES = re.compile(r'\s+')
 
 
 def clean_multiline_and_comments(text: str) -> str:
@@ -76,20 +80,16 @@ def clean_moves(moves: str) -> str:
         The cleaned and normalized move string.
 
     """
-    moves = moves.strip()
+    moves = moves.strip().translate(CLEAN_CHARS)
 
-    for pattern, replacement in CLEAN_PATTERNS:
-        moves = pattern.sub(replacement, moves)
-
-    return moves.translate(CASE_FIXES)
+    return SPACES.sub(' ', moves).replace("2'", '2')
 
 
 def split_moves(moves: str) -> list[Move]:
     """
     Split a string of moves into individual Move objects.
 
-    Uses the MOVE_SPLIT pattern from constants to identify boundaries
-    between individual moves in the string.
+    The boundaries between the moves are those of the MOVE_SPLIT pattern.
 
     Args:
         moves: A string containing one or more moves.
@@ -100,7 +100,7 @@ def split_moves(moves: str) -> list[Move]:
     """
     return [
         Move(s)
-        for x in MOVE_SPLIT.split(moves)
+        for x in split_tokens(moves)
         if (s := x.strip())
     ]
 
@@ -124,38 +124,42 @@ def check_moves(moves: list[Move]) -> bool:
                 and move.is_valid_modifier
                 and move.is_valid_layer):
             if logger.isEnabledFor(logging.ERROR):  # pragma: no cover
-                move_string = ''.join(str(m) for m in moves)
+                move_string = ' '.join(str(m) for m in moves)
                 if not move.is_valid_move:
                     logger.error(
-                        '"%s" -> %s is not a valid move',
-                        move_string, move,
+                        '%r -> %r is not a valid move',
+                        move_string, str(move),
                     )
                 elif not move.is_valid_modifier:
                     logger.error(
-                        '"%s" -> %s has an invalid modifier',
-                        move_string, move,
+                        '%r -> %r has an invalid modifier',
+                        move_string, str(move),
                     )
                 else:
                     logger.error(
-                        '"%s" -> %s has an invalid layer',
-                        move_string, move,
+                        '%r -> %r has an invalid layer',
+                        move_string, str(move),
                     )
             return False
 
     return True
 
 
-def parse_moves(raw_moves: Iterable[Move | str] | Move | str,
-                *, trust_input: bool = True) -> Algorithm:
+def parse_moves(
+        raw_moves: Iterable[Move | str] | Move | str,
+        *,
+        trust_input: bool = True,
+) -> Algorithm:
     """
     Parse raw move data into an Algorithm object.
 
-    This function handles different input types and performs
-    cleaning and validation:
+    This function handles different input types; it cleans and
+    validates them only when trust_input is False:
     - If raw_moves is already an Algorithm, it's returned as-is
-    - If raw_moves is a list, it's joined into a string
-    - Strings are cleaned, split into moves, validated, and converted
-      to an Algorithm
+    - If raw_moves is a list, its items are joined by spaces into a string
+    - Strings are split into moves and converted to an Algorithm;
+      with trust_input=False they are first cleaned (backticks, colons,
+      2' ...) and the moves are validated
     - Supports multiline input and removes comments starting with //
     - Supports parenthesis inversions (R U)'
     - Supports parenthesis multipliers (R U)3
@@ -187,7 +191,9 @@ def parse_moves(raw_moves: Iterable[Move | str] | Move | str,
          D' R D     // second part" becomes R U R' U' D' R D
 
     Raises:
-        InvalidMoveError: If the input contains invalid moves.
+        InvalidMoveError: If trust_input is False and the input contains
+            invalid moves, or if its brackets and parentheses expand
+            beyond MAX_EXPANDED_MOVES or the budget of the text.
 
     """
     if isinstance(raw_moves, Algorithm):
@@ -196,19 +202,27 @@ def parse_moves(raw_moves: Iterable[Move | str] | Move | str,
     if isinstance(raw_moves, Move) and raw_moves.is_valid:
         return Algorithm([raw_moves])
 
-    if isinstance(raw_moves, list):
-        raw_moves_str = ''.join(str(m) for m in raw_moves)
-    else:
+    if isinstance(raw_moves, str | Move):
         raw_moves_str = str(raw_moves)
+    else:
+        raw_moves_str = ' '.join(str(m) for m in raw_moves)
 
     raw_moves_str = clean_multiline_and_comments(raw_moves_str)
 
-    # First expand commutators/conjugates so modifiers work on simple moves
-    expanded_moves = expand_commutators_and_conjugates(raw_moves_str)
-    # Then expand multipliers and inversions
-    expanded_moves = expand_parenthesis_multipliers_and_inversions(
-        expanded_moves,
-    )
+    if not trust_input:
+        # Before the expansions, whose patterns only read a plain quote
+        raw_moves_str = raw_moves_str.translate(APOSTROPHE_CHARS)
+
+    expanded_moves = raw_moves_str
+    if '[' in raw_moves_str or '(' in raw_moves_str:
+        with expansion_budget(raw_moves_str):
+            # First expand commutators/conjugates so modifiers work on
+            # simple moves
+            expanded_moves = expand_commutators_and_conjugates(expanded_moves)
+            # Then expand multipliers and inversions
+            expanded_moves = expand_parenthesis_multipliers_and_inversions(
+                expanded_moves,
+            )
 
     if not trust_input:
         moves = split_moves(clean_moves(expanded_moves))
@@ -216,21 +230,24 @@ def parse_moves(raw_moves: Iterable[Move | str] | Move | str,
         moves = split_moves(expanded_moves)
 
     if not trust_input and not check_moves(moves):
-        error = f'{ raw_moves } contains invalid move'
+        error = f'{ raw_moves!r } contains invalid move'
         raise InvalidMoveError(error)
 
     return Algorithm(moves)
 
 
-def parse_moves_cfop(raw_moves: Iterable[Move | str] | Move | str,
-                     *, trust_input: bool = True) -> Algorithm:
+def parse_moves_last_layer(
+        raw_moves: Iterable[Move | str] | Move | str,
+        *,
+        trust_input: bool = True,
+) -> Algorithm:
     """
-    Parse moves specifically for CFOP method algorithms.
+    Parse moves for last layer (LL) algorithms.
 
     Similar to parse_moves, but also removes typical setup and restoration
     moves (y and U rotations) from the beginning and end of the algorithm.
-    This is useful for standardizing CFOP algorithms, which often include
-    such moves for convenience.
+    This is useful for standardizing last layer algorithms, which often
+    include such moves for convenience.
 
     Args:
         raw_moves: The moves to parse, as a string, iterable, or Algorithm.
@@ -245,6 +262,6 @@ def parse_moves_cfop(raw_moves: Iterable[Move | str] | Move | str,
 
     return algo.transform(
         trim_moves('y'),
-        trim_moves('U'),
+        trim_moves(AUF_CHAR),
         to_fixpoint=True,
     )

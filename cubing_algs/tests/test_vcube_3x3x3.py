@@ -6,21 +6,24 @@ from unittest.mock import patch
 
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import FACES
+from cubing_algs.constants import MAX_CUBE_SIZE
+from cubing_algs.constants import ORIENTATIONS
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import SOLVED_SO
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.exceptions import InvalidCubeStateError
 from cubing_algs.exceptions import InvalidFaceError
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.exceptions import NotSupportedCubeSizeError
 from cubing_algs.integrity import VCubeIntegrityChecker
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
-from cubing_algs.transform.wide import unwide_rotation_moves
+from cubing_algs.transform.wide import unwide_rotation_3x3x3_moves
 from cubing_algs.vcube import VCube
 
 
-class VCubeTestCase(unittest.TestCase):  # noqa: PLR0904
+class VCubeTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for core VCube functionality including state and rotation."""
 
     maxDiff = None
@@ -34,6 +37,30 @@ class VCubeTestCase(unittest.TestCase):  # noqa: PLR0904
         """Test that negative size raises InvalidCubeSizeError."""
         with self.assertRaises(InvalidCubeSizeError):
             VCube(size=-1)
+
+    def test_size_beyond_max_raises(self) -> None:
+        """
+        Test that a size beyond the largest cube raises at once.
+
+        Nothing is read on a clock: the cube must be refused before
+        anything is set on it, hence before anything is allocated.
+        """
+        for size in (MAX_CUBE_SIZE + 1, 100000, 10 ** 100000):
+            with self.subTest(size=size.bit_length()):
+                cube = VCube.__new__(VCube)
+
+                with self.assertRaises(InvalidCubeSizeError):
+                    VCube.__init__(cube, size=size)
+
+                self.assertEqual(list(vars(cube)), [])
+
+    def test_size_bounds_are_accepted(self) -> None:
+        """Test that the smallest and the largest cubes are built."""
+        self.assertEqual(len(VCube(size=1).state), 6)
+
+        cube = VCube(size=MAX_CUBE_SIZE)
+        self.assertEqual(len(cube.state), 6 * MAX_CUBE_SIZE ** 2)
+        self.assertIn('<svg', cube.image())
 
     def test_state(self) -> None:
         """Test cube state property and rotation state updates."""
@@ -150,6 +177,39 @@ class VCubeTestCase(unittest.TestCase):  # noqa: PLR0904
         cube.undo(5)
 
         self.assertEqual(cube.state, state)
+        self.assertEqual(cube.history, [])
+
+    def test_undo_zero_is_noop(self) -> None:
+        """Test that undoing zero moves leaves state and history intact."""
+        cube = VCube()
+        cube.rotate('R U F')
+        state = cube.state
+        cube.undo(0)
+
+        self.assertEqual(cube.state, state)
+        self.assertEqual(cube.history, ['R', 'U', 'F'])
+
+    def test_undo_negative_is_noop(self) -> None:
+        """Test that undoing a negative number of moves does nothing."""
+        cube = VCube()
+        cube.rotate('R U F')
+        state = cube.state
+        cube.undo(-1)
+
+        self.assertEqual(cube.state, state)
+        self.assertEqual(cube.history, ['R', 'U', 'F'])
+
+    def test_rotate_history_ignores_extra_spaces(self) -> None:
+        """Test that extra spaces in the moves add no empty move to history."""
+        cube = VCube()
+        cube.rotate(' R  U ')
+
+        self.assertEqual(cube.history, ['R', 'U'])
+
+        cube.undo()
+        cube.undo()
+
+        self.assertTrue(cube.is_solved)
         self.assertEqual(cube.history, [])
 
     def test_rotate_history(self) -> None:
@@ -419,6 +479,26 @@ class VCubeTestCase(unittest.TestCase):  # noqa: PLR0904
             "VCube('LUULUUFFFLBBRRRRRRUUUFFDFFDRRBDDBDDBFFRLLDLLDLLDUBBUBB')",
         )
 
+    def test_repr_recreates_the_cube(self) -> None:
+        """The repr evaluates to the same cube, whatever its size."""
+        for size in range(2, 8):
+            with self.subTest(size=size):
+                cube = VCube(size=size)
+                cube.rotate('F R U')
+
+                # ruff: ignore[eval]
+                recreated = eval(repr(cube), {'VCube': VCube})
+
+                self.assertEqual(recreated.size, size)
+                self.assertEqual(recreated.state, cube.state)
+
+    def test_repr_names_the_size_of_other_cubes(self) -> None:
+        """The size is in the repr of a cube that is not a 3x3x3."""
+        self.assertEqual(
+            repr(VCube(size=2)),
+            "VCube('UUUURRRRFFFFDDDDLLLLBBBB', size=2)",
+        )
+
 
 class VCubeOrientedCopyTestCase(unittest.TestCase):
     """Tests for oriented cube copying with different face configurations."""
@@ -571,7 +651,8 @@ class VCubeOrientedCopyTestCase(unittest.TestCase):
                 )
 
 
-class VCubeCheckIntegrityTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class VCubeCheckIntegrityTestCase(unittest.TestCase):
     """Tests for cube state integrity verification."""
 
     def test_initial(self) -> None:
@@ -585,8 +666,8 @@ class VCubeCheckIntegrityTestCase(unittest.TestCase):  # noqa: PLR0904
             initial,
         )
 
-    def test_face_center_colors_not_implemented(self) -> None:
-        """Test that face_center_colors raises NotImplementedError."""
+    def test_incomplete_subclass_cannot_be_instantiated(self) -> None:
+        """Test that a subclass missing the contract stays abstract."""
         class IncompleteVCube(VCubeIntegrityChecker):
             """Incomplete implementation for testing."""
 
@@ -595,13 +676,8 @@ class VCubeCheckIntegrityTestCase(unittest.TestCase):  # noqa: PLR0904
             face_number = 6
             _state = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
 
-        incomplete_cube = IncompleteVCube()
-
-        with self.assertRaises(NotImplementedError):
-            _ = incomplete_cube.face_center_colors
-
-        with self.assertRaises(NotImplementedError):
-            _ = incomplete_cube.has_fixed_centers
+        with self.assertRaises(TypeError):
+            IncompleteVCube()  # type: ignore[abstract]
 
     def test_invalid_length_no_check(self) -> None:
         """Test invalid length no check."""
@@ -1194,7 +1270,7 @@ class VCubeRotateWideSiGNTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -1246,7 +1322,7 @@ class VCubeRotateWideStandardTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -1298,7 +1374,7 @@ class VCubeRotateWideCancelTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -1347,7 +1423,7 @@ class VCubeRotateWideDoubleCancelTestCase(unittest.TestCase):
                 parse_moves(
                     str(move),
                 ).transform(
-                    unwide_rotation_moves,
+                    unwide_rotation_3x3x3_moves,
                 ),
             ),
         )
@@ -1358,7 +1434,7 @@ class VCubeRotateWideDoubleCancelTestCase(unittest.TestCase):
                 parse_moves(
                     str(move),
                 ).transform(
-                    unwide_rotation_moves,
+                    unwide_rotation_3x3x3_moves,
                 ),
             ),
         )
@@ -1415,7 +1491,7 @@ class VCubeRotateWideAdvancedTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -2062,6 +2138,77 @@ class VCubeToAlgorithmTestCase(unittest.TestCase):
         for move in algorithm:
             self.assertTrue(move.is_valid)
             self.assertIn(move.modifier, ['', "'", '2'])
+
+    def test_rotated_source_to_solved(self) -> None:
+        """Test that a solved source held any way reaches the target."""
+        target = VCube()
+
+        for orientation in ORIENTATIONS:
+            with self.subTest(orientation=orientation):
+                source = VCube().oriented_copy(orientation)
+                self.assertEqual(source.orientation, orientation)
+
+                cube = source.copy()
+                cube.rotate(source.to_algorithm(target))
+
+                self.assertEqual(cube.state, target.state)
+
+    def test_rotated_source_to_rotated_target(self) -> None:
+        """Test scrambled pairs whose source and target are rotated."""
+        scrambled_source = VCube()
+        scrambled_source.rotate("R U F' L2 D")
+        scrambled_target = VCube()
+        scrambled_target.rotate("F2 D' B L' U2 R")
+
+        for index, source_orientation in enumerate(ORIENTATIONS):
+            # The same orientation, then three others
+            for shift in (0, 1, 7, 14):
+                target_orientation = ORIENTATIONS[
+                    (index + shift) % len(ORIENTATIONS)
+                ]
+                with self.subTest(
+                    source=source_orientation,
+                    target=target_orientation,
+                ):
+                    source = scrambled_source.oriented_copy(
+                        source_orientation,
+                    )
+                    target = scrambled_target.oriented_copy(
+                        target_orientation,
+                    )
+                    source_state = source.state
+
+                    cube = source.copy()
+                    cube.rotate(source.to_algorithm(target))
+
+                    self.assertEqual(cube.state, target.state)
+                    self.assertEqual(source.state, source_state)
+                    self.assertEqual(source.history, [])
+
+    def test_unrotated_source_algorithm(self) -> None:
+        """Test that a source held in UF gets no leading rotation."""
+        target = VCube()
+        target.rotate('R U x')
+
+        self.assertEqual(str(VCube().to_algorithm(target)), 'R U x')
+
+    def test_names_the_size_at_fault(self) -> None:
+        """Test that the error names the size of the cube refused."""
+        for cube, other, size in (
+                (VCube(), VCube(size=2), 2),
+                (VCube(), VCube(size=4), 4),
+                (VCube(size=2), VCube(), 2),
+                (VCube(size=2), VCube(size=4), 2),
+        ):
+            with (
+                    self.subTest(size=cube.size, other=other.size),
+                    self.assertRaisesRegex(
+                        NotSupportedCubeSizeError,
+                        '^to_algorithm is not available '
+                        f'on cube with size { size }$',
+                    ),
+            ):
+                cube.to_algorithm(other)
 
 
 class VCubeImageTestCase(unittest.TestCase):

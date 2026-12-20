@@ -6,17 +6,19 @@ on cube facelets, including which facelets are moved, how they move,
 and statistical analysis of the algorithm's effect on the cube.
 """
 from collections.abc import Callable
+from functools import cache
 from typing import TYPE_CHECKING
 from typing import NamedTuple
-from typing import cast
 
 from cubing_algs.annotations import CornerOrientation
 from cubing_algs.annotations import CornerPermutation
 from cubing_algs.annotations import CubeFacelets
+from cubing_algs.annotations import CubeMask
 from cubing_algs.annotations import EdgeOrientation
 from cubing_algs.annotations import EdgePermutation
 from cubing_algs.annotations import Facelet
 from cubing_algs.annotations import FaceletPieceType
+from cubing_algs.annotations import FaceMask
 from cubing_algs.constants import CORNER_FACELET_MAP
 from cubing_algs.constants import D_CORNERS
 from cubing_algs.constants import D_EDGES
@@ -149,7 +151,7 @@ class ImpactData(NamedTuple):
 
     # Facelet analysis (visual/spatial impact)
     facelets_state: CubeFacelets
-    facelets_transformation_mask: str
+    facelets_transformation_mask: CubeMask
     facelets_fixed_count: int
     facelets_mobilized_count: int
     facelets_scrambled_percent: float
@@ -183,7 +185,10 @@ class ImpactData(NamedTuple):
     cubies_patterns: PatternClassification | None
 
 
-def compute_face_impact(impact_mask: str, cube: 'VCube') -> dict[Facelet, int]:
+def compute_face_impact(
+        impact_mask: CubeMask,
+        cube: 'VCube',
+) -> dict[Facelet, int]:
     """
     Calculate face impact from impact mask.
 
@@ -201,7 +206,7 @@ def compute_face_impact(impact_mask: str, cube: 'VCube') -> dict[Facelet, int]:
         start_idx = i * cube.face_size
         end_idx = start_idx + cube.face_size
         face_mask = impact_mask[start_idx:end_idx]
-        face_impact[cast('Facelet', face_name)] = face_mask.count('1')
+        face_impact[face_name] = face_mask.count('1')
 
     return face_impact
 
@@ -218,11 +223,31 @@ def parse_facelet_position(position: int, cube: 'VCube') -> FaceletPosition:
         FaceletPosition with parsed components.
 
     """
-    face_index = position // cube.face_size
-    face_name = cast('Facelet', FACE_ORDER[face_index])
-    position_in_face = position % cube.face_size
-    row = position_in_face // cube.size
-    col = position_in_face % cube.size
+    return facelet_position(position, cube.size)
+
+
+@cache
+def facelet_position(position: int, size: int) -> FaceletPosition:
+    """
+    Parse a facelet position of a cube of the given size.
+
+    The result depends on the position and the size only, and is
+    immutable: it is computed once per pair.
+
+    Args:
+        position: The facelet position index.
+        size: The cube size.
+
+    Returns:
+        FaceletPosition with parsed components.
+
+    """
+    face_size = size * size
+    face_index = position // face_size
+    face_name = FACE_ORDER[face_index]
+    position_in_face = position % face_size
+    row = position_in_face // size
+    col = position_in_face % size
 
     return FaceletPosition(
         face_index=face_index,
@@ -489,15 +514,25 @@ def compute_opposite_face_qtm_distance(
     if orig.face_position == 4:
         return 4  # Center: slice move like M2 or S2
 
-    if orig.face_position == final.face_position:
-        return 2
-
     key = (orig.face_position, final.face_position)
 
-    if key in QTM_OPPOSITE_FACE_DOUBLE_PAIRS:
-        return 2
+    if (
+            orig.face_position != final.face_position
+            and key not in QTM_OPPOSITE_FACE_DOUBLE_PAIRS
+    ):
+        return 3
 
-    return 3
+    # A half turn brings a corner to both positions, but an edge only
+    # to the one on the same side of the cube: U2 to D8 by B2, not to D2
+    if orig.face_position in FACE_EDGES_INDEX:
+        aligned = transform_opposite_position(
+            final.face_name,
+            final.face_position,
+        )
+        if aligned != orig.face_position:
+            return 4
+
+    return 2
 
 
 def compute_adjacent_face_edge_qtm_distance(
@@ -690,20 +725,19 @@ def compute_face_to_face_matrix(
 
     """
     matrix: dict[Facelet, dict[Facelet, int]] = {
-        cast('Facelet', face):
-        cast('dict[Facelet, int]', dict.fromkeys(FACE_ORDER, 0))
+        face: dict.fromkeys(FACE_ORDER, 0)
         for face in FACE_ORDER
     }
 
     for orig_pos, final_pos in permutations.items():
-        orig_face = cast('Facelet', FACE_ORDER[orig_pos // cube.face_size])
-        final_face = cast('Facelet', FACE_ORDER[final_pos // cube.face_size])
+        orig_face = FACE_ORDER[orig_pos // cube.face_size]
+        final_face = FACE_ORDER[final_pos // cube.face_size]
         matrix[orig_face][final_face] += 1
 
     return matrix
 
 
-def detect_symmetry(mask: str, cube: 'VCube') -> dict[str, bool]:
+def detect_symmetry(mask: CubeMask, cube: 'VCube') -> dict[str, bool]:
     """
     Detect symmetry patterns in the transformation mask.
 
@@ -719,7 +753,7 @@ def detect_symmetry(mask: str, cube: 'VCube') -> dict[str, bool]:
 
     """
     # Extract face masks
-    faces = []
+    faces: list[FaceMask] = []
     for i in range(FACE_NUMBER):
         start = i * cube.face_size
         end = start + cube.face_size
@@ -756,7 +790,7 @@ def analyze_piece_type_impact(
 
     Counts moved facelets for every piece type in the type hierarchy.
 
-    Each facelet contributes to all its types — specific and family.
+    Each facelet contributes to all its types - specific and family.
     For example, a 3x3x3 edge facelet (type list: ['midge', 'edge']) increments
     both 'midge' and 'edge', so family totals remain available alongside
     specific breakdowns.
@@ -849,7 +883,7 @@ def classify_parity_signature(
         implications.extend([
             (
                 f'Corners have {corner_label} permutation parity,'
-                f' edges have {edge_label} — they must always match'
+                f' edges have {edge_label} - they must always match'
             ),
             (
                 'Every quarter turn flips both corner and edge parity'
@@ -868,7 +902,7 @@ def classify_parity_signature(
             ),
             (
                 "Can be built entirely from commutators [A, B] = A B A' B'"
-                " and conjugates [A: B] = A B A' — no bare swaps needed"
+                " and conjugates [A: B] = A B A' - no bare swaps needed"
             ),
             (
                 'Decomposes into 3-cycles, which is why pure commutator algs'
@@ -890,7 +924,7 @@ def classify_parity_signature(
                 ' permutation, so one unmatched quarter turn drives this'
             ),
             (
-                'Cannot be built from commutators alone — at minimum one'
+                'Cannot be built from commutators alone - at minimum one'
                 ' bare swap or unpaired quarter turn is required'
             ),
             (
@@ -1267,6 +1301,8 @@ def compute_cubie_complexity(
     corners_twisted: int,
     edges_moved: int,
     edges_flipped: int,
+    *,
+    is_oriented: bool | None = None,
 ) -> tuple[int, str]:
     """
     Compute complexity score and suggested solving approach.
@@ -1279,6 +1315,9 @@ def compute_cubie_complexity(
         corners_twisted: Number of corners in their home position but twisted.
         edges_moved: Number of edges out of place.
         edges_flipped: Number of edges in their home position but flipped.
+        is_oriented: Whether every piece is oriented, the moved ones
+            included. When None, it is read from the counts, which miss
+            the pieces both moved and misoriented.
 
     Returns:
         Tuple of (complexity_score, suggested_approach).
@@ -1286,9 +1325,12 @@ def compute_cubie_complexity(
     """
     complexity = corners_moved + corners_twisted + edges_moved + edges_flipped
 
+    if is_oriented is None:
+        is_oriented = corners_twisted == 0 and edges_flipped == 0
+
     if complexity == 0:
         approach = 'Solved state'
-    elif corners_twisted == 0 and edges_flipped == 0:
+    elif is_oriented:
         approach = 'PLL case - permutation only, use permutation algorithms'
     elif corners_moved == 0 and edges_moved == 0:
         approach = 'OLL case - orientation only, use orientation algorithms'
@@ -1300,7 +1342,7 @@ def compute_cubie_complexity(
     return complexity, approach
 
 
-def compute_impacts(  # noqa: PLR0914, PLR0915
+def compute_impacts(  # ruff: ignore[too-many-locals, too-many-statements]
         algorithm: 'Algorithm',
         size: int = DEFAULT_CUBE_SIZE,
 ) -> ImpactData:
@@ -1319,12 +1361,14 @@ def compute_impacts(  # noqa: PLR0914, PLR0915
         Cubie metrics and distance metrics are None for non-3x3x3.
 
     """
-    from cubing_algs.masks import compute_algorithm_mask  # noqa: PLC0415
-    from cubing_algs.solved_state import get_unique_facelets  # noqa: PLC0415
-    from cubing_algs.transform.degrip import degrip_moves  # noqa: PLC0415
-    from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
-    from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
-    from cubing_algs.vcube import VCube  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.masks import compute_degripped_mask
+    from cubing_algs.solved_state import get_unique_facelets
+    from cubing_algs.transform.degrip import degrip_moves
+    from cubing_algs.transform.pause import unpause_moves
+    from cubing_algs.transform.timing import untime_moves
+    from cubing_algs.vcube import VCube
+    # ruff: enable[import-outside-top-level]
 
     cleaned_algorithm = algorithm.transform(
         unpause_moves,
@@ -1334,8 +1378,11 @@ def compute_impacts(  # noqa: PLR0914, PLR0915
     cube = VCube(size=size)
     cube.rotate(cleaned_algorithm)
 
-    mask, transformed_state = compute_algorithm_mask(
-        cleaned_algorithm, size,
+    # Degripped once: the mask and the cubie cube both need it
+    degripped_algorithm = degrip_moves(cleaned_algorithm)
+
+    mask, transformed_state = compute_degripped_mask(
+        degripped_algorithm, size,
     )
 
     unique_facelets = get_unique_facelets(size)
@@ -1389,11 +1436,7 @@ def compute_impacts(  # noqa: PLR0914, PLR0915
     if size == 3:
         cubie_cube = VCube(size=size)
         # Keep cube in absolute frame
-        cubie_cube.rotate(
-            degrip_moves(
-                cleaned_algorithm,
-            ),
-        )
+        cubie_cube.rotate(degripped_algorithm)
 
         manhattan_distance = compute_distance_metrics(
             permutations, cubie_cube, compute_manhattan_distance,
@@ -1417,11 +1460,17 @@ def compute_impacts(  # noqa: PLR0914, PLR0915
         corner_cycles = find_permutation_cycles(cp)
         edge_cycles = find_permutation_cycles(ep)
 
+        # Held as at the start: the rotation left by wide and slice moves
+        # makes pieces read as misoriented
+        _cp, held_co, _ep, held_eo, _so = (
+            cubie_cube.oriented_copy('UF').cubies
+        )
         complexity_score, suggested_approach = compute_cubie_complexity(
             corners_moved,
             corners_twisted,
             edges_moved,
             edges_flipped,
+            is_oriented=held_co == SOLVED_CO and held_eo == SOLVED_EO,
         )
 
         corner_parity = compute_parity(cp)

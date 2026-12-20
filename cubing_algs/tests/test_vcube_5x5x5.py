@@ -2,7 +2,7 @@
 import unittest
 
 from cubing_algs.constants import FACE_ORDER
-from cubing_algs.extensions.rotate_dynamic import rotate_move
+from cubing_algs.extensions.rotate import rotate_move
 from cubing_algs.solved_state import get_solved_facelets
 from cubing_algs.solved_state import get_unique_facelets
 from cubing_algs.vcube import VCube
@@ -761,7 +761,7 @@ class Test5x5x5MoveConsistency(unittest.TestCase):
     """
     Test that 180° and CCW move codes match applying the CW move repeatedly.
 
-    Uses unique facelets so every position has a distinct value — the solved
+    Uses unique facelets so every position has a distinct value - the solved
     state's symmetry can hide index-pair swaps across face positions.
     """
 

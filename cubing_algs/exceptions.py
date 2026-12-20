@@ -85,7 +85,53 @@ class InvalidFaceletsSolveError(CubingAlgsError):
     Exception raised when the solver encounters invalid facelet format.
 
     This occurs when the facelets string cannot be solved, typically due to
-    an impossible or malformed cube state passed to the solver.
+    an impossible or malformed cube state passed to the solver. Every
+    error of the solver derives from it.
+    """
+
+
+class FaceletsColorCountError(InvalidFaceletsSolveError):
+    """Exception raised when a cube does not hold 9 facelets of each color."""
+
+
+class FaceletsOrientationError(InvalidFaceletsSolveError):
+    """Exception raised when a cube to solve is not held in UF orientation."""
+
+
+class MissingEdgeError(InvalidFaceletsSolveError):
+    """Exception raised when a cube does not hold each edge exactly once."""
+
+
+class EdgeFlipError(InvalidFaceletsSolveError):
+    """Exception raised when a cube has a single flipped edge."""
+
+
+class MissingCornerError(InvalidFaceletsSolveError):
+    """Exception raised when a cube does not hold each corner exactly once."""
+
+
+class CornerTwistError(InvalidFaceletsSolveError):
+    """Exception raised when a cube has a twisted corner."""
+
+
+class PermutationParityError(InvalidFaceletsSolveError):
+    """Exception raised when a cube has two pieces exchanged."""
+
+
+class PartialFaceletsError(InvalidFaceletsSolveError):
+    """
+    Exception raised when facelets known in part cannot be solved.
+
+    No cube shows the known facelets, or both cubes have unknown ones.
+    """
+
+
+class SolutionNotFoundError(InvalidFaceletsSolveError):
+    """
+    Exception raised when the solver finds no solution.
+
+    No solution exists within the maximal length, or none was found
+    before the time budget ran out.
     """
 
 

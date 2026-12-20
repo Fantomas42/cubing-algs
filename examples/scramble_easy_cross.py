@@ -1,4 +1,4 @@
-# ruff: noqa: T201
+# ruff: file-ignore[print]
 """
 Example usage of scramble_easy_cross() function.
 
@@ -121,7 +121,8 @@ def main() -> None:
     """Run the easy cross scramble demo."""
     args = parse_args()
 
-    rng = Random(args.seed)  # noqa: S311
+    # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    rng = Random(args.seed)
 
     section(f'Easy Cross Scrambles - {args.difficulty.capitalize()} Difficulty')
 

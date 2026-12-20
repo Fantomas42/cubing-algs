@@ -10,6 +10,7 @@ from typing import Final
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeCubies
+from cubing_algs.constants import AUF_CHAR
 from cubing_algs.constants import F2L_EDGE_CORNERS
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
@@ -32,6 +33,7 @@ from cubing_algs.scrambler.pieces import random_corner_orientation
 from cubing_algs.scrambler.pieces import random_edge_orientation
 from cubing_algs.scrambler.pieces import random_permutation
 from cubing_algs.transform.invert import invert_moves
+from cubing_algs.transform.trim import trim_moves
 from cubing_algs.vcube import VCube
 
 
@@ -96,7 +98,9 @@ SUPPORTED_STEPS: Final[list[str]] = [
 ]
 
 
-def generate_step_state(  # noqa: C901, PLR0912, PLR0914, PLR0915
+# ruff: ignore[complex-structure, too-many-branches, too-many-locals]
+# ruff: ignore[too-many-statements]
+def generate_step_state(
         step: str,
         rng: Random | None = None,
 ) -> CubeCubies:
@@ -148,9 +152,9 @@ def generate_step_state(  # noqa: C901, PLR0912, PLR0914, PLR0915
 
     # 2GLL - specific pattern with phase edges permutation only
     elif step == '2GLL':
-        cp, co, ep, eo = apply_auf((cp, co, ep, eo), rng)
         cp, co, ep, eo = random_permutation([], U_EDGES, rng)
         co = random_corner_orientation(U_CORNERS, rng)
+        cp, co, ep, eo = apply_auf((cp, co, ep, eo), rng)
 
     # ELL - edge orientation and permutation on U layer
     elif step == 'ELL':
@@ -241,17 +245,17 @@ def generate_step_state(  # noqa: C901, PLR0912, PLR0914, PLR0915
         ttll_corners = parse_piece_spec('U DFR', 'corner')
         cp, co, ep, eo = random_permutation(ttll_corners, U_EDGES, rng)
 
-    # WV - Winter Variation
+    # WV - Winter Variation, pair inserted with R U R'
     elif step == 'WV':
         cp, co, ep, eo = random_permutation(U_CORNERS, U_EDGES, rng)
         co = random_corner_orientation(U_CORNERS, rng)
-        cp, co, ep, eo = apply_moves((cp, co, ep, eo), "R U R'")
+        cp, co, ep, eo = apply_moves((cp, co, ep, eo), "R U' R'")
 
-    # SV - Summer Variation
+    # SV - Summer Variation, pair inserted with R U' R'
     elif step == 'SV':
         cp, co, ep, eo = random_permutation(U_CORNERS, U_EDGES, rng)
         co = random_corner_orientation(U_CORNERS, rng)
-        cp, co, ep, eo = apply_moves((cp, co, ep, eo), "R U' R'")
+        cp, co, ep, eo = apply_moves((cp, co, ep, eo), "R U R'")
 
     # VLS, VHLS - Valk Last Slot
     elif step in {'VLS', 'VHLS'}:
@@ -289,7 +293,8 @@ def generate_step_state(  # noqa: C901, PLR0912, PLR0914, PLR0915
 def scramble_step(
         step: str,
         rng: Random | None = None,
-        *, include_auf: bool = False,
+        *,
+        include_auf: bool = False,
 ) -> Algorithm:
     """
     Generate a scramble for a specific speedcubing step.
@@ -322,7 +327,11 @@ def scramble_step(
     return cubies_to_scramble(cubies)
 
 
-# OCLL case corner orientations (U corner indices: URF=0, UFL=1, ULB=2, UBR=3)
+# OCLL case corner orientations. Keys are U_CORNERS indices
+# (URF=0, UFL=1, ULB=2, UBR=3); values are the corner orientation (co)
+# to set for that corner (0, 1, or 2). Corners not present in a case's
+# dict are left oriented (co=0). Values are hardcoded to satisfy the
+# corner orientation sum constraint (divisible by 3).
 OCLL_CASES: Final[dict[str, dict[int, int]]] = {
     'T':  {2: 1, 3: 2},
     'U':  {2: 2, 3: 1},
@@ -420,12 +429,15 @@ def scramble_easy_cross(
 
     # Build scramble and solution
     scramble = cubies_to_scramble(cubies)
-    solution = moves.transform(invert_moves)
+    solution = moves.transform(
+        invert_moves,
+        trim_moves(AUF_CHAR, start=False, end=True),
+    )
 
     return scramble, solution
 
 
-def scramble_x_cross(  # noqa: PLR0914
+def scramble_x_cross(  # ruff: ignore[too-many-locals]
         difficulty: str = 'normal',
         slots: list[str] | None = None,
         rng: Random | None = None,
@@ -467,8 +479,8 @@ def scramble_x_cross(  # noqa: PLR0914
         raise InvalidSlotSpecError(msg)
 
     # Scramble keeping the cross and preserved F2L slot(s)
-    corners = []
-    edges = []
+    corners: list[str] = []
+    edges: list[str] = []
 
     for edge, corner in F2L_EDGE_CORNERS.items():
         if edge not in slots:
@@ -491,7 +503,10 @@ def scramble_x_cross(  # noqa: PLR0914
 
     # Build scramble and solution
     scramble = cubies_to_scramble(cubies)
-    solution = moves.transform(invert_moves)
+    solution = moves.transform(
+        invert_moves,
+        trim_moves(AUF_CHAR, start=False, end=True),
+    )
 
     return scramble, solution
 
@@ -529,8 +544,8 @@ def scramble_f2l(
         )
         raise InvalidSlotSpecError(msg)
 
-    corners = []
-    edges = []
+    corners: list[str] = []
+    edges: list[str] = []
 
     for edge, corner in F2L_EDGE_CORNERS.items():
         if edge in slots:

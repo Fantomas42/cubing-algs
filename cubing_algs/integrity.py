@@ -6,6 +6,9 @@ to ensure they represent valid, solvable cube configurations.
 Checks include permutation validity, orientation constraints,
 color combinations, and mathematical consistency.
 """
+from abc import ABC
+from abc import abstractmethod
+
 from cubing_algs.annotations import CornerOrientation
 from cubing_algs.annotations import CornerPermutation
 from cubing_algs.annotations import CubeFacelets
@@ -85,11 +88,11 @@ def find_permutation_cycles(permutation: Permutation) -> list[list[int]]:
 
     """
     visited = [False] * len(permutation)
-    cycles = []
+    cycles: list[list[int]] = []
 
     for i in range(len(permutation)):
         if not visited[i] and permutation[i] != i:
-            cycle = []
+            cycle: list[int] = []
             current = i
             while not visited[current]:
                 visited[current] = True
@@ -142,13 +145,14 @@ def is_valid_orientation(
     )
 
 
-class VCubeIntegrityChecker:
+class VCubeIntegrityChecker(ABC):
     """
     Check integrity of VCube.
 
-    This is a mixin class that expects the following from subclasses:
+    This is an abstract mixin class that expects the following from subclasses:
     - size, face_size, face_number, _state attributes
     - face_center_colors property
+    - has_fixed_centers property
     """
 
     size: int
@@ -158,22 +162,22 @@ class VCubeIntegrityChecker:
     _state: CubeFacelets
 
     @property
+    @abstractmethod
     def face_center_colors(self) -> tuple[str, ...]:
         """
-        Return the center facelet characters for each face.
+        The center facelet characters for each face.
 
         Must be implemented by subclass.
         """
-        raise NotImplementedError
 
     @property
+    @abstractmethod
     def has_fixed_centers(self) -> bool:
         """
         Check if the cube has fixed centers.
 
         Must be implemented by subclass.
         """
-        raise NotImplementedError
 
     def check_integrity(self) -> bool:
         """
@@ -329,6 +333,8 @@ class VCubeIntegrityChecker:
             InvalidCubeStateError: If corner colors are invalid.
 
         """
+        # co is unused here but kept for API consistency with the other
+        # check_* methods and to validate its length against cp via zip.
         for i, (corner_pos, _corner_ori) in enumerate(zip(cp, co, strict=True)):
             corner_facelets = [
                 self._state[facelet]
@@ -407,6 +413,8 @@ class VCubeIntegrityChecker:
             InvalidCubeStateError: If edge colors are invalid.
 
         """
+        # eo is unused here but kept for API consistency with the other
+        # check_* methods and to validate its length against ep via zip.
         for i, (edge_pos, _edge_ori) in enumerate(zip(ep, eo, strict=True)):
             edge_facelets = [
                 self._state[facelet]
@@ -483,7 +491,7 @@ class VCubeIntegrityChecker:
             raise InvalidFaceError(msg)
 
         if len(faces) > 2:
-            msg = f'Too much faces ({ len(faces) })'
+            msg = f'Too many faces ({ len(faces) })'
             raise InvalidFaceError(msg)
 
         top_face = faces[0]

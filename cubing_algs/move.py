@@ -7,6 +7,7 @@ transformations between different notations.
 """
 from collections import UserString
 from functools import cached_property
+from threading import Lock
 from typing import ClassVar
 from typing import Self
 from typing import cast
@@ -15,7 +16,9 @@ from cubing_algs.constants import ALL_BASIC_MOVES
 from cubing_algs.constants import DOUBLE_CHAR
 from cubing_algs.constants import INNER_MOVES
 from cubing_algs.constants import INVERT_CHAR
+from cubing_algs.constants import LAYER_RANGE
 from cubing_algs.constants import LAYER_SPLIT
+from cubing_algs.constants import MAX_CUBE_SIZE
 from cubing_algs.constants import OUTER_MOVES
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.constants import ROTATIONS
@@ -24,8 +27,29 @@ from cubing_algs.constants import WIDE_CHAR
 SIGN_MOVE_EXCLUDED = frozenset({WIDE_CHAR, *ROTATIONS})
 CLOCKWISE_EXCLUDED = frozenset({DOUBLE_CHAR, INVERT_CHAR})
 
+MOVE_CACHE_SIZE = 4096
 
-class Move(UserString):  # noqa: PLR0904
+
+def layer_number(digits: str) -> int:
+    """
+    Read a layer number, any number too long to be a layer as one more.
+
+    The digits are measured before being converted: int() refuses
+    strings longer than sys.get_int_max_str_digits(), and a layer
+    has at most as many digits as MAX_CUBE_SIZE.
+
+    Returns:
+        The layer number, or MAX_CUBE_SIZE + 1 when it has too many
+        digits.
+
+    """
+    digits = digits.lstrip('0') or '0'
+    if len(digits) > len(str(MAX_CUBE_SIZE)):
+        return MAX_CUBE_SIZE + 1
+    return int(digits)
+
+
+class Move(UserString):  # ruff: ignore[too-many-public-methods]
     """
     Represents a single move in a Rubik's cube algorithm.
 
@@ -43,15 +67,33 @@ class Move(UserString):  # noqa: PLR0904
     """
 
     _cache: ClassVar[dict[str, 'Move']] = {}
+    _cache_lock: ClassVar[Lock] = Lock()
 
     def __new__(cls, seq: str | UserString = '') -> Self:
-        """Return a cached instance for the given move string."""
-        key = seq.data if isinstance(seq, UserString) else str(seq)
-        if key in cls._cache:
-            return cast('Self', cls._cache[key])
-        instance = super().__new__(cls)
-        cls._cache[key] = instance
-        return instance
+        """
+        Return a cached instance for the given move string.
+
+        Timed moves are unique by nature and never cached; the others
+        are kept up to MOVE_CACHE_SIZE, the oldest evicted first,
+        so that a stream of distinct strings cannot grow the memory.
+        A miss is settled under a lock: reading the oldest key and
+        deleting it are two steps another thread could interleave.
+        """
+        key = seq if type(seq) is str else (
+            seq.data if isinstance(seq, UserString) else str(seq)
+        )
+        instance = cls._cache.get(key)
+        if instance is None:
+            if '@' in key:
+                return super().__new__(cls)
+            with cls._cache_lock:
+                instance = cls._cache.get(key)
+                if instance is None:
+                    instance = super().__new__(cls)
+                    if len(cls._cache) >= MOVE_CACHE_SIZE:
+                        del cls._cache[next(iter(cls._cache))]
+                    cls._cache[key] = instance
+        return cast('Self', instance)
 
     def __init__(self, seq: str | UserString = '') -> None:
         """Initialize the move, skipping if already cached."""
@@ -90,14 +132,15 @@ class Move(UserString):  # noqa: PLR0904
 
         kept = self.data[len(layer):]
         if '@' in self.data:
-            kept, time = kept.split('@')
+            # A second time stays in the modifier, which is then invalid
+            kept, time = kept.rsplit('@', 1)
             time = f'@{ time }'
 
         if WIDE_CHAR in kept:
             move, modifier = kept.split(WIDE_CHAR, 1)
             move += WIDE_CHAR
         else:
-            move = kept[0]
+            move = kept[:1]
             modifier = kept[1:]
 
         self.__dict__['layer'] = layer
@@ -123,38 +166,42 @@ class Move(UserString):  # noqa: PLR0904
         return self.layer_move_modifier_time[0]
 
     @cached_property
-    def layers(self) -> list[int]:
+    def layers(self) -> range:
         """
-        List of 0-indexed layer numbers affected by this move.
+        Range of 0-indexed layer numbers affected by this move.
+
+        A range rather than a list: a trusted move may carry any layer
+        number, and its layers are never listed.
 
         Returns:
-            The list of layers affected.
+            The ascending range of layers affected.
 
         Examples:
-            'R' → [0]
-            'Rw' → [0, 1]
-            '3Rw' → [0, 1, 2]
-            '3-4Rw' → [2, 3]
-            '2R' → [1]
+            'R' → range(0, 1)
+            'Rw' → range(0, 2)
+            '3Rw' → range(0, 3)
+            '3-4Rw' → range(2, 4)
+            '2R' → range(1, 2)
 
         """
         if not self.layer:
             # No layer prefix: wide moves include layers 0 and 1,
             # others only 0
             if self.is_wide_move:
-                return [0, 1]
-            return [0]
+                return range(2)
+            return range(1)
         if '-' not in self.layer:
             # Single layer prefix: wide moves include layers 0..n,
             # others only layer n-1
+            layer = int(self.layer)
             if self.is_wide_move:
-                return list(range(int(self.layer)))
-            return [int(self.layer) - 1]
+                return range(layer)
+            return range(layer - 1, layer)
 
         # Range layer prefix: e.g. '3-4' → layers 2 and 3
         start, end = self.layer.split('-', 1)
 
-        return list(range(int(start) - 1, int(end)))
+        return range(int(start) - 1, int(end))
 
     @cached_property
     def base_move(self) -> str:
@@ -165,8 +212,8 @@ class Move(UserString):  # noqa: PLR0904
         For SiGN notation, returns the uppercase of the move.
         """
         if self.is_sign_move:
-            return self.raw_base_move[0].upper()
-        return self.raw_base_move[0]
+            return self.raw_base_move[:1].upper()
+        return self.raw_base_move[:1]
 
     @cached_property
     def raw_base_move(self) -> str:
@@ -208,15 +255,26 @@ class Move(UserString):  # noqa: PLR0904
         """
         Check if the layer specification is valid.
 
-        Validates that the layer notation is correctly formatted and meaningful.
+        Validates that the layer notation is correctly formatted and meaningful:
+        a layer number N or, for wide moves only, a range N-M,
+        with 1 <= N <= M <= MAX_CUBE_SIZE, as the native kernel requires.
         """
-        if not self.is_layered:
+        if not self.layer:
             return True
 
-        if '-' in self.layer and not self.is_wide_move:
+        match = LAYER_RANGE.fullmatch(self.layer)
+        if match is None:
             return False
 
-        return len(self.layer.split('-')) <= 2
+        first = layer_number(match.group(1))
+        if not 1 <= first <= MAX_CUBE_SIZE:
+            return False
+
+        if match.group(2) is None:
+            return True
+
+        last = layer_number(match.group(2))
+        return self.is_wide_move and first <= last <= MAX_CUBE_SIZE
 
     @cached_property
     def is_valid_move(self) -> bool:
@@ -455,7 +513,7 @@ class Move(UserString):  # noqa: PLR0904
     @cached_property
     def inverted(self) -> 'Move':
         """
-        Get the inverted version of this move.
+        The inverted version of this move.
 
         For a clockwise move, returns the counter-clockwise version.
         For a counter-clockwise move, returns the clockwise version.
@@ -470,7 +528,7 @@ class Move(UserString):  # noqa: PLR0904
     @cached_property
     def doubled(self) -> 'Move':
         """
-        Get the doubled version of this move.
+        The doubled version of this move.
 
         For a single move, returns the double version (180° turn).
         For a double move, returns the single version.

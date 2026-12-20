@@ -119,7 +119,7 @@ def compute_algorithm_mask(
 
     Problem: when an algorithm contains rotations (e.g. y R),
     comparing unique_facelets with cube_mask.state would mark
-    every facelet as moved — the rotation displaces all of
+    every facelet as moved - the rotation displaces all of
     them.  We only want to highlight facelets moved by the
     face turns (R), not by the rotations (y).
 
@@ -150,19 +150,48 @@ def compute_algorithm_mask(
           computing permutations by the caller.
 
     """
-    from cubing_algs.solved_state import get_unique_facelets  # noqa: PLC0415
-    from cubing_algs.transform.degrip import degrip_moves  # noqa: PLC0415
-    from cubing_algs.vcube import VCube  # noqa: PLC0415
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.transform.degrip import degrip_moves
+    # ruff: enable[import-outside-top-level]
+
+    return compute_degripped_mask(degrip_moves(algorithm), size)
+
+
+def compute_degripped_mask(
+        degripped: 'Algorithm',
+        size: int = DEFAULT_CUBE_SIZE,
+) -> tuple[CubeMask, CubeFacelets]:
+    """
+    Compute the binary mask of an algorithm already degripped.
+
+    The work of ``compute_algorithm_mask`` once ``degrip_moves``
+    has run: for a caller that needs the degripped algorithm
+    anyway and would otherwise degrip it twice.  The input is
+    applied as given, a leading rotation included.
+
+    Args:
+        degripped: The algorithm, already passed through
+            ``degrip_moves``.
+        size: Size of the cube.
+
+    Returns:
+        The same tuple as ``compute_algorithm_mask``: the binary
+        mask and the transformed unique facelets state.
+
+    """
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.solved_state import get_unique_facelets
+    from cubing_algs.vcube import VCube
+    # ruff: enable[import-outside-top-level]
 
     unique_facelets = get_unique_facelets(size)
-    deoriented_algo = degrip_moves(algorithm)
 
     cube_mask = VCube(
         initial=unique_facelets,
         size=size,
         check=False,
     )
-    cube_mask.rotate(deoriented_algo)
+    cube_mask.rotate(degripped)
 
     mask = ''.join(
         '0' if f1 == f2 else '1'
@@ -189,7 +218,7 @@ EMPTY_MASK: POVMask = '0' * 54
 #
 # Masks are written from the user's point of view: setting U facelets to '1'
 # means "highlight what I see on top". This is more intuitive than working in
-# solved-cube coordinates and makes masks color-neutral — they describe
+# solved-cube coordinates and makes masks color-neutral - they describe
 # positions, not which color occupies them, so the same mask works regardless
 # of the cube's color scheme or orientation.
 #
@@ -200,7 +229,7 @@ EMPTY_MASK: POVMask = '0' * 54
 # internal coordinates, then rotated through the algorithm moves so the
 # highlighted facelets follow the right stickers.
 #
-# Example: PLL_MASK highlights the top row of all four side faces — the
+# Example: PLL_MASK highlights the top row of all four side faces - the
 # stickers the user sees at the top of F, B, L, R. A PLL algorithm permutes
 # those pieces without rotations. Because the user holds the cube z2, the mask
 # is converted to track the D-adjacent rows internally, correctly following

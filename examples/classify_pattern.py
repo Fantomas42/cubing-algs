@@ -1,9 +1,10 @@
+# ruff: file-ignore[print]
 """Compare classify_pattern() results across multiple algorithms."""
-# ruff: noqa: T201
 import sys
 from typing import NamedTuple
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_case
 from cubing_algs.constants import CORNER_NAMES
 from cubing_algs.constants import EDGE_NAMES
 from cubing_algs.impacts import PatternClassification
@@ -195,8 +196,8 @@ else:
         'R',
         "R U R' U'",
         "R U R' U R U2 R'",                        # Sune
-        "R U R' F' R U R' U' R' F R2 U' R'",      # T-Perm
-        'M2 U M2 U2 M2 U M2',                      # Z-Perm
+        str(get_case('PLL', 'Jb').main_algorithm),
+        str(get_case('PLL', 'H').main_algorithm),
         "R U2 R' U' R U2 L' U R' U' L",            # Niklas (3-cycle)
-        "R U R' U' R' F R2 U' R' U' R U R' F'",   # F-Perm
+        str(get_case('PLL', 'T').main_algorithm),
     ])

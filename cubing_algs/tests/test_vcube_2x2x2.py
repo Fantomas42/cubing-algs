@@ -2,7 +2,7 @@
 import unittest
 
 from cubing_algs.exceptions import InvalidMoveError
-from cubing_algs.extensions.rotate_2x2x2 import rotate_move
+from cubing_algs.extensions.rotate import rotate_move
 from cubing_algs.solved_state import get_solved_facelets
 from cubing_algs.solved_state import get_unique_facelets
 from cubing_algs.vcube import VCube
@@ -345,7 +345,7 @@ class Test2x2x2MoveConsistency(unittest.TestCase):
     """
     Test that 180° and CCW move codes match applying the CW move repeatedly.
 
-    Uses unique facelets so every position has a distinct value — the solved
+    Uses unique facelets so every position has a distinct value - the solved
     state's symmetry can hide index-pair swaps (e.g. L[1] == L[3] == 'L').
     """
 

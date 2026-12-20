@@ -1,54 +1,16 @@
 """Tests for commutator and conjugate notation parsing."""
+import time
 import unittest
-from unittest.mock import patch
+from unittest import mock
 
+from cubing_algs.commutator_conjugate import expand_bracket
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
-from cubing_algs.commutator_conjugate import find_innermost_brackets
 from cubing_algs.commutator_conjugate import invert_moves_str
 from cubing_algs.commutator_conjugate import split_on_separator
+from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidBracketError
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
-
-
-class TestFindInnermostBrackets(unittest.TestCase):
-    """Tests for finding innermost brackets in notation strings."""
-
-    def test_no_brackets(self) -> None:
-        """Should return None when no brackets are present."""
-        self.assertIsNone(find_innermost_brackets("R U R' U'"))
-
-    def test_single_level_brackets(self) -> None:
-        """Should find brackets at depth 1."""
-        result = find_innermost_brackets("[R U R']")
-        self.assertEqual(result, (0, 7))
-
-    def test_nested_brackets(self) -> None:
-        """Should find the deepest nested brackets."""
-        result = find_innermost_brackets('[[R U], D]')
-        self.assertEqual(result, (1, 5))  # Inner brackets [R U]
-
-    def test_multiple_nested_brackets(self) -> None:
-        """Should find first occurrence of deepest brackets."""
-        result = find_innermost_brackets('[[R U], [D F]]')
-        self.assertEqual(result, (1, 5))  # First inner brackets [R U]
-
-    def test_complex_nesting(self) -> None:
-        """Should handle complex nested structures."""
-        result = find_innermost_brackets('[A [B [C D] E] F]')
-        self.assertEqual(result, (6, 10))  # Innermost [C D]
-
-    def test_empty_brackets(self) -> None:
-        """Should handle empty brackets."""
-        result = find_innermost_brackets('[]')
-        self.assertEqual(result, (0, 1))
-
-    def test_malformed_brackets_opening_only(self) -> None:
-        """Should return None for malformed brackets (opening only)."""
-        self.assertIsNone(find_innermost_brackets('[R U'))
-
-    def test_malformed_brackets_closing_only(self) -> None:
-        """Should return None for malformed brackets (closing only)."""
-        self.assertIsNone(find_innermost_brackets('R U]'))
 
 
 class TestSplitOnSeparator(unittest.TestCase):
@@ -105,6 +67,7 @@ class TestInvertMoves(unittest.TestCase):
         self.assertIsInstance(result, str)
 
 
+# ruff: ignore[too-many-public-methods]
 class TestExpandCommutatorsAndConjugates(unittest.TestCase):
     """Tests for expanding commutator and conjugate notation."""
 
@@ -188,16 +151,105 @@ class TestExpandCommutatorsAndConjugates(unittest.TestCase):
         self.assertIn("R U R'", result)
         self.assertIn("D F D' F'", result)
 
-    def test_recursive_expansion(self) -> None:
-        """Should recursively expand nested structures."""
-        # Test that recursive calls are made
-        with patch(
-                'cubing_algs.commutator_conjugate.expand_commutators_and_conjugates',
-                wraps=expand_commutators_and_conjugates,
-        ) as mock_expand:
-            expand_commutators_and_conjugates('[[R, U]: D]')
-            # Should make multiple recursive calls
-            self.assertGreater(mock_expand.call_count, 1)
+    def test_nested_setup_expansion(self) -> None:
+        """Should expand a bracket nested in the setup of another."""
+        result = expand_commutators_and_conjugates('[[R, U]: D]')
+        self.assertEqual(result.split(), [
+            'R', 'U', "R'", "U'", 'D', 'U', 'R', "U'", "R'",
+        ])
+
+    def test_colon_takes_precedence_over_comma(self) -> None:
+        """Should read [A: B, C] as the conjugate of A and B C."""
+        result = expand_commutators_and_conjugates('[R: U, F]')
+        self.assertEqual(result.split(), ['R', 'U,', 'F', "R'"])
+
+    def test_trailing_closing_bracket_is_kept(self) -> None:
+        """Should leave a closing bracket after the last bracket as text."""
+        result = expand_commutators_and_conjugates('[R, U]]')
+        self.assertEqual(result, "R U R' U' ]")
+
+    def test_closing_bracket_before_opening_raises_error(self) -> None:
+        """Should refuse a closing bracket that opens nothing before one."""
+        with self.assertRaises(InvalidBracketError):
+            expand_commutators_and_conjugates('R] [U, F]')
+
+    def test_unclosed_outer_bracket_raises_error(self) -> None:
+        """Should refuse an outer bracket left open around a closed one."""
+        with self.assertRaises(InvalidBracketError):
+            expand_commutators_and_conjugates('[[R, U]')
+
+    def test_long_sequence_expands_in_one_pass(self) -> None:
+        """Should expand thousands of brackets without rescanning the text."""
+        moves = '[R: U]' * 8000
+
+        start = time.perf_counter()
+        result = expand_commutators_and_conjugates(moves)
+        elapsed = time.perf_counter() - start
+
+        self.assertEqual(len(result.split()), 24000)
+        self.assertLess(elapsed, 3.0)
+
+    def expansion_sizes(self, moves: str) -> list[int]:
+        """
+        Expand moves expected to cross the bound, and measure the work.
+
+        Returns:
+            The number of moves of every bracket expanded on the way.
+
+        """
+        sizes: list[int] = []
+
+        def measured(content: str) -> str:
+            expanded = expand_bracket(content)
+            sizes.append(len(expanded.split()))
+            return expanded
+
+        with (
+                mock.patch(
+                    'cubing_algs.commutator_conjugate.expand_bracket',
+                    side_effect=measured,
+                ),
+                self.assertRaises(InvalidMoveError),
+        ):
+            expand_commutators_and_conjugates(moves)
+
+        return sizes
+
+    def test_nested_commutators_beyond_the_bound(self) -> None:
+        """
+        Should refuse brackets doubling the moves level after level.
+
+        The work is counted rather than timed: the expansion must stop at
+        the level crossing the bound, however deep the nesting goes, and
+        never build more than twice the moves the bound allows.
+        """
+        for depth in (14, 24):
+            moves = 'R'
+            for _ in range(depth):
+                moves = f'[{ moves }, U]'
+
+            with self.subTest(depth=depth):
+                sizes = self.expansion_sizes(moves)
+
+                self.assertLess(len(sizes), depth)
+                self.assertLessEqual(max(sizes), 2 * MAX_EXPANDED_MOVES)
+
+    def test_side_by_side_commutators_beyond_the_bound(self) -> None:
+        """Should count the moves added by every bracket of the text."""
+        moves = '[R, U]' * (MAX_EXPANDED_MOVES // 2 + 1)
+
+        with self.assertRaises(InvalidMoveError):
+            expand_commutators_and_conjugates(moves)
+
+    def test_nested_commutators_within_the_bound(self) -> None:
+        """Should expand nested brackets adding fewer moves than allowed."""
+        moves = 'R'
+        for _ in range(10):
+            moves = f'[{ moves }, U]'
+
+        result = expand_commutators_and_conjugates(moves)
+
+        self.assertEqual(len(result.split()), 3070)
 
 
 class TestEdgeCases(unittest.TestCase):
@@ -205,26 +257,16 @@ class TestEdgeCases(unittest.TestCase):
 
     def test_empty_string(self) -> None:
         """Should handle empty strings gracefully."""
-        self.assertIsNone(find_innermost_brackets(''))
         self.assertIsNone(split_on_separator('', ','))
         self.assertEqual(expand_commutators_and_conjugates(''), '')
 
     def test_whitespace_handling(self) -> None:
-        """Should handle whitespace in brackets."""
-        result_find = find_innermost_brackets('[ R U ]')
-        self.assertEqual(result_find, (0, 6))
-
-        result_split = split_on_separator(' R U , D F ', ',')
-        self.assertEqual(result_split, (' R U ', ' D F '))
+        """Should keep the whitespace around a separator."""
+        result = split_on_separator(' R U , D F ', ',')
+        self.assertEqual(result, (' R U ', ' D F '))
 
     def test_single_character_moves(self) -> None:
         """Should handle single character moves."""
         result = expand_commutators_and_conjugates('[R, U]')
         expected = " R U R' U' "
         self.assertEqual(result.strip(), expected.strip())
-
-    def test_deeply_nested_brackets(self) -> None:
-        """Should handle deeply nested bracket structures."""
-        nested = '[[[[[A]]]]]'
-        result = find_innermost_brackets(nested)
-        self.assertEqual(result, (4, 6))  # Innermost [A]

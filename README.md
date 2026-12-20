@@ -1,11 +1,22 @@
 # Cubing Algs
 
+<p align="center">
+  <picture>
+    <source srcset="https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/.github/assets/banner.svg" type="image/svg+xml">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/.github/assets/banner-dark.png">
+    <img src="https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/.github/assets/banner-light.png" alt="cubing-algs - Rubik's cube algorithm manipulation, analysis &amp; simulation" width="600">
+  </picture>
+</p>
+
 Python module providing comprehensive tools for Rubik's cube algorithm manipulation, analysis, and simulation.
 
 ## Installation
 
 ```bash
 pip install cubing-algs
+
+# With the GPU rendering backend: PNG, GIF and interactive window
+pip install cubing-algs[opengl]
 ```
 
 ## Features
@@ -13,8 +24,10 @@ pip install cubing-algs
 - **Dual Representation System**: Work with both facelet (visual) and cubie (mathematical) representations
 - **Algorithm Analysis**: Comprehensive metrics, impact analysis, ergonomics, and structure detection
 - **Powerful Transformations**: Invert, rotate, compress, and compose algorithms with a clean pipeline API
+- **Solving**: A native two-phase solver between any two states, and the shortest cross, X-cross or any part of the cube
 - **Virtual Cube Simulation**: Full 3x3x3 cube state tracking with orientation support
 - **Advanced Notation**: Commutators `[A, B]`, conjugates `[A: B]`, wide moves, slice moves, rotations
+- **Rendering**: ASCII/ANSI nets in the terminal, SVG images, and optional GPU rendering to PNG, GIF or an interactive window
 - **Pattern Library**: 70+ classic cube patterns (Superflip, Checkerboard, etc.)
 - **Scramble Generation**: Smart scrambles for 2x2x2 through 7x7x7+ cubes
 - **Big Cube Support**: Multi-layer notation for larger cubes
@@ -28,17 +41,24 @@ from cubing_algs import Algorithm, VCube
 # Parse a classic algorithm
 sexy_move = Algorithm.parse_moves("R U R' U'")
 
-# Analyze it
-print(f"Moves: {sexy_move.metrics.htm} HTM")        # 4 HTM
-print(f"Pattern: {sexy_move.structure.compressed}") # [R, U] (commutator)
-print(f"Cycles: {sexy_move.cycles}")                # 6 (repeats 6 times to solve)
-print(f"Comfort: {sexy_move.ergonomics.comfort_rating}")  # Execution difficulty
+# Analyze it: a commutator, back to the solved state after 6 repetitions
+print(f"Moves: {sexy_move.metrics.htm} HTM")         # Moves: 4 HTM
+print(f"Pattern: {sexy_move.structure.compressed}")  # Pattern: [R, U]
+print(f"Cycles: {sexy_move.cycles}")                 # Cycles: 6
+print(f"Comfort: {sexy_move.ergonomics.ergonomic_rating}")  # Comfort: Excellent
 
 # Test on virtual cube
 cube = VCube()
 cube.rotate(sexy_move)
 cube.show()  # Display the result
-print(f"Solved: {cube.is_solved}")  # False
+print(f"Solved: {cube.is_solved}")  # Solved: False
+
+# Find the shortest cross of a scramble
+from cubing_algs.masks import CROSS_TOP_MASK
+
+cube.rotate("D2 R' F2 B D R2 L F' U2 B2 L2 D")
+print(cube.to_partial_algorithm(VCube(), CROSS_TOP_MASK).algorithm)
+# F2 R' U B F' U'
 ```
 
 ## Core Concepts
@@ -69,7 +89,13 @@ Both representations can be converted bidirectionally with caching for performan
 
 ## Parsing
 
-Parse a string of moves into an `Algorithm` object:
+Parse a string of moves into an `Algorithm` object.
+
+`parse_moves` trusts its input by default: it neither cleans nor
+validates it, which keeps it fast on moves already known to be well
+formed. Pass `trust_input=False`, or use `Algorithm.parse_moves`, for
+text typed by a person: alternative notations are normalized and an
+invalid move raises `InvalidMoveError`.
 
 ```python
 from cubing_algs.parsing import parse_moves
@@ -78,14 +104,15 @@ from cubing_algs.parsing import parse_moves
 algo = parse_moves("R U R' U'")
 
 # Parsing multiple formats
-algo = parse_moves("R U R` U`")       # Backtick notation
-algo = parse_moves("R:U:R':U'")       # With colons
-algo = parse_moves("R(U)R'[U']")      # With brackets/parentheses
-algo = parse_moves("3Rw 3-4u' 2R2")   # For big cubes
+# (trust_input=False cleans and validates the input, as Algorithm.parse_moves)
+algo = parse_moves("R U R` U`", trust_input=False)    # Backtick notation
+algo = parse_moves("R:U:R':U'", trust_input=False)    # With colons
+algo = parse_moves("R(U)R'(U')", trust_input=False)   # With parentheses
+algo = parse_moves("3Rw 3-4u' 2R2", trust_input=False)  # For big cubes
 
-# Parse CFOP style (removes starting/ending U/y rotations)
-from cubing_algs.parsing import parse_moves_cfop
-algo = parse_moves_cfop("y U R U R' U'")  # Will remove the initial y
+# Parse last layer style (removes starting/ending U and y moves)
+from cubing_algs.parsing import parse_moves_last_layer
+algo = parse_moves_last_layer("y U R U R' U R U2 R'")  # Removes the leading y and U
 ```
 
 ## Commutators and Conjugates
@@ -163,14 +190,14 @@ clean = messy.transform(compress_moves, to_fixpoint=True)  # U F2
 - `remove_starting_rotations` - Remove leading rotation moves
 - `remove_ending_rotations` - Remove trailing rotation moves
 - `compress_ending_rotations` - Compress rotations at end (x x → x2)
-- `unwide_rotation_moves` - Expand wide moves (r → R M' x)
-- `rewide_moves` - Combine to wide moves (R M' x → r)
+- `unwide_rotation_3x3x3_moves` - Expand wide moves (r → R M' x)
+- `rewide_3x3x3_moves` - Combine to wide moves (R M' x → r)
 
 **Slice moves:**
-- `unslice_wide_moves` - Expand slice moves (M → r' R)
-- `unslice_rotation_moves` - Expand slice to rotation moves
-- `reslice_moves` - Combine to slice moves (L' R → M x)
-- `reslice_m_moves`, `reslice_s_moves`, `reslice_e_moves` - Reslice specific axes
+- `unslice_wide_3x3x3_moves` - Expand slice moves (M → r' R)
+- `unslice_rotation_3x3x3_moves` - Expand slice to rotation moves
+- `reslice_3x3x3_moves` - Combine to slice moves (L' R → M x)
+- `reslice_m_3x3x3_moves`, `reslice_s_3x3x3_moves`, `reslice_e_3x3x3_moves` - Reslice specific axes
 
 **Symmetries:**
 - `symmetry_m_moves` - M-slice symmetry (L ↔ R)
@@ -215,25 +242,25 @@ from cubing_algs.parsing import parse_moves
 
 algo = parse_moves("R U R' U' R' F R2 U' R' U' R U R' F'")  # T-Perm
 
-# Access metrics
-print(algo.metrics._asdict())
-# {
-#   'pauses': 0,
-#   'rotations': 0,
-#   'outer_moves': 14,
-#   'inner_moves': 0,
-#   'htm': 14,
-#   'qtm': 16,
-#   'stm': 14,
-#   'etm': 14,
-#   'qstm': 16,
-#   'generators': ['R', 'U', 'F']
-# }
+# All the metrics
+for name, value in algo.metrics._asdict().items():
+    print(f"{name}: {value}")
+# pauses: 0
+# rotations: 0
+# outer_moves: 14
+# inner_moves: 0
+# htm: 14
+# qtm: 15
+# stm: 14
+# etm: 14
+# rtm: 0
+# qstm: 15
+# generators: ['R', 'U', 'F']
 
 # Individual metrics
-print(f"HTM: {algo.metrics.htm}")   # 14
-print(f"QTM: {algo.metrics.qtm}")   # 16
-print(f"Generators: {', '.join(algo.metrics.generators)}")  # R, U, F
+print(algo.metrics.htm)  # 14
+print(algo.metrics.qtm)  # 15
+print(', '.join(algo.metrics.generators))  # R, U, F
 ```
 
 **Metric definitions:**
@@ -261,7 +288,7 @@ from cubing_algs.parsing import parse_moves
 algo = parse_moves("R U R' U'")
 
 # Structure analysis - detect commutators and conjugates
-print(algo.structure.compressed)         # "[R, U]" (commutator notation)
+print(algo.structure.compressed)         # [R, U]
 print(algo.structure.commutator_count)   # 1
 print(algo.structure.conjugate_count)    # 0
 print(algo.structure.total_structures)   # 1
@@ -269,25 +296,32 @@ print(algo.structure.max_nesting_depth)  # 1
 
 # Impact analysis - spatial effects on cube
 impacts = algo.impacts()
-print(impacts.facelets_mobilized_count)     # Number of facelets that change position
-print(impacts.facelets_scrambled_percent)   # Fraction of movable facelets displaced
-print(impacts.facelets_face_mobility)       # Impact breakdown by face
+# Number of facelets that change position
+print(impacts.facelets_mobilized_count)  # 18
+# Fraction of movable facelets displaced
+print(impacts.facelets_scrambled_percent)  # 0.375
+# Impact breakdown by face
+print(impacts.facelets_face_mobility)
+# {'U': 5, 'R': 5, 'F': 3, 'D': 1, 'L': 1, 'B': 3}
 
-# Impact analysis on larger cubes
+# Impact analysis on larger cubes, here the facelets affected on a 5x5x5
 impacts_5x5 = algo.impacts(size=5)
-print(impacts_5x5.facelets_mobilized_count)  # Facelets affected on 5x5x5
+print(impacts_5x5.facelets_mobilized_count)  # 30
 
-# Ergonomics analysis - execution comfort
-print(algo.ergonomics.comfort_rating)       # Overall execution difficulty (0-10)
-print(algo.ergonomics.estimated_time_ms)    # Estimated execution time
-print(algo.ergonomics.regrip_count)         # Number of regrips needed
-print(algo.ergonomics.finger_usage)         # Which fingers are used
+# Ergonomics analysis - execution comfort, from Excellent to Very Poor
+print(algo.ergonomics.ergonomic_rating)  # Excellent
+# Estimated execution time, in seconds
+print(round(algo.ergonomics.estimated_execution_time, 2))  # 0.58
+# Number of regrips needed
+print(algo.ergonomics.regrip_count)  # 0
+# Moves of the index finger, as for each finger
+print(algo.ergonomics.index_finger_moves)  # 2
 
-# Cycle analysis
-print(algo.cycles)  # 6 - How many repetitions return to solved state
+# Cycle analysis - how many repetitions return to solved state
+print(algo.cycles)  # 6
 
-# Minimum cube size
-print(algo.min_cube_size)  # 2 - Minimum cube size to execute this algorithm
+# Minimum cube size to execute this algorithm
+print(algo.min_cube_size)  # 2
 ```
 
 **Analysis use cases:**
@@ -349,11 +383,11 @@ print(scramble_3x3)
 
 # Generate scramble for 4x4x4 cube (includes wide moves)
 scramble_4x4 = scramble(4)
-print(scramble_4x4)  # Example: Rw U R D' Fw2 R' Uw F2 ...
+print(scramble_4x4)  # e.g. Rw U R D' Fw2 R' Uw F2 ...
 
 # Generate scramble for 6x6x6 cube (includes multi-layer moves)
 scramble_6x6 = scramble(6)
-print(scramble_6x6)  # Example: 3Rw F' 3Uw2 Fw R Bw' ...
+print(scramble_6x6)  # e.g. 3Rw F' 3Uw2 Fw R Bw' ...
 
 # Generate scramble with specific number of moves
 custom_scramble = scramble(3, iterations=20)
@@ -520,12 +554,13 @@ Track cube state and visualize the cube:
 
 ```python
 from cubing_algs import VCube
+from cubing_algs.display.masks import F2L_DISPLAY_MASK
 from cubing_algs.parsing import parse_moves
 
-# Create a new solved cube
+# Create a new solved cube, in the default orientation
 cube = VCube()
-print(cube.is_solved)  # True
-print(cube.orientation)  # "UF" - default orientation
+print(cube.is_solved)    # True
+print(cube.orientation)  # UF
 
 # Apply moves
 cube.rotate("R U R' U'")
@@ -542,19 +577,25 @@ cube.show()
 cube.show(orientation='UB')        # View from different angle
 cube.show(mode='oll')              # OLL pattern visualization
 cube.show(palette='colorblind')    # Colorblind-friendly colors
-cube.show(mask='F2L')              # Highlight specific pieces
+cube.show(mask=F2L_DISPLAY_MASK)   # Highlight specific pieces
 
-# Get cube state
-print(cube.state)       # 54-character facelet string
-print(cube.orientation) # Current orientation (e.g., "UF")
-print(cube.history)     # List of all moves applied
+# Get cube state: 54-character facelet string
+print(cube.state)
+# LFBUUFFRLUUUBRRURRRUFFFUFFFDDRDDDDDDBLDLLLLLLRRUBBBBBB
+
+# Current orientation
+print(cube.orientation)  # UF
+
+# List of all moves applied
+print(cube.history)
+# ['R', 'U', "R'", "U'", 'F', 'R', 'U', "R'", "U'", "F'"]
 
 # Orientation features
 oriented = cube.oriented_copy('UB')  # Create copy with U top, B front
-print(oriented.orientation)  # "UB"
+print(oriented.orientation)  # UB
 
 moves = cube.compute_orientation_moves('DR')  # Calculate moves to get D top, R front
-print(moves)  # e.g., "x2 y"
+print(moves)  # x2 y
 
 # Create cube from specific state
 custom_cube = VCube("UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB")
@@ -587,14 +628,183 @@ The default orientation is **'UF'**, following the **WCA (World Cube Association
 
 This standard orientation is used consistently across the library for cube initialization, display, and algorithm application.
 
+## Solving
+
+`VCube.to_algorithm()` finds the moves leading from one cube state to
+another, with the Two-Phase Algorithm of Herbert Kociemba, implemented
+natively (`cubing_algs.extensions.twophase`) with no dependency. The cube
+is searched together with its rotations along the other two axes and its
+inverse: the first solution comes sooner and is shorter, about 20 moves
+on a scrambled cube. The search then goes on for a fixed budget of nodes
+(about a millisecond) for a shorter one, so that a cube a few moves away
+gets a solution as short, not 13 moves as `kociemba` sometimes gave.
+
+```python
+import math
+
+from cubing_algs import VCube
+from cubing_algs.solver import facelets_to_facelets_phases
+
+scrambled = VCube()
+scrambled.rotate("D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U")
+
+# From the scrambled cube to the solved one
+print(scrambled.to_algorithm(VCube()))
+# U' R2 D' U2 L2 B2 U F2 D F2 R D2 R2 D' B' F2 D R D2
+
+# Between any two states, the pattern mode
+pattern = VCube()
+pattern.rotate("R U R' U'")
+print(VCube().to_algorithm(pattern))  # R U R' U'
+
+# Shorter solutions: at most 20 moves, searching for 0.5 second
+print(scrambled.to_algorithm(VCube(), max_length=20, time_budget=0.5))
+
+# Searching until a solution of at most 19 moves
+print(scrambled.to_algorithm(VCube(), target_length=19))
+
+# The shortest solution, however long it takes: Ctrl-C stops it
+print(pattern.to_algorithm(VCube(), time_budget=math.inf))  # U R U' R'
+
+# The two phases apart: phase 1 brings the cube into <U, D, R2, F2, L2, B2>
+phase1, phase2 = facelets_to_facelets_phases(
+    scrambled.state,
+    VCube().state,
+)
+```
+
+- **`max_length`** (24 by default, up to 30): the maximal number of
+  face moves. Below about 20 moves, the search may last for minutes:
+  give it a `time_budget`. Without one nor a `target_length`, it gives up
+  after 1000 seconds.
+- **`time_budget`** (seconds, `None` by default): without one, the
+  shortest solution found within the budget of nodes is returned, the
+  same on every machine. With one, the
+  search goes on for shorter solutions until the budget runs out, or
+  until none shorter can exist: the result then depends on the speed of
+  the machine. `math.inf` sets no limit, for the shortest solution.
+- **`target_length`** (`None` by default): the search goes on for shorter
+  solutions until one of at most that many moves is found, within the
+  time budget if any. `0` asks for the shortest solution. Proving that
+  no shorter solution exists can take hours on a scrambled cube: Ctrl-C
+  stops a search in the main thread, with `KeyboardInterrupt`, not in
+  another one.
+- **Phases**: `facelets_to_facelets_phases` searches the cube alone, so
+  that phase 1 always brings it into `<U, D, R2, F2, L2, B2>`; without a
+  time budget nor a target length, its solution is the one `kociemba`
+  1.2.1 gave.
+- **Errors**: every error derives from `InvalidFaceletsSolveError` and
+  names the faulty cube, `source` or `destination`:
+  `FaceletsColorCountError`, `FaceletsOrientationError` (the cube is not
+  held in UF), `MissingEdgeError`, `MissingCornerError`, `EdgeFlipError`,
+  `CornerTwistError`, `PermutationParityError`, and
+  `SolutionNotFoundError` when no solution was found within `max_length`
+  moves or within the time budget.
+- **Tables**: about 6.6 MB, computed in memory on the first solve (about
+  0.15 second, on a few threads), never written to disk. Solves can run in parallel threads:
+  the search releases the GIL.
+
+### Solving a part of the cube
+
+`VCube.to_partial_algorithm()` finds the shortest way to a cross, an
+X-cross, a first layer or any set of facelets, and leaves the others
+anywhere. A cross takes a few milliseconds and 8 moves at most, where
+solving the whole cube would take 20.
+
+The facelets to solve are chosen by a mask, `1` at their positions on the
+cube to reach, as it is held: those of `cubing_algs.masks`, joined with
+`union_masks`, or your own.
+
+```python
+from cubing_algs import VCube
+from cubing_algs.masks import CROSS_BOTTOM_MASK
+from cubing_algs.masks import CROSS_TOP_MASK
+from cubing_algs.masks import F2L_FR_MASK
+from cubing_algs.masks import F2L_MASK
+from cubing_algs.masks import union_masks
+
+scrambled = VCube()
+scrambled.rotate("D2 R' D' F2 B D R2 D2 R' F2 D' F2 U' B2 L2 U2 D R2 U")
+
+# The white cross, its edges aligned with the centers: not a fallback,
+# so no shorter cross exists
+algorithm, is_fallback = scrambled.to_partial_algorithm(
+    VCube(), CROSS_TOP_MASK,
+)
+print(algorithm)    # L F' U R' U
+print(is_fallback)  # False
+
+# The yellow cross and a pair
+x_cross = union_masks(CROSS_BOTTOM_MASK, F2L_FR_MASK)
+print(scrambled.to_partial_algorithm(VCube(), x_cross).algorithm)
+# R2 U2 F L R' U2 F2
+
+# A whole F2L is out of reach: the two phases take over
+solution = scrambled.to_partial_algorithm(VCube(), F2L_MASK)
+print(len(solution.algorithm), solution.is_fallback)  # 20 True
+```
+
+Which color has the shortest cross? Hold the cube to reach with each face
+on top in turn, and compare the crosses at the bottom:
+
+```python
+for top in 'URFDLB':
+    goal = VCube().oriented_copy(top)
+    cross = scrambled.to_partial_algorithm(goal, CROSS_BOTTOM_MASK).algorithm
+    print(top, cross.metrics.htm, cross)
+# U 5 F L U2 F R'
+# R 6 F' L2 D' F2 L U2 z'
+# F 6 F' D' U2 L D R x
+# D 5 L F' U R' U z2
+# L 4 B' U2 F R z
+# B 5 R2 F2 L' R' U' x'
+```
+
+The same search works on facelets, `?` standing for the unknown ones. With
+the four white stickers alone, the edges of the cross may be exchanged:
+
+```python
+from cubing_algs.solver import facelets_to_facelets_partial
+
+white_stickers = '?U?U?U?U?' + '?' * 45
+print(facelets_to_facelets_partial(scrambled.state, white_stickers).algorithm)
+# L F' U R'
+```
+
+| Goal | Time | Shortest solution |
+|---|---|---|
+| Cross | ~6 ms | always |
+| Cross and a pair | ~8 ms | in practice |
+| Cross and two pairs, first layer | ~50 ms | in practice |
+| OLL, F2L kept | up to ~0.2 s | 40 cases of 57 |
+| Scrambled F2L | ~0.2 s | no, two phases |
+
+- **`is_fallback`**: `False` for a shortest solution. `True` when the
+  search ran out of its budget and the two phases solved the cube instead,
+  in about 20 moves: a shorter solution is likely to exist. Also `True`
+  when every facelet is known, the two phases solving the cube at once.
+- **`time_budget`**: `None` searches a fixed number of nodes (about 0.2
+  second), for the same result on every machine; a number of seconds
+  searches that long before the two phases take over; `math.inf` always
+  gives a shortest solution, which can take hours, Ctrl-C stopping it.
+- **`max_length`** (24 by default): `SolutionNotFoundError` past it.
+- **Unknown facelets**: in the source or in the destination of
+  `facelets_to_facelets_partial`, never in both. Every known facelet ends
+  with the color the other cube has at the same place.
+- **Masks**: a mask made for display may ask for less than it seems.
+  `OLL_MASK` alone asks for a white face and breaks the F2L:
+  `union_masks(F2L_MASK, OLL_MASK)` keeps it.
+- **Errors**: `PartialFaceletsError` when no cube shows the known
+  facelets (five white edges, a twisted corner with all the others known)
+  or when both cubes have unknown ones, and those of the other solvers.
+
 ## Image Rendering
 
-Generate SVG images of cube states using the `render_cube` function or the `.image()` method available on both `VCube` and `Algorithm` objects:
+Generate SVG images of cube states using the `.image()` method available on both `VCube` and `Algorithm` objects:
 
 ```python
 from cubing_algs import VCube
 from cubing_algs.parsing import parse_moves
-from cubing_algs.display.image import render_cube
 
 # Render a cube state as SVG
 cube = VCube()
@@ -604,28 +814,30 @@ svg = cube.image()  # Returns SVG string
 # Render an algorithm's effect directly
 algo = parse_moves("R U R' U' R' F R2 U' R' U' R U R' F'")
 svg = algo.image()  # Applies to solved cube and renders
-
-# Using render_cube directly
-svg = render_cube(cube, size=300)
 ```
 
 ### Views
 
-Two rendering modes are available:
+Three layouts are available:
 
 ```python
 # 3D perspective view (default)
-svg_3d = cube.image(view='3d')
+svg_3d = cube.image()
 
 # Flat top-face view with adjacent strips from F, R, B, L faces
-svg_top = cube.image(view='top')
+svg_top = cube.image(layout='top')
+
+# 3D view with the hidden faces mirrored behind the cube
+svg_mirror = cube.image(layout='mirror')
 ```
 
 ### Customization
 
 ```python
+from cubing_algs.display.palettes import register_palette
+
 # Custom image size (pixels)
-svg = cube.image(size=400)
+svg = cube.image(image_size=400)
 
 # Custom rotation angle for 3D view (axis-angle format)
 svg = cube.image(rotation='y45x-34')   # Default angle
@@ -635,18 +847,22 @@ svg = cube.image(rotation='y90x-20')   # Multiple rotations
 # Camera distance (larger = flatter, smaller = more depth)
 svg = cube.image(distance=20.0)
 
-# Custom cube body color (supports alpha: #rrggbbaa)
-svg = cube.image(cube_color='#222222')
-svg = cube.image(cube_color='#11111180')  # Semi-transparent
-
 # Color palettes
-svg = cube.image(palette_name='default')
-svg = cube.image(palette_name='colorblind')
-svg = cube.image(palette_name='neon')
+svg = cube.image(palette='default')
+svg = cube.image(palette='colorblind')
+svg = cube.image(palette='neon')
+
+# Custom palette: the faces U R F D L B, and the cube body color
+# (supports alpha: #rrggbbaa)
+register_palette('glass', {
+    'faces': ('#FFFFFF', '#FF0000', '#00D700', '#FFFF00', '#FF8700', '#0000FF'),
+    'cube_color': '#11111180',  # Semi-transparent
+})
+svg = cube.image(palette='glass')
 
 # Algorithm with explicit cube size
 algo = parse_moves("R U R'")
-svg = algo.image(cube_size=2)  # Render on a 2x2x2
+svg = algo.image(size=2)  # Render on a 2x2x2
 ```
 
 **Available palettes:** `default`, `rgb`, `vibrant`, `neon`, `metal`, `pastel`, `retro`, `minecraft`, `colorblind`, `dracula`, `alucard`, `solarized-dark`, `solarized-light`, `halloween`, `galaxy`, `vampire`, `ghoul`, `goblin`, `void`, `cyberpunk`, `synthwave`, `matrix`, `sunset`, `ocean`, `forest`, `fire`, `ice`, `white`, `black`, `red`, `green`, `blue`
@@ -656,13 +872,198 @@ svg = algo.image(cube_size=2)  # Render on a 2x2x2
 ```python
 # Save as SVG
 with open('cube.svg', 'w') as f:
-    f.write(cube.image(size=400))
+    f.write(cube.image(image_size=400))
 
 # Embed in HTML
 html = f'<html><body>{cube.image()}</body></html>'
 with open('cube.html', 'w') as f:
     f.write(html)
 ```
+
+## GPU Rendering
+
+Beside the SVG backend, cubes can be drawn in 3D on the GPU: a PNG without any
+screen, an animated GIF of an algorithm, or an interactive window. It ships in
+the `opengl` extra, and nothing of it is imported until it is used:
+
+```bash
+pip install cubing-algs[opengl]
+```
+
+The framing, the palettes, the display modes and the masks are the ones of
+`.image()`: the same cube comes out the same way in both backends, lit as a
+solid rather than drawn flat. Cubes of any size are supported, from 2x2x2 up.
+
+```python
+from cubing_algs import VCube
+from cubing_algs.parsing import parse_moves
+
+cube = VCube()
+cube.rotate("R U R' U'")
+
+# A PNG, headless: no display server, no window
+png = cube.render(image_size=512, mode='oll')
+with open('cube.png', 'wb') as f:
+    f.write(png)
+
+# An animated GIF of an algorithm being played
+cube.animate("R U R' U'", 'sexy.gif')
+
+# An interactive window
+cube.view()
+```
+
+`Algorithm` offers the same three, applying itself to a cube first, exactly as
+`.image()` and `.show()` do:
+
+```python
+algo = parse_moves("R U R2 U' R' U' R U R'")
+
+algo.render()                 # PNG of the state it leads to
+algo.animate('pll.gif')       # GIF of it playing on a solved cube
+algo.view(5)                  # window, on a 5x5x5 this time
+```
+
+A GIF needs Pillow; without it, the animation comes out as numbered PNG frames
+the encoder of your choice can assemble.
+
+A **timed algorithm plays at the speed it was made**: each move lasts until the
+next timestamp is due, and the cube stands still through the gaps, so a recorded
+solve keeps its recognition pauses.
+
+```python
+# The animation lasts 1.5 s, the last move waiting its turn
+parse_moves('R@0 U@120 F@240 R@1500').animate('solve.gif')
+```
+
+A written pause `.` holds the cube still for a second, so a hesitation is seen
+rather than skipped. A timestamp saying a longer rest wins over it.
+
+### Viewer Shortcuts
+
+```
+cubing-algs viewer
+  Drag             Orbit the cube
+  Ctrl Drag        Carry the window across the screen
+  Wheel            Zoom in and out
+  R U F L D B      Turn a face
+  M E S            Turn a slice
+  X Y Z            Turn the whole cube
+  Shift            Primes a face turn as in R'
+  Ctrl             Doubles a face turn as in R2
+  Alt              Widen a face turn, as in Rw
+  Space            Frame the cube again
+  Backspace        Put the cube back as it was
+  Tab              Open the cube up, and put it back together
+  F2               Show the X/Y/Z axes, red green blue
+  F3               Monitor the rendering performance
+  F4               Print a performance report
+  F5               Turn the vsync on and off
+  F12              Write a screenshot
+  Esc, Q           Close the window
+```
+
+`F3` writes what the rendering costs in the title of the window - frame rate,
+processor time, GPU time - and `F4` prints the whole of it to the terminal:
+where a frame goes, what is left of the budget the screen leaves, and what that
+frame had to draw. A frame rate held by the vsync is the refresh rate of the
+screen and nothing else, so `F5` frees the frames from it when the question is
+what the machine truly holds.
+
+```
+cubing-algs debug - 240 frames over 2.4 s, 0 dropped
+  frame      10.02 ms   min   9.81   p95  10.42   max  22.40
+  advance     0.41 ms   min   0.30   p95   0.62   max   1.90
+  draw        1.32 ms   min   1.10   p95   1.71   max   3.40
+  swap        8.21 ms   min   7.60   p95   8.80   max   9.10   vsync on
+  gpu         0.72 ms   min   0.61   p95   0.94   max   1.60
+  headroom  83%   budget 10.00 ms (100 Hz screen)
+  scene     26 instances, 1456 triangles, 2.5 KiB
+  target    720x720, 8 samples, 2 draw calls
+  context   Mesa Intel(R) Iris(R) Xe Graphics - 4.6
+```
+
+For what `.view()` does not expose - a lighting of its own, the duration of a
+move, or an orientation pushed from outside - build the viewer directly. It is
+a dataclass, and its state can be reached while it runs:
+
+```python
+from cubing_algs.display.gl import OrientationTracker, Quat, Viewer
+
+# This sensor's own axis convention - the driver decoding its raw
+# bytes is the one that knows this value.
+basis = Quat(w=0.7071067811865476, x=-0.7071067811865476, y=0.0, z=0.0)
+tracker = OrientationTracker(basis=basis)
+viewer = Viewer(cube, mode='f2l', debug=True, orientation=tracker)
+
+tracker.update(w, x, y, z)    # raw quaternion of a bluetooth cube
+viewer.push("R U R'")         # queue moves to be played
+viewer.run()
+```
+
+`push()` is safe to call from a producer thread, and dates what it is handed:
+the cube then turns at the cadence of whoever is pushing, a single move behind
+it, rather than at a beat of its own. A producer stamping its moves - `R@100` -
+is honored as well, so a solve is replayed at its true speed whether it is
+pushed live or handed over whole.
+
+The window itself belongs to `GlfwHost`, which `run()` builds behind the
+scenes. Reaching for it directly is how a cube is laid on the desktop - no
+background, no decoration, floating above everything:
+
+```python
+from cubing_algs.display.gl.host import GlfwHost
+
+GlfwHost(viewer, transparent=True).run()
+```
+
+A compositor is free to refuse, and says so in a logged line rather than by
+drawing something unexpected. A transparent visual and a multisampled window
+being mutually exclusive on some drivers, the cube is then antialiased offscreen
+and copied to the window; `msaa=False` draws straight into it instead. A window
+with no decoration has no bar to grab, so `Ctrl` and the left button carry it
+across the screen - a gesture a decorated window answers too.
+
+`examples/gl_transparent_window.py` plays an algorithm in such a window, and is
+written as a subclass overriding `frame()` alone.
+
+A window can also be taken off the screen without being given back. `hide()`
+and `show()` are what a process opening a window for somebody else needs - a
+tray, a launcher, a window glanced at between two other things - and
+`visible=False` opens one already hidden. Nothing is released, and the loop
+goes on turning behind it: the moves that arrive are played, a tracker
+following a sensor catches up, and what is shown again is the cube as it now
+stands rather than a hiding replayed in front of whoever asked for it back. The
+keys closing a window go through the `on_close()` seam, so a host driven from
+outside is free to put its window away where the loop would have ended.
+
+### Command Line
+
+```bash
+# Write a PNG of a cube, or of a case, on any cube size
+python -m cubing_algs apply "R U R' U'" --mode=oll --render cube.png --image-size 512
+python -m cubing_algs apply "Rw U Rw' U'" --size 5 --render nxn.png
+python -m cubing_algs case OLL 27 --render oll27.png --palette pastel
+
+# Animate an algorithm, on any cube size
+python -m cubing_algs animate "R U R' U'" --out sexy.gif
+python -m cubing_algs animate "Rw U 3Rw' M2 x" --size 5 --out nxn.gif
+python -m cubing_algs case OLL 27 --animate oll27.gif   # the case being solved
+
+# Open an interactive window
+python -m cubing_algs apply "R U R' U'" --mode=oll --view
+```
+
+`--image-size` counts pixels, where `--size` counts the cubies of an edge.
+
+### Diagnosing the Backend
+
+```bash
+python -m cubing_algs.display.gl.doctor
+```
+
+Reports the contexts that can be created on this machine, what they support,
+and writes a gradient PNG proving the pipeline works end to end.
 
 ## Move Object
 
@@ -679,8 +1080,8 @@ wide_sign = Move("r")
 rotation = Move("x")
 
 # Properties
-print(move.base_move)  # R
-print(move.modifier)   # ''
+print(move.base_move)       # R
+print(repr(move.modifier))  # ''
 
 # Checking move type
 print(move.is_rotation_move)   # False
@@ -709,10 +1110,14 @@ The library is optimized for performance:
 - **Lazy Evaluation**: Algorithm transforms are composable and don't execute until needed
 - **Lightweight State**: Virtual cube state is a simple 54-character string with minimal overhead
 
-**Performance characteristics:**
-- Move execution: ~1-2 microseconds per move (C extension)
+**Performance characteristics** (14 moves algorithm, Intel i9-13900HK):
+- Algorithm parsing: ~8 microseconds with `parse_moves()`, ~11 with `Algorithm.parse_moves()` (cleaned and validated)
+- Algorithm execution: ~0.7 microseconds on 3x3x3, ~1.5 on 7x7x7 with `VCube.rotate()` on a string, ~1.7 microseconds on an `Algorithm` (serialized first)
+- Algorithm analysis: ~0.1 milliseconds for `.structure`, ~0.5 milliseconds for the complete `to_dict()`; on an 80 moves solve, ~0.7 and ~1.9 milliseconds
 - Facelet/cubie conversion: ~10-20 microseconds uncached, ~0.1 microseconds cached
-- Algorithm parsing: ~50-100 microseconds for typical algorithms
+- Solving a scrambled cube: ~5 milliseconds, ~0.4 second more on the first solve of a process, which builds the tables
+- Solving a part of a cube: ~6 milliseconds for a cross, ~8 with a pair, ~210 for a whole F2L, where the search gives way to the two phases
+- Reproduce with `pytest benchmarks --no-cov`
 
 ## Examples
 
@@ -752,7 +1157,7 @@ from cubing_algs.transform.size import compress_moves
 
 algo = parse_moves("R U U U R' R R F F' F F")
 compressed = algo.transform(compress_moves)
-print(compressed)  # R U' R2 F2
+print(compressed)  # R U' R F2
 ```
 
 ### Changing the viewpoint of an algorithm
@@ -763,7 +1168,7 @@ from cubing_algs.transform.offset import offset_y_moves
 
 algo = parse_moves("R U R' U'")
 y_rotated = algo.transform(offset_y_moves)
-print(y_rotated)  # F R F' R'
+print(y_rotated)  # F U F' U'
 ```
 
 ### De-gripping a fingertrick sequence
@@ -774,7 +1179,7 @@ from cubing_algs.transform.degrip import degrip_y_moves
 
 algo = parse_moves("y F R U R' U' F'")
 degripped = algo.transform(degrip_y_moves)
-print(degripped)  # R F R F' R' y
+print(degripped)  # R B U B' U' R' y
 ```
 
 ### Working with commutators and patterns
@@ -845,7 +1250,7 @@ m_symmetric = base_alg.transform(symmetry_m_moves)
 
 # Analyze algorithms
 print(f"Original: {base_alg} ({base_alg.metrics.htm} HTM)")
-print(f"Comfort: {base_alg.ergonomics.comfort_rating}/10")
+print(f"Comfort: {base_alg.ergonomics.ergonomic_rating}")
 print(f"Affected pieces: {base_alg.impacts().facelets_mobilized_count}")
 print(f"Inverse: {inverse} ({inverse.metrics.htm} HTM)")
 
@@ -860,9 +1265,9 @@ test_scramble = scramble(3, iterations=15)
 test_cube.rotate(test_scramble)
 print(f"Applied scramble: {test_scramble}")
 
-# Apply algorithm and check result
+# Apply algorithm and check result, on the first 9 facelets
 test_cube.rotate(base_alg)
-print(f"Cube state after algorithm: {test_cube.state[:9]}...")  # First 9 facelets
+print(f"Cube state after algorithm: {test_cube.state[:9]}...")
 
 # Create conjugate setup
 setup = parse_moves("R U")
@@ -881,20 +1286,91 @@ This library is designed for both end-users and developers:
 
 **For developers:**
 - Comprehensive test suite with pytest
-- C extension source in `cubing_algs/extensions/rotate.c`
+- C extension sources in `cubing_algs/extensions/`: `partial.c`, `rotate.c`
+  and `twophase.c`, with the header `search_control.h`
 - Full type hints and docstrings throughout the codebase
 
 **Development commands:**
 ```bash
 # Install in development mode
-pip install -e .[dev]
+pip install -e .[dev,opengl]
 
-# Run tests
+# Recompile the C extensions, after any change of their sources or header,
+# including a change of branch that modifies them
+pip install -e .
+
+# Run tests, failing under 100 % of coverage (needs an OpenGL context)
 pytest cubing_algs
+
+# Run some of the tests, or all of them without an OpenGL context
+pytest cubing_algs/tests/test_move.py --no-cov
 
 # Type checking
 mypy --strict cubing_algs
 
 # Linting
-ruff check cubing_algs
+ruff check
 ```
+
+Publishing a version is described in
+[RELEASING.md](https://github.com/Fantomas42/cubing-algs/blob/develop/RELEASING.md),
+and the changes of each version in
+[CHANGELOG.md](https://github.com/Fantomas42/cubing-algs/blob/develop/CHANGELOG.md).
+
+## License
+
+Copyright © 2025 Fantomas42 and contributors — `GPL-3.0-or-later`.
+
+cubing-algs is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. The full text is in
+[LICENSE](https://github.com/Fantomas42/cubing-algs/blob/develop/LICENSE).
+
+The solver implements the Two-Phase Algorithm of Herbert Kociemba, after
+his Java package `org.kociemba.twophase` and his pages on the algorithm
+([kociemba.org](https://kociemba.org/download.htm)): Two-Phase Algorithm
+and its Java reference implementation © Herbert Kociemba.
+
+## Credits
+
+Part of the data of this library comes from other projects and sites.
+Thanks to their authors, whose pages are worth a visit:
+
+- **[BadMephisto](http://badmephisto.com/)**: the `badmephisto`
+  algorithms, difficulties and comments of the OLL and PLL cases. No
+  license found on the pages read. **The comments remain the work of
+  their author**: they are reproduced here with credit, and are not
+  covered by the GPL of this project.
+- **[Logiqx](https://github.com/Logiqx/cubing-algs)** (Mike), `GPL-3.0`:
+  the `logiqx` algorithms and descriptions of the OLL and PLL cases, and
+  the recognition texts of the PLL cases, after the 2-sided PLL
+  recognition of [its site](https://logiqx.github.io/cubing-algs/html/).
+  Modified and adapted for this library, where they were added in
+  November 2025.
+- **[Sarah Strong](https://sarah.cubing.net/3x3x3/pll-skip-cases)**,
+  © Sarah Strong, no license stated: the algorithms of
+  `Case.sarah_pll_skips`, skipping the PLL on 21 OLL cases.
+- **[cubing.js](https://github.com/cubing/cubing.js)**,
+  `MPL-2.0 OR GPL-3.0-or-later`: the stickerings from which many of the
+  display masks are ported (listed in `cubing_algs/display/masks.py`),
+  and algorithms of `examples/stickering_demo.py`.
+- **[SpeedCubeDB](https://speedcubedb.com)**, no license found:
+  algorithms of the F2L, AF2L, OLL and PLL cases.
+- **CubicleAlgDB**, no license found: algorithms of the OLL and PLL
+  cases.
+- **[Speedsolving.com Wiki](https://www.speedsolving.com/wiki/)**, no
+  license found: aliases and groups of the OLL and PLL cases.
+- **[Ruwix](https://ruwix.com/the-rubiks-cube/rubiks-cube-patterns-algorithms/)**,
+  no license found: the patterns of `cubing_algs/patterns.py`.
+- **[Dracula](https://github.com/dracula/dracula-theme)**,
+  © 2023 Dracula Theme, `MIT`: the colors of the `dracula` and `alucard`
+  palettes, taken from its two themes of the same names.
+- **[Solarized](https://github.com/altercation/solarized)**,
+  © 2011 Ethan Schoonover, `MIT`: the colors of the `solarized-dark` and
+  `solarized-light` palettes.
+- **Jared Ziegler**, contributor: the letters of the alphabet in
+  `cubing_algs/patterns.py`.
+
+Herbert Kociemba, for the solver, is credited in the
+[License section](#license).

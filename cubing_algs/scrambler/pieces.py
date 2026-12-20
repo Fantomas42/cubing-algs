@@ -9,6 +9,7 @@ This module provides functions to manipulate individual cube pieces
 
 All functions use buffer pieces to absorb necessary fixes.
 """
+from itertools import combinations
 from random import Random
 
 from cubing_algs.algorithm import Algorithm
@@ -24,10 +25,16 @@ from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import SOLVED_SO
+from cubing_algs.exceptions import InvalidPieceSpecError
 from cubing_algs.integrity import compute_parity
 from cubing_algs.scrambler.constants import DEFAULT_RNG
 from cubing_algs.scrambler.parse import parse_piece_spec
 from cubing_algs.vcube import VCube
+
+UNSATISFIABLE = 'No cube satisfies the constraints: '
+
+# Chance that a parity fix swaps two corners rather than two edges
+CORNER_PARITY_FIX_CHANCE = 0.5
 
 
 def cubies_to_scramble(cubies: CubeCubies) -> Algorithm:
@@ -66,6 +73,22 @@ def swap_pieces(
     orient[idx_a], orient[idx_b] = orient[idx_b], orient[idx_a]
 
 
+def swap_keeps_unsolved(perm: Permutation, idx_a: int, idx_b: int) -> bool:
+    """
+    Tell whether swapping two pieces leaves both of them unsolved.
+
+    Args:
+        perm: Permutation array (cp or ep).
+        idx_a: First index to swap.
+        idx_b: Second index to swap.
+
+    Returns:
+        True if neither piece lands on its own slot after the swap.
+
+    """
+    return perm[idx_b] != idx_a and perm[idx_a] != idx_b
+
+
 def shuffle_in_place(
         perm: Permutation,
         orient: Orientation,
@@ -73,7 +96,7 @@ def shuffle_in_place(
         rng: Random,
 ) -> bool:
     """
-    Fischer-Yates shuffle for pieces at specified indices.
+    Fisher-Yates shuffle for pieces at specified indices.
 
     Shuffles both permutation and orientation arrays in place.
 
@@ -96,7 +119,8 @@ def shuffle_in_place(
     return even_swaps
 
 
-def fix_parity_with_buffer(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def fix_parity_with_buffer(
         cp: Permutation,
         co: Orientation,
         ep: Permutation,
@@ -154,7 +178,7 @@ def random_permutation(
     ep = SOLVED_EP.copy()
     eo = SOLVED_EO.copy()
 
-    # Use _shuffle_in_place for Fischer-Yates shuffle
+    # Use shuffle_in_place for Fisher-Yates shuffle
     # Note: co/eo are all zeros, so shuffling them has no effect
     corners_even = shuffle_in_place(cp, co, corners, rng)
     edges_even = shuffle_in_place(ep, eo, edges, rng)
@@ -165,7 +189,7 @@ def random_permutation(
         if len(corners) == 0:
             # No corners - must swap edges
             swap_pieces(ep, eo, edges[0], edges[1])
-        elif len(edges) == 0 or rng.random() < 0.5:  # noqa: PLR2004
+        elif len(edges) == 0 or rng.random() < CORNER_PARITY_FIX_CHANCE:
             # Swap corners
             swap_pieces(cp, co, corners[0], corners[1])
         else:
@@ -176,7 +200,7 @@ def random_permutation(
 
 
 def random_orientation(
-        pieces: Orientation,
+        pieces: Permutation,
         piece_count: int,
         modulus: int,
         rng: Random,
@@ -253,7 +277,8 @@ def random_edge_orientation(
     return random_orientation(edges, EDGE_NUMBER, EDGE_MODULUS, rng)
 
 
-def arrange_pieces(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def arrange_pieces(
         cp: Permutation,
         co: Orientation,
         ep: Permutation,
@@ -344,7 +369,9 @@ def arrange_pieces(  # noqa: PLR0913, PLR0917
     return cp, co, ep, eo
 
 
-def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
+# ruff: ignore[complex-structure, too-many-branches, too-many-parameters]
+# ruff: ignore[too-many-positional-parameters]
+def derange_pieces(
         cp: Permutation,
         co: Orientation,
         ep: Permutation,
@@ -409,7 +436,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         for j in range(i + 1, len(corners)):
             other_idx = corners[j]
             # Make sure swapping doesn't solve either piece
-            if cp[other_idx] != idx and cp[idx] != other_idx:  # pragma: no branch # noqa: E501
+            if swap_keeps_unsolved(cp, idx, other_idx):  # pragma: no branch
                 swap_pieces(cp, co, idx, other_idx)
                 even_swaps = not even_swaps
                 swapped = True
@@ -418,7 +445,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         # Try buffer corners if no swap found
         if not swapped:
             for other_idx in buffer_corners:  # pragma: no branch
-                if cp[other_idx] != idx and cp[idx] != other_idx:  # pragma: no branch # noqa: E501
+                if swap_keeps_unsolved(cp, idx, other_idx):  # pragma: no branch
                     swap_pieces(cp, co, idx, other_idx)
                     even_swaps = not even_swaps
                     break
@@ -433,7 +460,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         for j in range(i + 1, len(edges)):
             other_idx = edges[j]
             # Make sure swapping doesn't solve either piece
-            if ep[other_idx] != idx and ep[idx] != other_idx:  # pragma: no branch # noqa: E501
+            if swap_keeps_unsolved(ep, idx, other_idx):  # pragma: no branch
                 swap_pieces(ep, eo, idx, other_idx)
                 even_swaps = not even_swaps
                 swapped = True
@@ -442,7 +469,7 @@ def derange_pieces(  # noqa: C901, PLR0912, PLR0913, PLR0917
         # Try buffer edges if no swap found
         if not swapped:
             for other_idx in buffer_edges:  # pragma: no branch
-                if ep[other_idx] != idx and ep[idx] != other_idx:  # pragma: no branch # noqa: E501
+                if swap_keeps_unsolved(ep, idx, other_idx):  # pragma: no branch
                     swap_pieces(ep, eo, idx, other_idx)
                     even_swaps = not even_swaps
                     break
@@ -649,7 +676,174 @@ def disorient_edges(
     return eo
 
 
-def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
+def free_buffers(
+        buffers: Permutation,
+        constrained: Permutation,
+) -> Permutation:
+    """
+    Keep the buffer pieces that no constraint holds.
+
+    A buffer piece is moved or twisted after the constraints are met,
+    so one that is also constrained would see its constraint undone.
+
+    Args:
+        buffers: Indices of the buffer pieces.
+        constrained: Indices of the pieces under a constraint.
+
+    Returns:
+        The buffer indices absent from constrained, in their order.
+
+    """
+    return [piece for piece in buffers if piece not in constrained]
+
+
+def repair_derangement(
+        perm: Permutation,
+        orient: Orientation,
+        solved: Permutation,
+        deranged: Permutation,
+        rng: Random,
+) -> None:
+    """
+    Move in place the deranged pieces left at home for want of a buffer.
+
+    Args:
+        perm: Permutation array (cp or ep).
+        orient: Orientation array (co or eo).
+        solved: Indices of the pieces to keep solved.
+        deranged: Indices of the pieces that must not be solved.
+        rng: Random number generator.
+
+    Raises:
+        InvalidPieceSpecError: If every other piece must stay solved.
+
+    """
+    for idx in deranged:
+        if perm[idx] != idx:
+            continue
+        partners = free_buffers(list(range(len(perm))), [*solved, idx])
+        if not partners:
+            msg = f'{UNSATISFIABLE}a piece to derange has no free slot'
+            raise InvalidPieceSpecError(msg)
+        # Out of its slot, idx solves neither this slot nor the other one
+        swap_pieces(perm, orient, idx, rng.choice(partners))
+
+
+def list_free_swaps(
+        perm: Permutation,
+        solved: Permutation,
+        deranged: Permutation,
+) -> list[tuple[int, int]]:
+    """
+    List the swaps of two pieces that break no position constraint.
+
+    Args:
+        perm: Permutation array (cp or ep).
+        solved: Indices of the pieces to keep solved.
+        deranged: Indices of the pieces that must not be solved.
+
+    Returns:
+        The pairs of indices that can be swapped.
+
+    """
+    return [
+        (idx_a, idx_b)
+        for idx_a, idx_b in combinations(
+            free_buffers(list(range(len(perm))), solved), 2,
+        )
+        if (idx_a not in deranged or perm[idx_b] != idx_a)
+        and (idx_b not in deranged or perm[idx_a] != idx_b)
+    ]
+
+
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def repair_parity(
+        cp: Permutation,
+        co: Orientation,
+        ep: Permutation,
+        eo: Orientation,
+        corner_swaps: list[tuple[int, int]],
+        edge_swaps: list[tuple[int, int]],
+        rng: Random,
+) -> None:
+    """
+    Match in place the parities left apart for want of two buffers.
+
+    Args:
+        cp: Corner permutations.
+        co: Corner orientations.
+        ep: Edge permutations.
+        eo: Edge orientations.
+        corner_swaps: Pairs of corners that can be swapped.
+        edge_swaps: Pairs of edges that can be swapped.
+        rng: Random number generator.
+
+    Raises:
+        InvalidPieceSpecError: If no pair can be swapped.
+
+    """
+    if compute_parity(cp) == compute_parity(ep):
+        return
+
+    swaps = [
+        *((cp, co, *pair) for pair in corner_swaps),
+        *((ep, eo, *pair) for pair in edge_swaps),
+    ]
+    if not swaps:
+        msg = f'{UNSATISFIABLE}the parity cannot be fixed'
+        raise InvalidPieceSpecError(msg)
+
+    swap_pieces(*rng.choice(swaps))
+
+
+def repair_disorientation(
+        orient: Orientation,
+        oriented: Permutation,
+        disoriented: Permutation,
+        modulus: int,
+        rng: Random,
+) -> None:
+    """
+    Twist in place the disoriented piece left oriented without a buffer.
+
+    The opposite twist goes to an unconstrained piece, or to another
+    disoriented one that stays so.
+
+    Args:
+        orient: Orientation array (co or eo), its sum being valid.
+        oriented: Indices of the pieces to keep oriented.
+        disoriented: Indices of the pieces that must not be oriented.
+        modulus: Constraint modulus (3 for corners, 2 for edges).
+        rng: Random number generator.
+
+    Raises:
+        InvalidPieceSpecError: If no piece can take the opposite twist.
+
+    """
+    for idx in disoriented:
+        if orient[idx] != 0:
+            continue
+        others = free_buffers(
+            list(range(len(orient))), oriented + disoriented,
+        ) or free_buffers(disoriented, [idx])
+        twists = [
+            (other, twist)
+            for other in others
+            for twist in range(1, modulus)
+            if other not in disoriented
+            or (orient[other] - twist) % modulus != 0
+        ]
+        if not twists:
+            msg = f'{UNSATISFIABLE}the orientations cannot be balanced'
+            raise InvalidPieceSpecError(msg)
+        other, twist = rng.choice(twists)
+        orient[idx] = twist
+        orient[other] = (orient[other] - twist) % modulus
+
+
+# ruff: ignore[too-many-parameters, too-many-locals]
+# ruff: ignore[too-many-positional-parameters]
+def scramble_with_piece_constraints(
         solve_corners: str = '',
         solve_edges: str = '',
         orient_corners_spec: str = '',
@@ -668,10 +862,16 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
     This function provides maximum control over cube state by allowing you to
     specify exactly which pieces should be solved, oriented, or scrambled.
 
+    The buffers are a preference: a buffer piece that is also constrained
+    is spared, and when no buffer is left, any piece whose constraint
+    allows it absorbs the fix.
+
     Args:
-        solve_corners: Corners to place in solved positions
+        solve_corners: Corners to place in solved positions, oriented
+            unless disorient_corners_spec names them too
             (e.g., "U", "URF UBR").
-        solve_edges: Edges to place in solved positions
+        solve_edges: Edges to place in solved positions, oriented
+            unless disorient_edges_spec names them too
             (e.g., "U", "UR UF").
         orient_corners_spec: Corners to orient correctly
             (e.g., "all", "U").
@@ -681,14 +881,21 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
         disorient_corners_spec: Corners that must NOT be correctly
             oriented.
         disorient_edges_spec: Edges that must NOT be correctly oriented.
-        buffer_corners: Corners to use as buffers for fixing constraints
-            (default "D").
-        buffer_edges: Edges to use as buffers for fixing constraints
-            (default "E").
+        buffer_corners: Corners to use first as buffers for fixing
+            constraints (default "D").
+        buffer_edges: Edges to use first as buffers for fixing
+            constraints (default "E").
         rng: Random number generator (uses DEFAULT_RNG if None).
 
     Returns:
         Algorithm scramble satisfying the specified constraints.
+
+    Raises:
+        InvalidPieceSpecError: If a piece name is not recognized, or if
+            no cube satisfies the constraints: a piece both solved and
+            deranged, or both oriented and disoriented, or too few
+            pieces left free to derange a piece, fix the parity or
+            balance the orientations.
 
     Examples:
         >>> # PLL-like state: U layer permuted, all pieces oriented
@@ -738,8 +945,51 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
     derange_edges_list = (
         parse_piece_spec(derange_edges, 'edge') if derange_edges else []
     )
+    orient_corners_list = (
+        parse_piece_spec(orient_corners_spec, 'corner')
+        if orient_corners_spec else []
+    )
+    orient_edges_list = (
+        parse_piece_spec(orient_edges_spec, 'edge')
+        if orient_edges_spec else []
+    )
+    disorient_corners_list = (
+        parse_piece_spec(disorient_corners_spec, 'corner')
+        if disorient_corners_spec else []
+    )
+    disorient_edges_list = (
+        parse_piece_spec(disorient_edges_spec, 'edge')
+        if disorient_edges_spec else []
+    )
     buffer_corners_list = parse_piece_spec(buffer_corners, 'corner')
     buffer_edges_list = parse_piece_spec(buffer_edges, 'edge')
+
+    # A constrained piece stops being a buffer: the position steps
+    # spare the solved and deranged ones, the orientation steps the
+    # solved, oriented and disoriented ones.
+    position_corners = free_buffers(
+        buffer_corners_list, solve_corners_list + derange_corners_list,
+    )
+    position_edges = free_buffers(
+        buffer_edges_list, solve_edges_list + derange_edges_list,
+    )
+    orientation_corners = free_buffers(
+        buffer_corners_list,
+        solve_corners_list + orient_corners_list + disorient_corners_list,
+    )
+    orientation_edges = free_buffers(
+        buffer_edges_list,
+        solve_edges_list + orient_edges_list + disorient_edges_list,
+    )
+
+    if (
+            set(solve_corners_list) & set(derange_corners_list)
+            or set(solve_edges_list) & set(derange_edges_list)
+            or set(orient_corners_list) & set(disorient_corners_list)
+            or set(orient_edges_list) & set(disorient_edges_list)
+    ):
+        msg = f'{UNSATISFIABLE}a piece is under two opposite ones'
+        raise InvalidPieceSpecError(msg)
 
     # Step 1: Handle position constraints (solve/derange)
     # First, scramble everything that's not explicitly solved
@@ -748,20 +998,23 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
 
     # Pieces to scramble = all pieces - (solve pieces + buffer pieces)
     scramble_corners = list(
-        all_corners_set - set(solve_corners_list) - set(buffer_corners_list),
+        all_corners_set - set(solve_corners_list) - set(position_corners),
     )
     scramble_edges = list(
-        all_edges_set - set(solve_edges_list) - set(buffer_edges_list),
+        all_edges_set - set(solve_edges_list) - set(position_edges),
     )
 
-    # Scramble non-solved pieces
+    # Scramble non-solved pieces. Uses derange_pieces rather than a plain
+    # random permutation: for a "scramble" spec, pieces landing back in
+    # their solved position defeats the purpose, so no fixed point is
+    # intentional here (this is a derangement, not a uniform shuffle).
     if scramble_corners or scramble_edges:
         cp, co, ep, eo = derange_pieces(
             cp, co, ep, eo,
             scramble_corners or [],
             scramble_edges or [],
-            buffer_corners_list,
-            buffer_edges_list,
+            position_corners,
+            position_edges,
             rng,
         )
 
@@ -771,8 +1024,8 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
             cp, co, ep, eo,
             solve_corners_list,
             solve_edges_list,
-            buffer_corners_list,
-            buffer_edges_list,
+            position_corners,
+            position_edges,
             rng,
         )
 
@@ -782,34 +1035,45 @@ def scramble_with_piece_constraints(  # noqa: PLR0913, PLR0914, PLR0917
             cp, co, ep, eo,
             derange_corners_list,
             derange_edges_list,
-            buffer_corners_list,
-            buffer_edges_list,
+            position_corners,
+            position_edges,
             rng,
         )
 
+    # Without enough free buffers, the steps above may leave a deranged
+    # piece solved, or the parity wrong
+    repair_derangement(cp, co, solve_corners_list, derange_corners_list, rng)
+    repair_derangement(ep, eo, solve_edges_list, derange_edges_list, rng)
+    repair_parity(
+        cp, co, ep, eo,
+        list_free_swaps(cp, solve_corners_list, derange_corners_list),
+        list_free_swaps(ep, solve_edges_list, derange_edges_list),
+        rng,
+    )
+
     # Step 2: Handle orientation constraints
-    if orient_corners_spec:
-        orient_corners_list = parse_piece_spec(orient_corners_spec, 'corner')
-        co = orient_corners(co, orient_corners_list, buffer_corners_list, rng)
+    if orient_corners_list:
+        co = orient_corners(co, orient_corners_list, orientation_corners, rng)
 
-    if orient_edges_spec:
-        orient_edges_list = parse_piece_spec(orient_edges_spec, 'edge')
-        eo = orient_edges(eo, orient_edges_list, buffer_edges_list, rng)
+    if orient_edges_list:
+        eo = orient_edges(eo, orient_edges_list, orientation_edges, rng)
 
-    if disorient_corners_spec:
-        disorient_corners_list = parse_piece_spec(
-            disorient_corners_spec, 'corner',
-        )
+    if disorient_corners_list:
         co = disorient_corners(
-            co, disorient_corners_list, buffer_corners_list, rng,
+            co, disorient_corners_list, orientation_corners, rng,
+        )
+        repair_disorientation(
+            co, solve_corners_list + orient_corners_list,
+            disorient_corners_list, CORNER_MODULUS, rng,
         )
 
-    if disorient_edges_spec:
-        disorient_edges_list = parse_piece_spec(
-            disorient_edges_spec, 'edge',
-        )
+    if disorient_edges_list:
         eo = disorient_edges(
-            eo, disorient_edges_list, buffer_edges_list, rng,
+            eo, disorient_edges_list, orientation_edges, rng,
+        )
+        repair_disorientation(
+            eo, solve_edges_list + orient_edges_list,
+            disorient_edges_list, EDGE_MODULUS, rng,
         )
 
     return cubies_to_scramble((cp, co, ep, eo))

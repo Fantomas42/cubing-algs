@@ -1,5 +1,6 @@
+# ruff: file-ignore[print]
 """Demonstrate cube visualization for different cube sizes."""
-# ruff: noqa: T201
+from cubing_algs.cases import get_case
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
@@ -49,7 +50,7 @@ show_cube_size(
 show_cube_size(
     3,
     '3x3x3 - T-Perm',
-    "R U R' U' R' F R2 U' R' U' R U R' F'",
+    str(get_case('PLL', 'T').main_algorithm),
 )
 show_cube_size(
     4,

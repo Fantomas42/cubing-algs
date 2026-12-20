@@ -1,10 +1,15 @@
 """Tests for ModeDisplay methods."""
 import unittest
+from typing import ClassVar
 
+from cubing_algs.cases.api import get_collection
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
-from cubing_algs.display.masks import OLL_MASK
-from cubing_algs.display.masks import PLL_MASK
+from cubing_algs.display.masks import OLL_DISPLAY_MASK
+from cubing_algs.display.masks import PLL_DISPLAY_MASK
+from cubing_algs.display.mode import MODE_CONFIGS
+from cubing_algs.display.mode import ModeDisplay
 from cubing_algs.display.vcube import VCubeDisplay
+from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
 
 
@@ -144,7 +149,7 @@ class F2LOrientationTestCase(ModeDisplayMixin, unittest.TestCase):
     of impacted faces it infers the active F2L slot and returns an orientation
     string.
 
-    NOTE: Behaviour for 3 or 4 impacted faces is under review — the method
+    NOTE: Behaviour for 3 or 4 impacted faces is under review - the method
     overwrites ``saved_facelets`` each iteration, so only the *last* impacted
     face's facelets drive the slot inference when more than two faces are
     affected. Tests for those cases document the current output without
@@ -168,7 +173,7 @@ class F2LOrientationTestCase(ModeDisplayMixin, unittest.TestCase):
         self.assertEqual(display.cube.orientation, 'DF')
 
     # ------------------------------------------------------------------
-    # 2 impacted faces — valid F2L corner slots
+    # 2 impacted faces - valid F2L corner slots
     # ------------------------------------------------------------------
 
     def test_fl_slot(self) -> None:
@@ -189,7 +194,7 @@ class F2LOrientationTestCase(ModeDisplayMixin, unittest.TestCase):
         self.assertEqual(display.f2l_orientation(), 'DB')
 
     # ------------------------------------------------------------------
-    # 1 impacted face — slot inferred from saved_facelets
+    # 1 impacted face - slot inferred from saved_facelets
     # ------------------------------------------------------------------
 
     def test_one_impacted_face_fl_slot(self) -> None:
@@ -204,7 +209,7 @@ class F2LOrientationTestCase(ModeDisplayMixin, unittest.TestCase):
         self.assertEqual(display.cube.orientation, 'DF')
 
     # ------------------------------------------------------------------
-    # y-rotation invariance — same F2L state, different cube orientation
+    # y-rotation invariance - same F2L state, different cube orientation
     # ------------------------------------------------------------------
 
     def test_y_rotation_invariance(self) -> None:
@@ -302,15 +307,21 @@ class RealignMaskTestCase(ModeDisplayMixin, unittest.TestCase):
     def test_default_orientation_is_identity(self) -> None:
         """At UF orientation realign_mask returns the mask unchanged."""
         display = self.make_display()
-        self.assertEqual(display.realign_mask(OLL_MASK), OLL_MASK)
-        self.assertEqual(display.realign_mask(PLL_MASK), PLL_MASK)
+        self.assertEqual(
+            display.realign_mask(OLL_DISPLAY_MASK), OLL_DISPLAY_MASK,
+        )
+        self.assertEqual(
+            display.realign_mask(PLL_DISPLAY_MASK), PLL_DISPLAY_MASK,
+        )
 
     def test_y_rotation_leaves_oll_mask_unchanged(self) -> None:
-        """y-rotation keeps U-face positions intact in OLL_MASK."""
-        # OLL_MASK covers the whole U face; a y only cycles the U
+        """y-rotation keeps U-face positions intact in OLL_DISPLAY_MASK."""
+        # OLL_DISPLAY_MASK covers the whole U face; a y only cycles the U
         # layer around the vertical axis, leaving all U facelets in place.
         display = self.make_display('y')
-        self.assertEqual(display.realign_mask(OLL_MASK), OLL_MASK)
+        self.assertEqual(
+            display.realign_mask(OLL_DISPLAY_MASK), OLL_DISPLAY_MASK,
+        )
 
     def test_z2_shifts_u_positions_to_d_face(self) -> None:
         """After z2 the user-POV U positions map to internal D-face slots."""
@@ -318,13 +329,13 @@ class RealignMaskTestCase(ModeDisplayMixin, unittest.TestCase):
         # internal D-face positions (27-35 in URFDLB order) instead of U.
         display = self.make_display('z2')
         expected = '000000000000000222000000222111111111000000222000000222'
-        self.assertEqual(display.realign_mask(OLL_MASK), expected)
+        self.assertEqual(display.realign_mask(OLL_DISPLAY_MASK), expected)
 
     def test_x_shifts_u_positions_to_f_face(self) -> None:
         """After x rotation POV-U positions map to internal F-face slots."""
         display = self.make_display('x')
         expected = '000000222200200200111111111222000000002002002000000000'
-        self.assertEqual(display.realign_mask(OLL_MASK), expected)
+        self.assertEqual(display.realign_mask(OLL_DISPLAY_MASK), expected)
 
     def test_all_ones_mask_is_invariant(self) -> None:
         """A fully-set mask is unchanged by any rotation."""
@@ -353,7 +364,7 @@ class RealignMaskTestCase(ModeDisplayMixin, unittest.TestCase):
         cube = VCube(state, check=False, history=['x'])
         display = VCubeDisplay(cube)
 
-        result = display.realign_mask(OLL_MASK)
+        result = display.realign_mask(OLL_DISPLAY_MASK)
 
         self.assertIsInstance(result, str)
         self.assertEqual(len(result), 54)
@@ -379,9 +390,11 @@ class ScaleMaskTestCase(ModeDisplayMixin, unittest.TestCase):
         self.assertEqual(display.scale_mask(mask, 3), mask)
 
     def test_identity_oll_mask(self) -> None:
-        """Scaling OLL_MASK from 3 to 3 returns it unchanged."""
+        """Scaling OLL_DISPLAY_MASK from 3 to 3 returns it unchanged."""
         display = self.make_display()
-        self.assertEqual(display.scale_mask(OLL_MASK, 3), OLL_MASK)
+        self.assertEqual(
+            display.scale_mask(OLL_DISPLAY_MASK, 3), OLL_DISPLAY_MASK,
+        )
 
     # ------------------------------------------------------------------
     # Downscale: 3 → 2 (only corners survive, edges and centers dropped)
@@ -400,10 +413,10 @@ class ScaleMaskTestCase(ModeDisplayMixin, unittest.TestCase):
         self.assertEqual(display.scale_mask(mask, 2), '0' * 24)
 
     def test_downscale_oll_mask(self) -> None:
-        """OLL_MASK scaled to 2x2."""
+        """OLL_DISPLAY_MASK scaled to 2x2."""
         display = self.make_display()
         expected = '111122002200000022002200'
-        self.assertEqual(display.scale_mask(OLL_MASK, 2), expected)
+        self.assertEqual(display.scale_mask(OLL_DISPLAY_MASK, 2), expected)
 
     def test_downscale_corners_only(self) -> None:
         """A mask with only corners set keeps them after downscale."""
@@ -573,10 +586,10 @@ class ScaleMaskTestCase(ModeDisplayMixin, unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_upscale_4_pll_mask(self) -> None:
-        """PLL_MASK scaled to 4x4 preserves per-face structure."""
+        """PLL_DISPLAY_MASK scaled to 4x4 preserves per-face structure."""
         display = self.make_display()
-        # PLL_MASK: U='000000000' R='111000000' F='111000000'
-        #           D='000000000' L='111000000' B='111000000'
+        # PLL_DISPLAY_MASK: U='000000000' R='111000000' F='111000000'
+        #                   D='000000000' L='111000000' B='111000000'
         # U face all zeros → 4x4 all zeros
         u_4 = '0' * 16
         # R face '111000000': corners(0,2,6,8)=1,1,0,0
@@ -597,7 +610,7 @@ class ScaleMaskTestCase(ModeDisplayMixin, unittest.TestCase):
         l_4 = r_4
         b_4 = r_4
         expected = u_4 + r_4 + f_4 + d_4 + l_4 + b_4
-        self.assertEqual(display.scale_mask(PLL_MASK, 4), expected)
+        self.assertEqual(display.scale_mask(PLL_DISPLAY_MASK, 4), expected)
 
     def test_upscale_mixed_face(self) -> None:
         """A face with different corner values scales correctly."""
@@ -641,7 +654,7 @@ class ResolveModeTestCase(ModeDisplayMixin, unittest.TestCase):
         mask, layout, orientation = display.resolve_mode('oll')
         self.assertEqual(layout, 'top')
         self.assertEqual(orientation, '')
-        self.assertEqual(mask, OLL_MASK)  # identity at default UF
+        self.assertEqual(mask, OLL_DISPLAY_MASK)  # identity at default UF
 
     def test_pll_layout_mask_and_no_orientation(self) -> None:
         """PLL mode yields 'top' layout, realigned mask, empty orientation."""
@@ -649,7 +662,7 @@ class ResolveModeTestCase(ModeDisplayMixin, unittest.TestCase):
         mask, layout, orientation = display.resolve_mode('pll')
         self.assertEqual(layout, 'top')
         self.assertEqual(orientation, '')
-        self.assertEqual(mask, PLL_MASK)
+        self.assertEqual(mask, PLL_DISPLAY_MASK)
 
     def test_cross_calls_orientation_callback(self) -> None:
         """Cross mode calls cross_bottom_orientation and returns its value."""
@@ -701,3 +714,87 @@ class ResolveModeTestCase(ModeDisplayMixin, unittest.TestCase):
         display = VCubeDisplay(VCube(size=4))
         _, layout, _ = display.resolve_mode('oll')
         self.assertEqual(layout, 'top')
+
+
+class EvenCubeModeTestCase(unittest.TestCase):
+    """Tests for the modes on the cubes without fixed centers."""
+
+    SCRAMBLES: ClassVar[dict[int, str]] = {
+        2: 'R U F',
+        4: "R Uw2 F' Rw U' Fw2 R2 Uw' F 3Rw",
+        6: "3Rw Uw2 F' 5Rw U' 3Fw2 R2 2-5Uw' F Rw",
+    }
+
+    @staticmethod
+    def shown_mask(cube: VCube, mode: str) -> str:
+        """
+        Compute the mask a mode shows on a cube, as it is held.
+
+        Returns:
+            The codes of the facelets.
+
+        """
+        display = VCubeDisplay(cube)
+
+        return display.map_mask(cube, display.resolve_mode(mode)[0])
+
+    def lit_colors(self, cube: VCube) -> str:
+        """
+        List the colors of the facelets OLL lights.
+
+        Returns:
+            The colors, one per facelet.
+
+        """
+        mask = self.shown_mask(cube, 'oll')
+
+        return ''.join(
+            facelet
+            for facelet, code in zip(cube.state, mask, strict=True)
+            if code == '1'
+        )
+
+    def test_every_mode_follows_the_scramble_once(self) -> None:
+        """The mask is the one of the solved cube, moved by the scramble."""
+        for size, scramble in self.SCRAMBLES.items():
+            cube = VCube(size=size)
+            cube.rotate(scramble)
+
+            for mode, (mask, _, _) in MODE_CONFIGS.items():
+                with self.subTest(size=size, mode=mode):
+                    expected = VCube(
+                        ModeDisplay.scale_mask(mask, size),
+                        size=size, check=False,
+                    )
+                    expected.rotate(scramble)
+
+                    self.assertEqual(
+                        self.shown_mask(cube, mode), expected.state,
+                    )
+                    self.assertTrue(cube.display(mode=mode))
+
+    def test_cube_held_otherwise(self) -> None:
+        """Held D on top, OLL lights the D stickers, with the history."""
+        for size, scramble in self.SCRAMBLES.items():
+            for moves in (f'z2 { scramble }', f'{ scramble } { size }Fw2'):
+                with self.subTest(size=size, moves=moves):
+                    cube = VCube(size=size)
+                    cube.rotate(moves)
+                    self.assertEqual(self.lit_colors(cube), 'D' * size * size)
+
+                    # No history moves the mask: it stays on the top
+                    self.assertEqual(
+                        self.shown_mask(cube.copy(), 'oll'),
+                        ModeDisplay.scale_mask(OLL_DISPLAY_MASK, size),
+                    )
+
+    def test_ortega_oll_cases_light_the_top_color(self) -> None:
+        """The OLL cases of Ortega light the four stickers of the top."""
+        for name, case in get_collection('ORTEGA/OLL').cases.items():
+            with self.subTest(case=name):
+                cube = VCube(size=case.cube_size)
+                cube.rotate(case.main_algorithm.transform(invert_moves))
+
+                self.assertEqual(
+                    self.lit_colors(cube), cube.orientation[0] * 4,
+                )

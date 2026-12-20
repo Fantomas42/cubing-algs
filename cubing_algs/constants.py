@@ -8,14 +8,50 @@ transformations, and visual display.
 """
 import re
 
+from cubing_algs.annotations import CubeOrientation
+from cubing_algs.annotations import Facelet
 from cubing_algs.annotations import RegexPattern
 
 DEFAULT_CUBE_SIZE = 3
 
+# Largest cube a VCube is built for, and largest layer number a move
+# may turn: the bound of the native kernel (MAX_SIZE of rotate.c).
+MAX_CUBE_SIZE = 20
+
+# Most moves that commutators, conjugates or parenthesis multipliers
+# may add to an algorithm, net of those they remove: a notation of a
+# few characters must not expand into gigabytes.
+MAX_EXPANDED_MOVES = 10_000
+
+# Most characters the brackets and the parentheses of a text may read
+# and copy while they expand, all of them together, for each move they
+# may add: a content holding no move copies without adding any, and a
+# nested one copies again at every level. A move and its time take a
+# dozen characters.
+MAX_COPIED_CHARS = 32
+
+# Most times they may read and copy the whole of a text too long for the
+# bound above. Inverting timed moves is the slowest, about 2 microseconds
+# a character: 64 KiB are refused within a second.
+MAX_TEXT_COPIES = 8
+
+# Most pauses pause_moves(multiple=True) inserts between two moves:
+# past a few, another pause tells the reader nothing, and an unbounded
+# gap between two timestamps must not expand into gigabytes.
+MAX_PAUSES_PER_GAP = 10
+
+# Safety cap on the number of passes optimize/size/wide transforms will
+# run before giving up on reaching a fixed point.
 MAX_ITERATIONS = 50
 
+# Default maximum time difference (Move.timed units) between
+# consecutive moves for them to be considered for reslicing
+# (e.g. "L' R" -> "M x") when the algorithm carries timing data.
 RESLICE_THRESHOLD = 50
 
+# Default maximum time difference (Move.timed units) between
+# consecutive moves for them to be considered for rewiding
+# (e.g. "L x" -> "r") when the algorithm carries timing data.
 REWIDE_THRESHOLD = 50
 
 DOUBLE_CHAR = '2'
@@ -232,7 +268,7 @@ RESLICE_E_MOVES = {
     'U2 u2': ['E2'],
 }
 
-RESLICE_MOVES = {}
+RESLICE_MOVES: dict[str, list[str]] = {}
 RESLICE_MOVES.update(RESLICE_M_MOVES)
 RESLICE_MOVES.update(RESLICE_S_MOVES)
 RESLICE_MOVES.update(RESLICE_E_MOVES)
@@ -325,16 +361,28 @@ UNWIDE_SLICE_MOVES.update(
 )
 
 
+# Matches one full move token: optional layer number(s), the base move
+# letter, optional 'w' (wide), optional '2' or ''' modifier, optional
+# '@<time>' suffix. Also matches a standalone pause '.' with an optional
+# '@<time>' suffix. The negative lookahead `(?!-)` avoids swallowing a
+# trailing '-' that belongs to the next move's layer number.
 MOVE_SPLIT: RegexPattern = re.compile(
     r"([\d-]*[LlRrUuDdFfBbMSExyz][w]?[2']?(?!-)(?:@\d+)?|\.(?:@\d+)?)",
 )
 
+# Matches one layer specifier: optional layer number(s) followed by
+# either a lowercase wide-move letter (e.g. 'r') or an uppercase basic
+# move letter with an optional 'w' (e.g. 'R', 'Rw').
 LAYER_SPLIT: RegexPattern = re.compile(r'(([\d-]*)([lrudfb]|[LRUDFB][w]?))')
+
+# Matches a well-formed layer prefix: one layer number, or a range of
+# two separated by '-'. Values (>= 1, ordered) are checked by Move.
+LAYER_RANGE: RegexPattern = re.compile(r'(\d+)(?:-(\d+))?')
 
 SYMMETRY_M = {
     'F': 'F', 'S': 'S', 'z': 'z',
-    'U': 'U',           'y': 'y',  # noqa: E241
-    'R': 'L',           'x': 'x',  # noqa: E241
+    'U': 'U',           'y': 'y',  # ruff: ignore[multiple-spaces-after-comma]
+    'R': 'L',           'x': 'x',  # ruff: ignore[multiple-spaces-after-comma]
     'B': 'B',
     'L': 'R', 'M': 'M',
     'D': 'D', 'E': 'E',
@@ -342,8 +390,8 @@ SYMMETRY_M = {
 
 SYMMETRY_S = {
     'F': 'B', 'S': 'S', 'z': 'z',
-    'U': 'U',           'y': 'y',  # noqa: E241
-    'R': 'R',           'x': 'x',  # noqa: E241
+    'U': 'U',           'y': 'y',  # ruff: ignore[multiple-spaces-after-comma]
+    'R': 'R',           'x': 'x',  # ruff: ignore[multiple-spaces-after-comma]
     'B': 'F',
     'L': 'L', 'M': 'M',
     'D': 'D', 'E': 'E',
@@ -351,8 +399,8 @@ SYMMETRY_S = {
 
 SYMMETRY_E = {
     'F': 'F', 'S': 'S', 'z': 'z',
-    'U': 'D',           'y': 'y',  # noqa: E241
-    'R': 'R',           'x': 'x',  # noqa: E241
+    'U': 'D',           'y': 'y',  # ruff: ignore[multiple-spaces-after-comma]
+    'R': 'R',           'x': 'x',  # ruff: ignore[multiple-spaces-after-comma]
     'B': 'B',
     'L': 'L', 'M': 'M',
     'D': 'U', 'E': 'E',
@@ -382,11 +430,11 @@ ADJACENT_FACES = {
     'B': ('U', 'R', 'D', 'L'),
 }
 
-FACE_ORDER = ('U', 'R', 'F', 'D', 'L', 'B')
+FACE_ORDER: tuple[Facelet, ...] = ('U', 'R', 'F', 'D', 'L', 'B')
 
 FACE_NUMBER = len(FACE_ORDER)
 
-FACE_INDEXES = {
+FACE_INDEXES: dict[str, int] = {
     face: i
     for i, face in enumerate(FACE_ORDER)
 }
@@ -461,7 +509,7 @@ ORIENTATIONS: list[str] = [
 # Optimal rotation sequences for each of the 24 cube orientations.
 # Maps orientation (top-face + front-face) to the shortest rotation
 # sequence (at most 2 moves) that achieves it from solved (UF).
-ORIENTATION_FACE_MOVES: dict[str, str] = {
+ORIENTATION_FACE_MOVES: dict[CubeOrientation, str] = {
     'UF': '',
     'UR': 'y',
     'UL': "y'",
@@ -495,9 +543,11 @@ ORIENTATION_FACE_MOVES: dict[str, str] = {
 
 FACE_EDGES_INDEX = {1, 3, 5, 7}
 
-FACE_CORNERS_INDEX = {0, 2, 6, 8}
-
-# QTM distance calculation constants
+# QTM distance calculation constants.
+# NOTE: the two constants below both hold the "diametrically opposite
+# position on a face" pairs, so their values coincide. They are kept
+# separate since they are used in distinct semantic contexts in
+# impacts.py (same-face vs opposite-face distance calculations).
 QTM_SAME_FACE_OPPOSITE_PAIRS = {
     (0, 8), (8, 0),  # Top-left corner <-> Bottom-right corner
     (2, 6), (6, 2),  # Top-right corner <-> Bottom-left corner

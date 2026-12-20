@@ -16,8 +16,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 5,
         "optimal_stm": 3,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -37,8 +35,6 @@
         "optimal_cycles": 1,
         "optimal_htm": 5,
         "optimal_stm": 5,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -58,8 +54,6 @@
         "optimal_cycles": 23,
         "optimal_htm": 5,
         "optimal_stm": 5,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -79,8 +73,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -100,8 +92,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 7,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -121,8 +111,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -130,7 +118,8 @@
             "U'F'U'fRS'",
             "yU'L'U'LRUR'",
             "U'R'FRF'd'RUR'",
-            "RU'R'U'RU'R'fRf'"
+            "RU'R'U'RU'R'fRf'",
+            "FR'F'URU'R'U'R"
         ],
         "code": "07",
         "family": "Trapped corner",
@@ -142,8 +131,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 7,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -163,8 +150,6 @@
         "optimal_cycles": 29,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -183,8 +168,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 8,
         "optimal_stm": 8,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -204,8 +187,6 @@
         "optimal_cycles": 2,
         "optimal_htm": 5,
         "optimal_stm": 5,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -223,8 +204,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 7,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -244,8 +223,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -265,8 +242,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 8,
         "optimal_stm": 8,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -286,8 +261,6 @@
         "optimal_cycles": 17,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -307,8 +280,6 @@
         "optimal_cycles": 23,
         "optimal_htm": 8,
         "optimal_stm": 8,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -328,8 +299,6 @@
         "optimal_cycles": 14,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -349,8 +318,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -370,8 +337,6 @@
         "optimal_cycles": 4,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -391,8 +356,6 @@
         "optimal_cycles": 17,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -411,8 +374,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 7,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -432,8 +393,6 @@
         "optimal_cycles": 9,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -452,8 +411,6 @@
         "optimal_cycles": 1,
         "optimal_htm": 4,
         "optimal_stm": 3,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -473,8 +430,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 5,
         "optimal_stm": 5,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -494,8 +449,6 @@
         "optimal_cycles": 1,
         "optimal_htm": 5,
         "optimal_stm": 3,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -514,8 +467,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -535,8 +486,6 @@
         "optimal_cycles": 1,
         "optimal_htm": 5,
         "optimal_stm": 5,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -556,8 +505,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -577,8 +524,6 @@
         "optimal_cycles": 14,
         "optimal_htm": 9,
         "optimal_stm": 9,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -598,8 +543,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 10,
         "optimal_stm": 10,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -618,8 +561,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 11,
         "optimal_stm": 11,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -637,8 +578,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 11,
         "optimal_stm": 11,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -658,8 +597,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 8,
         "optimal_stm": 8,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -678,8 +615,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 9,
         "optimal_stm": 9,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -699,8 +634,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -720,8 +653,6 @@
         "optimal_cycles": 35,
         "optimal_htm": 10,
         "optimal_stm": 9,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -741,8 +672,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 10,
         "optimal_stm": 10,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -762,8 +691,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 10,
         "optimal_stm": 10,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -783,8 +710,6 @@
         "optimal_cycles": 35,
         "optimal_htm": 10,
         "optimal_stm": 10,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -803,8 +728,6 @@
         "optimal_cycles": 29,
         "optimal_htm": 11,
         "optimal_stm": 11,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -824,8 +747,6 @@
         "optimal_cycles": 14,
         "optimal_htm": 9,
         "optimal_stm": 9,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -844,8 +765,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 8,
         "optimal_stm": 8,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -865,8 +784,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 9,
         "optimal_stm": 9,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -886,8 +803,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -907,8 +822,6 @@
         "optimal_cycles": 14,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -928,8 +841,6 @@
         "optimal_cycles": 5,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -948,8 +859,6 @@
         "optimal_cycles": 4,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -969,8 +878,6 @@
         "optimal_cycles": 17,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -989,8 +896,6 @@
         "optimal_cycles": 14,
         "optimal_htm": 6,
         "optimal_stm": 4,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -1010,8 +915,6 @@
         "optimal_cycles": 2,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -1030,8 +933,6 @@
         "optimal_cycles": 11,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -1049,8 +950,6 @@
         "optimal_cycles": 4,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -1069,8 +968,6 @@
         "optimal_cycles": 14,
         "optimal_htm": 6,
         "optimal_stm": 6,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -1090,8 +987,6 @@
         "optimal_cycles": 3,
         "optimal_htm": 7,
         "optimal_stm": 7,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
@@ -1110,16 +1005,12 @@
         "optimal_cycles": 29,
         "optimal_htm": 8,
         "optimal_stm": 8,
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     },
     {
         "code": "SKIP",
         "description": "Skipped case",
         "name": "AF2L Skipped",
-        "probability": 0.023809523809523808,
-        "probability_label": "1/42",
         "status": "OK"
     }
 ]

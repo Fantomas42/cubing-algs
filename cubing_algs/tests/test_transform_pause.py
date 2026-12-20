@@ -1,6 +1,7 @@
 """Tests for pause transformation functions."""
 import unittest
 
+from cubing_algs.constants import MAX_PAUSES_PER_GAP
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.pause import pause_moves
@@ -179,3 +180,35 @@ class TransformPauseConfigTestCase(unittest.TestCase):
 
         for m in result:
             self.assertTrue(isinstance(m, Move))
+
+    def test_pause_moves_multiple_capped(self) -> None:
+        """Test multiple pauses are capped in a long gap, centered."""
+        provide = parse_moves('F@0 R@10000')
+        expect = parse_moves(
+            'F@0 .@3400 .@3800 .@4200 .@4600 .@5000 '
+            '.@5400 .@5800 .@6200 .@6600 .@7000 R@10000',
+        )
+
+        result = provide.transform(pause_moves(200, 2, multiple=True))
+
+        self.assertEqual(
+            result,
+            expect,
+        )
+
+    def test_pause_moves_multiple_huge_gap(self) -> None:
+        """Test a gap of years does not expand into billions of pauses."""
+        provide = parse_moves('R@0 U@400000000000')
+
+        result = provide.transform(pause_moves(200, 2, multiple=True))
+
+        self.assertEqual(len(result), 2 + MAX_PAUSES_PER_GAP)
+
+    def test_pause_moves_threshold_not_positive(self) -> None:
+        """Test a zero or negative threshold is refused."""
+        for speed, factor in ((0, 2), (200, 0), (-200, 2)):
+            with (
+                self.subTest(speed=speed, factor=factor),
+                self.assertRaises(ValueError),
+            ):
+                pause_moves(speed, factor)

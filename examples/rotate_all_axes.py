@@ -1,5 +1,5 @@
+# ruff: file-ignore[print]
 """Generate an HTML file showing the cube rotating on X, Y, and Z axes."""
-# ruff: noqa: T201
 import argparse
 import time
 from pathlib import Path
@@ -209,7 +209,7 @@ for group_idx, group in enumerate(axis_groups):
             svg = cube.image(rotation=rotation)
             # Prefix gradient IDs to avoid collisions between frames
             prefix = f'{axis_id}{angle}-'
-            assert svg is not None  # noqa: S101
+            assert svg is not None  # ruff: ignore[assert]
             svg = svg.replace('id="g-', f'id="{prefix}g-')
             svg = svg.replace('url(#g-', f'url(#{prefix}g-')
             active = ' active' if angle == 45 else ''

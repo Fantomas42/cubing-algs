@@ -6,53 +6,10 @@ from unittest.mock import patch
 from cubing_algs.display.constants import DISTANCE
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.palettes import PALETTES
+from cubing_algs.display.palettes import PaletteConfig
+from cubing_algs.display.palettes import background_hex_to_ansi
+from cubing_algs.display.palettes import load_palette
 from cubing_algs.vcube import VCube
-
-
-class ParseRotationTestCase(unittest.TestCase):
-    """Tests for rotation string parsing."""
-
-    def test_single_axis(self) -> None:
-        """Test parsing a single axis rotation."""
-        result = ImageDisplay.parse_rotation('y45')
-        self.assertEqual(result, [('y', 45)])
-
-    def test_two_axes(self) -> None:
-        """Test parsing two axis rotations."""
-        result = ImageDisplay.parse_rotation('y45x-25')
-        self.assertEqual(result, [('y', 45), ('x', -25)])
-
-    def test_three_axes(self) -> None:
-        """Test parsing three axis rotations."""
-        result = ImageDisplay.parse_rotation('x20y45z10')
-        self.assertEqual(
-            result, [('x', 20), ('y', 45), ('z', 10)],
-        )
-
-    def test_negative_angle(self) -> None:
-        """Test parsing negative angle."""
-        result = ImageDisplay.parse_rotation('y-30')
-        self.assertEqual(result, [('y', -30)])
-
-    def test_zero_angle(self) -> None:
-        """Test parsing zero angle."""
-        result = ImageDisplay.parse_rotation('x0')
-        self.assertEqual(result, [('x', 0)])
-
-    def test_large_angle(self) -> None:
-        """Test parsing angle above 360."""
-        result = ImageDisplay.parse_rotation('y999')
-        self.assertEqual(result, [('y', 999)])
-
-    def test_empty_string(self) -> None:
-        """Test that empty string returns default value."""
-        result = ImageDisplay.parse_rotation('')
-        self.assertEqual(result, [('y', 45), ('x', -34)])
-
-    def test_partial_match_raises(self) -> None:
-        """Test that partially valid string returns default value."""
-        result = ImageDisplay.parse_rotation('y45garbage')
-        self.assertEqual(result, [('y', 45), ('x', -34)])
 
 
 class RotatePointTestCase(unittest.TestCase):
@@ -249,21 +206,100 @@ class GetStickerFillTestCase(unittest.TestCase):
         result = self.display.get_sticker_fill('U', '1')
         self.assertEqual(result, self.display.palette['U'])
 
-    def test_mask_0_returns_transparent_face_color(self) -> None:
-        """mask_char '0' (hidden) returns face color at 25% opacity."""
+    def test_mask_0_returns_dimmed_face_color(self) -> None:
+        """mask_char '0' (hidden) returns a darkened face color."""
         result = self.display.get_sticker_fill('U', '0')
-        self.assertIn('rgba(', result)
-        self.assertIn('0.25)', result)
+        self.assertRegex(result, r'^#[0-9a-f]{6}$')
+        self.assertNotEqual(result, self.display.palette['U'])
+
+    def test_every_mask_returns_a_hexadecimal_fill(self) -> None:
+        """Every mask code answers in the notation the palette uses."""
+        for mask_char in '01234':
+            with self.subTest(mask_char=mask_char):
+                self.assertTrue(
+                    self.display.get_sticker_fill('U', mask_char).startswith(
+                        '#',
+                    ),
+                )
 
     def test_mask_2_returns_masked_color(self) -> None:
         """mask_char '2' (masked) returns the palette masked color."""
         result = self.display.get_sticker_fill('U', '2')
         self.assertEqual(result, self.display.palette['masked'])
 
-    def test_mask_3_returns_fully_transparent(self) -> None:
-        """mask_char '3' (invisible) returns fully transparent fill."""
+    def test_mask_3_returns_cube_color(self) -> None:
+        """mask_char '3' (hidden) returns the palette cube color."""
         result = self.display.get_sticker_fill('U', '3')
-        self.assertEqual(result, 'rgb(0,0,0,0.0)')
+        self.assertEqual(result, self.display.palette['cube_color'])
+
+    def test_mask_4_returns_oriented_color(self) -> None:
+        """mask_char '4' (oriented) returns the palette oriented color."""
+        result = self.display.get_sticker_fill('U', '4')
+        self.assertEqual(result, self.display.palette['oriented'])
+
+
+class UnknownFaceletTestCase(unittest.TestCase):
+    """Tests for the facelets of a cube known in part."""
+
+    def setUp(self) -> None:
+        """Set up a cube whose U face is unknown."""
+        self.cube = VCube('?' * 9 + VCube().state[9:], check=False)
+
+    def test_image_draws_the_unknown_facelets(self) -> None:
+        """Test that each unknown facelet is drawn, in every layout."""
+        for layout in ('', 'top'):
+            with self.subTest(layout=layout):
+                svg = self.cube.image(layout=layout)
+                self.assertEqual(svg.count('fill="#303030"'), 9)
+
+    def test_every_palette_shows_the_color_of_the_terminal(self) -> None:
+        """Test that the image and the terminal agree on the color."""
+        for name in PALETTES:
+            with self.subTest(palette=name):
+                fill = ImageDisplay(self.cube, name).get_sticker_fill('?', '1')
+                self.assertTrue(
+                    load_palette(name)['hidden'].startswith(
+                        background_hex_to_ansi(fill),
+                    ),
+                )
+
+    def test_registered_palette(self) -> None:
+        """Test a palette of the user, its background readable or not."""
+        cases = (
+            ('readable', '\x1b[38;2;1;2;3;48;2;4;5;6m', '#040506'),
+            ('unreadable', '\x1b[41m', '#303030'),
+        )
+        for name, hidden_ansi, expected in cases:
+            config: PaletteConfig = {
+                'faces': PALETTES['default']['faces'],
+                'hidden_ansi': hidden_ansi,
+            }
+            with (
+                self.subTest(name=name),
+                patch.dict(PALETTES, {'custom': config}),
+            ):
+                display = ImageDisplay(self.cube, 'custom')
+                self.assertEqual(
+                    display.get_sticker_fill('?', '1').lower(),
+                    expected,
+                )
+
+    def test_every_mask(self) -> None:
+        """Test that a mask reads the same on an unknown facelet."""
+        display = ImageDisplay(self.cube)
+        cases = (
+            ('0', '#1a1a1a'),
+            ('1', '#303030'),
+            ('2', display.palette['masked']),
+            ('3', display.palette['cube_color']),
+            ('4', display.palette['oriented']),
+        )
+        for mask_char, expected in cases:
+            with self.subTest(mask_char=mask_char):
+                self.assertEqual(
+                    display.get_sticker_fill('?', mask_char),
+                    expected,
+                )
 
 
 class AssembleSvgTestCase(unittest.TestCase):
@@ -345,10 +381,11 @@ class ResolveFaceColorsTestCase(unittest.TestCase):
             palette_name='default',
         ).load_palette()
 
-        self.assertEqual(len(colors), 9)
+        self.assertEqual(len(colors), 11)
         for face in 'URFDLB':
             self.assertIn(face, colors)
         self.assertIn('masked', colors)
+        self.assertIn('hidden', colors)
         self.assertIn('cube_color', colors)
         self.assertIn('arrow', colors)
 

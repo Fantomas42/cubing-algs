@@ -15,6 +15,9 @@ Performance improvements:
 - cubies_to_facelets: ~1.1x faster than original
 - With caching: Up to 190x faster for repeated operations
 """
+from threading import Lock
+from typing import TypedDict
+
 from cubing_algs.annotations import CornerOrientation
 from cubing_algs.annotations import CornerPermutation
 from cubing_algs.annotations import CubeCubiesOriented
@@ -32,7 +35,7 @@ from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import SOLVED_SO
-from cubing_algs.extensions import rotate_3x3x3
+from cubing_algs.extensions import rotate
 
 
 def build_corner_lookup_table() -> dict[tuple[int, int], int]:
@@ -43,7 +46,7 @@ def build_corner_lookup_table() -> dict[tuple[int, int], int]:
         Dictionary mapping (color1, color2) tuples to corner piece indices.
 
     """
-    lookup = {}
+    lookup: dict[tuple[int, int], int] = {}
     for j in SOLVED_CP:
         col1 = CORNER_FACELET_MAP[j][1] // 9
         col2 = CORNER_FACELET_MAP[j][2] // 9
@@ -60,7 +63,7 @@ def build_edge_lookup_table() -> dict[tuple[int, int], tuple[int, int]]:
         orientation) tuples.
 
     """
-    lookup = {}
+    lookup: dict[tuple[int, int], tuple[int, int]] = {}
     for j in SOLVED_EP:
         col1 = EDGE_FACELET_MAP[j][0] // 9
         col2 = EDGE_FACELET_MAP[j][1] // 9
@@ -80,13 +83,35 @@ def build_face_lookup_table() -> dict[str, int]:
     return {face: idx for idx, face in enumerate(FACES)}
 
 
+type FrozenCubies = tuple[
+    tuple[int, ...], tuple[int, ...], tuple[int, ...],
+    tuple[int, ...], tuple[int, ...],
+]
+
+
+class CacheInfo(TypedDict):
+    """Statistics describing the conversion cache state."""
+
+    facelets_cached: int
+    cubies_cached: int
+    max_size: int
+    enabled: bool
+
+
 CORNER_LOOKUP = build_corner_lookup_table()
 EDGE_LOOKUP = build_edge_lookup_table()
 FACE_TO_INDEX = build_face_lookup_table()
 
 
 class ConversionCache:
-    """Simple cache for facelets conversions with FIFO eviction."""
+    """
+    Thread-safe cache for facelets conversions with FIFO eviction.
+
+    Cubies are kept as tuples and handed out as new lists, so that a
+    caller modifying its result cannot alter the cached state. Writes
+    take a lock: reading the oldest key and deleting it are two steps
+    another thread could interleave. Reads are a single dict lookup.
+    """
 
     def __init__(self, max_size: int = 512) -> None:
         """
@@ -94,7 +119,7 @@ class ConversionCache:
         and FIFO eviction.
         """
         self.max_size = max_size
-        self.facelets_cache: dict[CubeFacelets, CubeCubiesOriented] = {}
+        self.facelets_cache: dict[CubeFacelets, FrozenCubies] = {}
         self.cubies_cache: dict[
             tuple[
                 tuple[int, ...], tuple[int, ...],
@@ -103,6 +128,7 @@ class ConversionCache:
             ], CubeFacelets,
         ] = {}
         self._enabled = True
+        self.lock = Lock()
 
     def get_cubies(self, facelets: CubeFacelets) -> CubeCubiesOriented | None:
         """
@@ -112,27 +138,35 @@ class ConversionCache:
             facelets: The facelets string to look up.
 
         Returns:
-            Cached cubies tuple if found, None otherwise.
+            New lists of the cached cubies if found, None otherwise.
 
         """
-        if not self._enabled or facelets not in self.facelets_cache:
+        if not self._enabled:
             return None
-        return self.facelets_cache[facelets]
+        cached = self.facelets_cache.get(facelets)
+        if cached is None:
+            return None
+        cp, co, ep, eo, so = cached
+        return list(cp), list(co), list(ep), list(eo), list(so)
 
     def set_cubies(
             self, facelets: CubeFacelets,
             result: CubeCubiesOriented,
     ) -> None:
-        """Cache cubies result."""
+        """Cache a copy of the cubies result."""
         if not self._enabled:
             return
 
-        if len(self.facelets_cache) >= self.max_size:
-            # Simple FIFO eviction
-            oldest = next(iter(self.facelets_cache))
-            del self.facelets_cache[oldest]
+        cp, co, ep, eo, so = result
+        frozen = (tuple(cp), tuple(co), tuple(ep), tuple(eo), tuple(so))
 
-        self.facelets_cache[facelets] = result
+        with self.lock:
+            if len(self.facelets_cache) >= self.max_size:
+                # Simple FIFO eviction
+                oldest = next(iter(self.facelets_cache))
+                del self.facelets_cache[oldest]
+
+            self.facelets_cache[facelets] = frozen
 
     def get_facelets(
             self,
@@ -152,9 +186,9 @@ class ConversionCache:
             Cached facelets string if found, None otherwise.
 
         """
-        if not self._enabled or key not in self.cubies_cache:
+        if not self._enabled:
             return None
-        return self.cubies_cache[key]
+        return self.cubies_cache.get(key)
 
     def set_facelets(
             self,
@@ -169,17 +203,19 @@ class ConversionCache:
         if not self._enabled:
             return
 
-        if len(self.cubies_cache) >= self.max_size:
-            # Simple FIFO eviction
-            oldest = next(iter(self.cubies_cache))
-            del self.cubies_cache[oldest]
+        with self.lock:
+            if len(self.cubies_cache) >= self.max_size:
+                # Simple FIFO eviction
+                oldest = next(iter(self.cubies_cache))
+                del self.cubies_cache[oldest]
 
-        self.cubies_cache[key] = result
+            self.cubies_cache[key] = result
 
     def clear(self) -> None:
         """Clear all cached data."""
-        self.facelets_cache.clear()
-        self.cubies_cache.clear()
+        with self.lock:
+            self.facelets_cache.clear()
+            self.cubies_cache.clear()
 
     def enable(self) -> None:
         """Enable caching."""
@@ -199,7 +235,8 @@ class ConversionCache:
 CACHE = ConversionCache()
 
 
-def cubies_to_facelets(  # noqa: PLR0913, PLR0917
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def cubies_to_facelets(
         cp: CornerPermutation,
         co: CornerOrientation,
         ep: EdgePermutation,
@@ -244,7 +281,7 @@ def cubies_to_facelets(  # noqa: PLR0913, PLR0917
     if so != SOLVED_SO and scheme:
         rotations = OFFSET_ORIENTATION_MAP[str(so[0]) + str(so[2])]
         for rotation in rotations.split(' '):
-            scheme = rotate_3x3x3.rotate_move(scheme, rotation)
+            scheme = rotate.rotate_move(scheme, rotation)
 
     cache_key = (tuple(cp), tuple(co), tuple(ep), tuple(eo), tuple(so), scheme)
     cached_result = CACHE.get_facelets(cache_key)
@@ -279,7 +316,8 @@ def cubies_to_facelets(  # noqa: PLR0913, PLR0917
     return result
 
 
-def facelets_to_cubies(  # noqa: C901, PLR0912, PLR0914
+# ruff: ignore[complex-structure, too-many-branches, too-many-locals]
+def facelets_to_cubies(
         facelets: CubeFacelets,
 ) -> CubeCubiesOriented:
     """
@@ -291,7 +329,8 @@ def facelets_to_cubies(  # noqa: C901, PLR0912, PLR0914
                   in Kociemba facelets format (URFDLB)
 
     Returns:
-        tuple: (cp, co, ep, eo, so) where:
+        tuple of new lists, the caller's to modify: (cp, co, ep, eo, so)
+        where:
             cp: Corner Permutation list of 8 integers
             co: Corner Orientation list of 8 integers
             ep: Edge Permutation list of 12 integers
@@ -399,7 +438,7 @@ def enable_cache() -> None:
     CACHE.enable()
 
 
-def get_cache_info() -> dict[str, int]:
+def get_cache_info() -> CacheInfo:
     """
     Get information about the current cache state.
 

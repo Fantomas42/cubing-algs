@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 from cubing_algs.display.palettes import LOADED_PALETTES
 from cubing_algs.display.palettes import PALETTES
+from cubing_algs.display.palettes import FaceColorConfig
 from cubing_algs.display.palettes import PaletteConfig
+from cubing_algs.display.palettes import ansi_background_to_foreground
+from cubing_algs.display.palettes import ansi_background_to_hex
 from cubing_algs.display.palettes import background_hex_to_ansi
 from cubing_algs.display.palettes import build_ansi_color
 from cubing_algs.display.palettes import build_ansi_palette
@@ -15,6 +18,7 @@ from cubing_algs.display.palettes import hex_to_rgb
 from cubing_algs.display.palettes import hex_to_rgba
 from cubing_algs.display.palettes import load_palette
 from cubing_algs.display.palettes import register_palette
+from cubing_algs.display.palettes import rgb_to_hex
 from cubing_algs.exceptions import PaletteAlreadyExistsError
 
 
@@ -45,6 +49,22 @@ class TestHexToAnsi(unittest.TestCase):
         """Test compressed hex to rgb invalid value."""
         with self.assertRaises(ValueError):
             hex_to_rgb('#G00')
+
+    def test_rgb_to_hex(self) -> None:
+        """Test basic rgb to hex conversion."""
+        result = rgb_to_hex((255, 0, 0))
+        self.assertEqual(result, '#ff0000')
+
+    def test_rgb_to_hex_pads_every_channel(self) -> None:
+        """Test that a channel under sixteen keeps its two digits."""
+        result = rgb_to_hex((0, 8, 128))
+        self.assertEqual(result, '#000880')
+
+    def test_rgb_to_hex_round_trips(self) -> None:
+        """Test that a color survives a trip through both conversions."""
+        for hex_color in ('#000000', '#ffffff', '#3b82f6', '#c0ffee'):
+            with self.subTest(hex_color=hex_color):
+                self.assertEqual(rgb_to_hex(hex_to_rgb(hex_color)), hex_color)
 
     def test_background_hex_to_ansi(self) -> None:
         """Test hex to background ANSI conversion."""
@@ -150,7 +170,7 @@ class TestBuildAnsiPalette(unittest.TestCase):
     def test_build_ansi_palette_with_face_overrides(self) -> None:
         """Test building palette with per-face font color overrides."""
         # Mix simple hex values with extended face configurations
-        faces_config = (
+        faces_config: tuple[str | FaceColorConfig, ...] = (
             '#FFFFFF',
             {
                 'background': '#FF0000',
@@ -290,10 +310,76 @@ class TestPaletteConstants(unittest.TestCase):
                         self.assertIn('#', face_config)
 
 
+class TestAnsiBackgroundToHex(unittest.TestCase):
+    """Test the reading of a background in an ANSI sequence."""
+
+    def test_reads_back_what_the_palettes_write(self) -> None:
+        """Test that the color built is the color read."""
+        self.assertEqual(
+            ansi_background_to_hex(build_ansi_color('#5D3A9B', '#FFF')),
+            '#5d3a9b',
+        )
+
+    def test_every_form_of_a_24_bit_background(self) -> None:
+        """Test the forms that a registered palette may hold."""
+        cases = (
+            ('foreground first', '\x1b[38;2;1;2;3m\x1b[48;2;4;5;6m'),
+            ('one sequence', '\x1b[1;38;2;1;2;3;48;2;4;5;6m'),
+            ('last one wins', '\x1b[48;2;1;2;3m\x1b[48;2;4;5;6m'),
+            ('foreground alike', '\x1b[48;2;4;5;6;38;2;48;2;1;1;4;3m'),
+        )
+        for name, sequence in cases:
+            with self.subTest(name=name):
+                self.assertEqual(ansi_background_to_hex(sequence), '#040506')
+
+    def test_no_background_to_read(self) -> None:
+        """Test that a sequence without a 24-bit background gives nothing."""
+        cases = (
+            ('empty', ''),
+            ('foreground only', '\x1b[38;2;1;2;3m'),
+            ('foreground alike', '\x1b[38;2;48;2;1;1;4;3m'),
+            ('palette of 16 colors', '\x1b[41m'),
+            ('palette of 256 colors', '\x1b[48;5;196m'),
+        )
+        for name, sequence in cases:
+            with self.subTest(name=name):
+                self.assertEqual(ansi_background_to_hex(sequence), '')
+
+
+class TestAnsiBackgroundToForeground(unittest.TestCase):
+    """Test the conversion of a background into a foreground."""
+
+    def test_only_the_domain_changes(self) -> None:
+        """Test that the channels and the numbers are left as they are."""
+        cases = (
+            (
+                'channels of 48',
+                '\x1b[48;2;48;148;248m\x1b[38;2;1;2;3m',
+                '\x1b[38;2;48;148;248m',
+            ),
+            (
+                'one sequence',
+                '\x1b[1;38;2;48;2;1;48;2;4;48;5m',
+                '\x1b[1;38;2;48;2;1;38;2;4;48;5m',
+            ),
+            (
+                'palette of 256 colors',
+                '\x1b[48;5;48m',
+                '\x1b[38;5;48m',
+            ),
+        )
+        for name, sequence, expected in cases:
+            with self.subTest(name=name):
+                self.assertEqual(
+                    ansi_background_to_foreground(sequence),
+                    expected,
+                )
+
+
 class TestRegisterPalette(unittest.TestCase):
     """Test palette registration functionality."""
 
-    SIMPLE_FACES: tuple[str | dict[str, str], ...] = (
+    SIMPLE_FACES: tuple[str | FaceColorConfig, ...] = (
         '#FFFFFF', '#FF0000', '#00FF00',
         '#FFFF00', '#FF8700', '#0000FF',
     )
@@ -378,7 +464,7 @@ class TestRegisterPalette(unittest.TestCase):
 
     def test_register_palette_with_minimal_config(self) -> None:
         """Test registering a palette with only faces defined."""
-        faces: tuple[str | dict[str, str], ...] = (
+        faces: tuple[str | FaceColorConfig, ...] = (
             '#AAA', '#BBB', '#CCC', '#DDD', '#EEE', '#FFF',
         )
         register_palette('minimal_test', PaletteConfig(faces=faces))
@@ -390,7 +476,7 @@ class TestRegisterPalette(unittest.TestCase):
 
     def test_register_palette_with_dict_faces(self) -> None:
         """Test registering a palette with dictionary face configurations."""
-        faces: tuple[str | dict[str, str], ...] = (
+        faces: tuple[str | FaceColorConfig, ...] = (
             {
                 'background': '#FFFFFF',
                 'font': '#000000',

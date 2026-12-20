@@ -1,17 +1,20 @@
-# ruff: noqa: S311
+# ruff: file-ignore[suspicious-non-cryptographic-random-usage]
 """Tests for scrambler piece manipulation functions."""
 import unittest
 from random import Random
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.annotations import CubeCubiesOriented
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
 from cubing_algs.constants import U_CORNERS
 from cubing_algs.constants import U_EDGES
+from cubing_algs.exceptions import InvalidPieceSpecError
 from cubing_algs.integrity import compute_parity
+from cubing_algs.scrambler.parse import parse_piece_spec
 from cubing_algs.scrambler.pieces import arrange_pieces
 from cubing_algs.scrambler.pieces import cubies_to_scramble
 from cubing_algs.scrambler.pieces import derange_pieces
@@ -27,19 +30,20 @@ from cubing_algs.scrambler.pieces import random_orientation
 from cubing_algs.scrambler.pieces import random_permutation
 from cubing_algs.scrambler.pieces import scramble_with_piece_constraints
 from cubing_algs.scrambler.pieces import shuffle_in_place
+from cubing_algs.scrambler.pieces import swap_keeps_unsolved
 from cubing_algs.scrambler.pieces import swap_pieces
 from cubing_algs.vcube import VCube
 
 
-def fake_solve(*_args: str) -> str:
+def fake_solve(*_args: object) -> tuple[str, str]:
     """
-    Fake solve to bypass kociemba solver.
+    Fake solve to bypass the native solver.
 
     Returns:
-      Fake solve string.
+      Fake phases of a solution.
 
     """
-    return 'R U'
+    return 'R U', ''
 
 
 class TestCubiesToScramble(unittest.TestCase):
@@ -261,7 +265,8 @@ class TestOrientCorners(unittest.TestCase):
 
     def test_orient_pieces_no_buffer_fallback(self) -> None:
         """Test orient_pieces with no buffer."""
-        from cubing_algs.scrambler.pieces import orient_pieces  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.scrambler.pieces import orient_pieces
 
         # Start with valid constraint: sum([1, 2]) = 3 % 3 = 0
         # After orienting pieces [0] to 0, total = 1
@@ -563,6 +568,28 @@ class TestSwapPieces(unittest.TestCase):
         self.assertEqual(perm[7], 0)
         self.assertEqual(orient[0], 2)
         self.assertEqual(orient[7], 0)
+
+
+class TestSwapKeepsUnsolved(unittest.TestCase):
+    """Tests for swap_keeps_unsolved function."""
+
+    def test_swap_of_two_unrelated_pieces(self) -> None:
+        """Test a swap solving neither piece."""
+        perm = [2, 3, 0, 1]
+
+        self.assertTrue(swap_keeps_unsolved(perm, 0, 1))
+
+    def test_swap_solving_the_first_piece(self) -> None:
+        """Test a swap bringing the first piece home."""
+        perm = [1, 2, 0, 3]
+
+        self.assertFalse(swap_keeps_unsolved(perm, 0, 2))
+
+    def test_swap_solving_the_second_piece(self) -> None:
+        """Test a swap bringing the second piece home."""
+        perm = [2, 0, 1, 3]
+
+        self.assertFalse(swap_keeps_unsolved(perm, 0, 2))
 
 
 class TestShuffleInPlace(unittest.TestCase):
@@ -1165,7 +1192,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
         # Apply and verify all corners are oriented
@@ -1185,7 +1212,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
         # Apply and verify all edges are oriented
@@ -1206,7 +1233,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
         # Apply and verify U layer is oriented
@@ -1233,7 +1260,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "D2 R' D2 B2 U' R F2 L' D' R' U D F2 U B2 L2 D B2 U' F2",
+            "D' R' D2 R' F2 R F2 U' R' F2 L B2 R2 F2 L' D2 L D2",
         )
 
         # Apply and verify U corners are not all solved
@@ -1299,7 +1326,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
 
         self.assertEqual(
             str(scramble),
-            "U2 F U2 D' F2 D' B L D F B2 R L2 U' R2 D' F2 U' F2 U R2",
+            "F' D2 R' B' L D' R' F' U' B' U2 R U2 R U2 R2 D2 B2 U2 R",
         )
 
         # Apply and verify U edges are not all oriented
@@ -1358,7 +1385,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
     def test_empty_constraints(self) -> None:
@@ -1368,7 +1395,7 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U R2 U' R L2 U R2 L2 U2 D L' D2 L2 B2 D' L2 U R2 D' L2 D",
+            'D2 R D2 L B2 L2 D2 R B2 R2 D L2 D2 B2 F2 L D F2',
         )
 
     def test_all_parameters(self) -> None:
@@ -1390,8 +1417,164 @@ class TestScrambleWithPieceConstraints(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U2 F2 D' L' U2 D2 B2 D2 B2 R L2 U' R2 U' F2 U2 L2 U' L2 B2",
+            "F2 B2 U B2 D' R' F2 B2 L' U' F2 D L2 D' F2 U L2 U2 F2",
         )
+
+
+def scrambled_cubies(**specs: str) -> list[CubeCubiesOriented]:
+    """
+    Scramble once per seed under the given constraints.
+
+    Returns:
+        The cubies each scramble reaches from a solved cube.
+
+    """
+    results: list[CubeCubiesOriented] = []
+    for seed in range(30):
+        scramble = scramble_with_piece_constraints(
+            rng=Random(seed), **specs,
+        )
+        cube = VCube()
+        cube.rotate(scramble)
+        results.append(cube.cubies)
+    return results
+
+
+class TestScrambleConstraintsOnBuffers(unittest.TestCase):
+    """A constraint on a buffer piece must hold (BUG-009)."""
+
+    FR = 8
+    DFR = 4
+
+    def test_solve_edge_in_buffer(self) -> None:
+        """A solved edge of the default buffer stays solved."""
+        for _, _, ep, eo, _ in scrambled_cubies(solve_edges='FR'):
+            self.assertEqual(ep[self.FR], self.FR)
+            self.assertEqual(eo[self.FR], 0)
+
+    def test_solve_corner_in_buffer(self) -> None:
+        """A solved corner of the default buffer stays solved."""
+        for cp, co, _, _, _ in scrambled_cubies(solve_corners='DFR'):
+            self.assertEqual(cp[self.DFR], self.DFR)
+            self.assertEqual(co[self.DFR], 0)
+
+    def test_derange_edge_in_buffer(self) -> None:
+        """A deranged edge of the default buffer stays out of place."""
+        for _, _, ep, _, _ in scrambled_cubies(derange_edges='FR'):
+            self.assertNotEqual(ep[self.FR], self.FR)
+
+    def test_disorient_corner_in_buffer(self) -> None:
+        """A disoriented corner of the default buffer stays twisted."""
+        for _, co, _, _, _ in scrambled_cubies(
+                disorient_corners_spec='DFR',
+        ):
+            self.assertNotEqual(co[self.DFR], 0)
+
+    def test_orient_edge_in_buffer(self) -> None:
+        """An oriented edge of the default buffer is never flipped."""
+        for _, _, _, eo, _ in scrambled_cubies(
+                orient_edges_spec='FR',
+                disorient_edges_spec='UR',
+        ):
+            self.assertEqual(eo[self.FR], 0)
+
+
+class TestScrambleConstraintsWithoutBuffer(unittest.TestCase):
+    """A constraint holds with no free buffer left (BUG-009)."""
+
+    def check_held(self, specs: dict[str, str]) -> None:
+        """Every constraint holds on the cubies of each seed."""
+        for seed, cubies in enumerate(scrambled_cubies(**specs)):
+            cp, co, ep, eo, _ = cubies
+            for name, spec in specs.items():
+                if 'corners' in name:
+                    pieces = parse_piece_spec(spec, 'corner')
+                    perm, orient = cp, co
+                else:
+                    pieces = parse_piece_spec(spec, 'edge')
+                    perm, orient = ep, eo
+                for idx in pieces:
+                    held = {
+                        'solve': perm[idx] == idx,
+                        'derange': perm[idx] != idx,
+                        'orient': orient[idx] == 0,
+                        'disorient': orient[idx] != 0,
+                        'buffer': True,
+                    }
+                    self.assertTrue(
+                        held[name.split('_')[0]], (seed, name, idx),
+                    )
+
+    def test_constraints_hold(self) -> None:
+        """What can be satisfied is, without raising."""
+        requests = (
+            {'derange_corners': 'D'},
+            {'derange_corners': 'all'},
+            {'derange_edges': 'E'},
+            {'derange_edges': 'all'},
+            {'derange_corners': 'all', 'derange_edges': 'all'},
+            {'disorient_corners_spec': 'D'},
+            {'disorient_corners_spec': 'all'},
+            {'disorient_edges_spec': 'E UR'},
+            {'disorient_edges_spec': 'all'},
+            {
+                'orient_corners_spec': 'DBL DRB DFR',
+                'disorient_corners_spec': 'DLF',
+            },
+            {'orient_edges_spec': 'FL BL BR', 'disorient_edges_spec': 'FR'},
+            {'solve_corners': 'U', 'disorient_corners_spec': 'URF D'},
+            {'solve_edges': 'U D', 'disorient_edges_spec': 'E'},
+            {'solve_corners': 'D', 'solve_edges': 'D E'},
+            {
+                'solve_corners': 'U', 'solve_edges': 'all',
+                'derange_corners': 'D',
+            },
+            {'solve_corners': 'all', 'derange_edges': 'E'},
+            {'solve_corners': 'DFR DLF DBL', 'solve_edges': 'FR FL BL'},
+            {'buffer_corners': 'URF', 'buffer_edges': 'UR'},
+        )
+        for specs in requests:
+            with self.subTest(specs=specs):
+                self.check_held(specs)
+
+    def test_impossible_constraints_raise(self) -> None:
+        """What no cube satisfies raises, whatever the seed."""
+        requests = (
+            # One corner twisted, one edge flipped, all the others oriented
+            {
+                'orient_corners_spec': 'U DBL DRB DFR',
+                'disorient_corners_spec': 'DLF',
+            },
+            {'orient_edges_spec': 'U D FL BL BR', 'disorient_edges_spec': 'FR'},
+            # A piece to move with every other one solved
+            {'solve_corners': 'U DBL DRB DFR', 'derange_corners': 'DLF'},
+            {'solve_edges': 'U D FL BL BR', 'derange_edges': 'FR'},
+            # Two corners to swap with every edge solved
+            {
+                'solve_corners': 'U DBL DRB', 'derange_corners': 'DFR DLF',
+                'solve_edges': 'all',
+            },
+            # A constraint and its opposite
+            {'solve_corners': 'U', 'derange_corners': 'URF'},
+            {'solve_edges': 'U', 'derange_edges': 'UR'},
+            {'orient_corners_spec': 'U', 'disorient_corners_spec': 'URF'},
+            {'orient_edges_spec': 'U', 'disorient_edges_spec': 'UR'},
+        )
+        for specs in requests:
+            for seed in range(20):
+                with (
+                        self.subTest(specs=specs, seed=seed),
+                        self.assertRaises(InvalidPieceSpecError),
+                ):
+                    scramble_with_piece_constraints(rng=Random(seed), **specs)
+
+    def test_solved_corners_stay_oriented(self) -> None:
+        """No solved piece absorbs the twist of the disoriented ones."""
+        for _, co, _, _, _ in scrambled_cubies(
+                solve_corners='U',
+                disorient_corners_spec='D',
+        ):
+            self.assertEqual(co[:4], [0, 0, 0, 0])
 
 
 class TestDerangePiecesEdgeCases(unittest.TestCase):

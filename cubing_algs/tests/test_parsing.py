@@ -1,5 +1,8 @@
 """Tests for algorithm parsing functions."""
+import ast
+import unicodedata
 import unittest
+from pathlib import Path
 
 from cubing_algs.exceptions import InvalidBracketError
 from cubing_algs.exceptions import InvalidMoveError
@@ -9,8 +12,10 @@ from cubing_algs.parsing import check_moves
 from cubing_algs.parsing import clean_moves
 from cubing_algs.parsing import clean_multiline_and_comments
 from cubing_algs.parsing import parse_moves
-from cubing_algs.parsing import parse_moves_cfop
+from cubing_algs.parsing import parse_moves_last_layer
 from cubing_algs.parsing import split_moves
+
+README = Path(__file__).resolve().parents[2] / 'README.md'
 
 
 class CleanMovesTestCase(unittest.TestCase):
@@ -18,9 +23,26 @@ class CleanMovesTestCase(unittest.TestCase):
 
     def test_clean_moves(self) -> None:
         """Test clean moves."""
-        moves = "R2 L2  (y):F B2' e U R` U’  "  # noqa: RUF001
+        # ruff: ignore[ambiguous-unicode-character-string]
+        moves = "R2 L2  (y):F B2' e U R` U’  "
         expect = "R2 L2 y F B2 E U R' U'"
         self.assertEqual(clean_moves(moves), expect)
+
+    def test_clean_moves_exact_output(self) -> None:
+        """Test the exact output, spaces left by brackets included."""
+        cases = {
+            '[R, U]': ' R U ',
+            '[R U: F] U': ' R U F U',
+            '(R U)2': ' R U 2',
+            'm s e X Y Z': 'M S E x y z',
+            'R2\u2019 U2`': 'R2 U2',
+            'R\u00a0U\u2003F\tB\nD': 'R U F B D',
+            '   ': '',
+            '': '',
+        }
+        for moves, expect in cases.items():
+            with self.subTest(moves=moves):
+                self.assertEqual(clean_moves(moves), expect)
 
 
 class SplitMovesTestCase(unittest.TestCase):
@@ -107,8 +129,26 @@ class CheckMovesTestCase(unittest.TestCase):
         moves = [Move('2-4R')]
         self.assertFalse(check_moves(moves))
 
+    def test_check_moves_logs_spaced_moves(self) -> None:
+        """Test the logged algorithm keeps a space between its moves."""
+        for raw, expected in (
+                ('R U2 Q', "'R U2 Q' -> 'Q' is not a valid move"),
+                ('R U2 R5', "'R U2 R5' -> 'R5' has an invalid modifier"),
+                ('R U2 2-4R', "'R U2 2-4R' -> '2-4R' has an invalid layer"),
+        ):
+            moves = [Move(move) for move in raw.split()]
+            with self.subTest(raw=raw):
+                with self.assertLogs('cubing_algs.parsing', 'ERROR') as logs:
+                    self.assertFalse(check_moves(moves))
 
-class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
+                self.assertEqual(
+                    logs.output,
+                    [f'ERROR:cubing_algs.parsing:{expected}'],
+                )
+
+
+# ruff: ignore[too-many-public-methods]
+class ParseMovesTestCase(unittest.TestCase):
     """Tests for the parse_moves function."""
 
     def test_parse_moves(self) -> None:
@@ -152,6 +192,49 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             expect,
         )
 
+    def test_parse_list_numbered_layers(self) -> None:
+        """Test parse list keeps a move apart from a numbered layer."""
+        expect = ['L', '2B']
+        self.assertEqual(
+            parse_moves(['L', '2B']),
+            expect,
+        )
+        self.assertEqual(
+            parse_moves((Move('L'), Move('2B'))),
+            expect,
+        )
+        self.assertEqual(
+            parse_moves(['L', '2B'], trust_input=False),
+            expect,
+        )
+
+    def test_parse_tuple(self) -> None:
+        """Test parse tuple of moves."""
+        moves = (Move('R2'), Move('L2'))
+        expect = ['R2', 'L2']
+        self.assertEqual(
+            parse_moves(moves),
+            expect,
+        )
+
+    def test_parse_generator(self) -> None:
+        """Test parse generator of moves."""
+        moves = (Move(m) for m in ('R2', 'L2'))
+        expect = ['R2', 'L2']
+        self.assertEqual(
+            parse_moves(moves),
+            expect,
+        )
+
+    def test_parse_mixed_iterable(self) -> None:
+        """Test parse tuple mixing Move and str."""
+        moves = (Move('R2'), 'L2')
+        expect = ['R2', 'L2']
+        self.assertEqual(
+            parse_moves(moves),
+            expect,
+        )
+
     def test_parse_moves_invalid(self) -> None:
         """Test parse moves invalid."""
         moves = 'R2 T2'
@@ -160,6 +243,50 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             parse_moves, moves,
             trust_input=False,
         )
+
+    def test_parse_moves_invalid_malformed(self) -> None:
+        """Test parse moves rejects malformed layers and times."""
+        for moves in ('R@', '@12', '-Rw', '2-Rw', '0R', '0Rw', '4-3Rw'):
+            with self.subTest(moves=moves):
+                self.assertRaises(
+                    InvalidMoveError,
+                    parse_moves, moves,
+                    trust_input=False,
+                )
+
+    def test_parse_moves_invalid_giant_layer(self) -> None:
+        """Test parse moves refuses a layer beyond the largest cube."""
+        for moves in (
+                '21Rw', '999999999Rw', '1-999999999Rw', '9' * 5000 + 'Rw',
+        ):
+            with self.subTest(moves=moves[:20]):
+                self.assertRaises(
+                    InvalidMoveError,
+                    parse_moves, moves,
+                    trust_input=False,
+                )
+
+    def test_parse_moves_unbounded_expansion(self) -> None:
+        """Test parse moves refuses a notation expanding without end."""
+        for moves in (
+                '(R)999999999',
+                '((((R)99)99)99)99',
+                '(R)' + '9' * 5000,
+                '[' * 14 + 'R' + ', U]' * 14,
+        ):
+            for trust_input in (True, False):
+                with self.subTest(moves=moves[:20], trust_input=trust_input):
+                    self.assertRaises(
+                        InvalidMoveError,
+                        parse_moves, moves,
+                        trust_input=trust_input,
+                    )
+
+    def test_parse_moves_long_plain_sequence(self) -> None:
+        """Test parse moves takes a long sequence that expands nothing."""
+        algo = parse_moves('R U ' * 15000, trust_input=False)
+
+        self.assertEqual(len(algo), 30000)
 
     def test_parse_moves_invalid_case_but_corrected(self) -> None:
         """Test parse moves invalid case but corrected."""
@@ -204,6 +331,15 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             expect,
         )
 
+    def test_parse_moves_move_valid_checked(self) -> None:
+        """Test parse moves valid Move with input checking."""
+        moves = Move('R2')
+        expect = ['R2']
+        self.assertEqual(
+            parse_moves(moves, trust_input=False),
+            expect,
+        )
+
     def test_parse_moves_move_invalid(self) -> None:
         """Test parse moves invalid Move."""
         moves = Move('T2')
@@ -213,6 +349,32 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             parse_moves,
             moves,
             trust_input=False,
+        )
+
+    def test_parse_moves_move_invalid_trusted(self) -> None:
+        """Test parse moves invalid Move with trusted input."""
+        moves = Move('T2')
+        expect = ['T2']
+        self.assertEqual(
+            parse_moves(moves),
+            expect,
+        )
+
+    def test_parse_moves_iterable_move_invalid(self) -> None:
+        """Test parse moves iterable mixing valid and invalid Moves."""
+        moves = (Move('R2'), Move('T2'))
+
+        self.assertRaises(
+            InvalidMoveError,
+            parse_moves,
+            moves,
+            trust_input=False,
+        )
+
+        expect = ['R2', 'T2']
+        self.assertEqual(
+            parse_moves(moves),
+            expect,
         )
 
     def test_parse_moves_conjugate(self) -> None:
@@ -527,39 +689,187 @@ class ParseMovesTestCase(unittest.TestCase):  # noqa: PLR0904
             expect,
         )
 
+    def test_parse_moves_apostrophe_variants_after_parenthesis(self) -> None:
+        """Test apostrophe variants invert a parenthesis like a quote."""
+        cases = {
+            '(R U)2\u2019': "(R U)2'",
+            '(R U)2`': "(R U)2'",
+            '(R U)\u2019': "(R U)'",
+            '(R U)`': "(R U)'",
+            '(R U R\u2019 U\u2019)2\u2019': "(R U R' U')2'",
+            '([R, U\u2019])\u2019': "([R, U'])'",
+        }
+        for moves, reference in cases.items():
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    parse_moves(moves, trust_input=False),
+                    parse_moves(reference, trust_input=False),
+                )
 
-class ParseMovesCFOPTestCase(unittest.TestCase):
-    """Tests for the parse_moves_cfop function."""
 
-    def test_parse_moves_cfop(self) -> None:
-        """Test parse moves cfop."""
+def control_characters(text: str) -> list[str]:
+    """
+    Collect the control characters of a text.
+
+    Args:
+        text: The text to inspect.
+
+    Returns:
+        The control characters of the text, in order.
+
+    """
+    return [char for char in text if unicodedata.category(char) == 'Cc']
+
+
+class ParseMovesTouchingTokensTestCase(unittest.TestCase):
+    """Tests for times and groups written without a space between them."""
+
+    def test_two_times(self) -> None:
+        """Test that a second time is refused as an invalid move."""
+        for moves in ('@1@1', 'R@1@1', 'R @1@1 U', '(@1@1)2'):
+            with (
+                    self.subTest(moves=moves),
+                    self.assertRaises(InvalidMoveError),
+            ):
+                parse_moves(moves, trust_input=False)
+
+    def test_groups_of_layered_moves(self) -> None:
+        """Test that a layer number is not read as a modifier."""
+        for moves, expected in (
+                ('(R)(3U)2', 'R 3U 3U'),
+                ("(R)(3U)'", "R 3U'"),
+                ('R(2U)2', 'R 2U 2U'),
+                ('(R)2(2U)2', 'R R 2U 2U'),
+        ):
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    str(parse_moves(moves, trust_input=False)),
+                    expected,
+                )
+
+
+class ParseMovesControlCharactersTestCase(unittest.TestCase):
+    """Refused input must reach neither the log nor a message raw."""
+
+    hostile_moves = (
+        'R \x1bc Q',
+        'R \x1bP1$r\x1b\\ Q',
+        'R \x07 Q',
+        'R \x9b2J Q',
+        'R \x1b]0;title\x07 Q',
+    )
+
+    def test_invalid_move_is_escaped(self) -> None:
+        """Test the log and the message of an invalid move are escaped."""
+        for moves in self.hostile_moves:
+            with (
+                self.subTest(moves=moves),
+                self.assertLogs('cubing_algs.parsing', 'ERROR') as logs,
+                self.assertRaises(InvalidMoveError) as context,
+            ):
+                parse_moves(moves, trust_input=False)
+
+            for line in logs.output:
+                self.assertEqual(control_characters(line), [])
+            self.assertEqual(
+                control_characters(str(context.exception)), [],
+            )
+
+    def test_malformed_bracket_is_escaped(self) -> None:
+        """Test the message of a malformed bracket is escaped."""
+        with self.assertRaises(InvalidBracketError) as context:
+            parse_moves('[R \x1bP1$r\x07 U', trust_input=False)
+
+        self.assertIn('Malformed bracket', str(context.exception))
+        self.assertEqual(control_characters(str(context.exception)), [])
+
+    def test_invalid_operator_is_escaped(self) -> None:
+        """Test the message of an invalid operator is escaped."""
+        with self.assertRaises(InvalidOperatorError) as context:
+            parse_moves('[R \x1bc U]', trust_input=False)
+
+        self.assertIn('Invalid operator', str(context.exception))
+        self.assertEqual(control_characters(str(context.exception)), [])
+
+
+def readme_calls(title: str) -> list[ast.Call]:
+    """
+    Collect the parse_moves calls of a commented block of the README.
+
+    Args:
+        title: The comment that opens the block, without its `# `.
+
+    Returns:
+        The parse_moves calls of the block, up to its first blank line.
+
+    """
+    text = README.read_text(encoding='utf-8')
+    block = text.split(f'# {title}\n', 1)[1].split('\n\n', 1)[0]
+
+    return [
+        node
+        for node in ast.walk(ast.parse(block))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == 'parse_moves'
+    ]
+
+
+class ReadmeParsingExamplesTestCase(unittest.TestCase):
+    """The parsing examples of the README keep their promise."""
+
+    def test_multiple_formats_give_valid_moves(self) -> None:
+        """Each multiple formats example parses into valid moves only."""
+        calls = readme_calls('Parsing multiple formats')
+        self.assertEqual(len(calls), 4)
+
+        for call in calls:
+            args = [ast.literal_eval(arg) for arg in call.args]
+            kwargs = {
+                str(keyword.arg): ast.literal_eval(keyword.value)
+                for keyword in call.keywords
+            }
+            with self.subTest(args=args, kwargs=kwargs):
+                algo = parse_moves(*args, **kwargs)
+                self.assertTrue(
+                    all(move.is_valid for move in algo),
+                    [str(move) for move in algo],
+                )
+
+
+class ParseMovesLastLayerTestCase(unittest.TestCase):
+    """Tests for the parse_moves_last_layer function."""
+
+    def test_parse_moves_last_layer(self) -> None:
+        """Test parse moves last layer."""
         moves = 'R2 L2'
         expect = ['R2', 'L2']
         self.assertEqual(
-            parse_moves_cfop(moves),
+            parse_moves_last_layer(moves),
             expect,
         )
 
-    def test_parse_moves_cfop_cleaned(self) -> None:
-        """Test parse moves cfop cleaned."""
+    def test_parse_moves_last_layer_cleaned(self) -> None:
+        """Test parse moves last layer cleaned."""
         moves = 'U R2 L2 y'
         expect = ['R2', 'L2']
         self.assertEqual(
-            parse_moves_cfop(moves),
+            parse_moves_last_layer(moves),
             expect,
         )
 
-    def test_parse_moves_cfop_cleaned_advanced(self) -> None:
-        """Test parse moves cfop cleaned."""
+    def test_parse_moves_last_layer_cleaned_advanced(self) -> None:
+        """Test parse moves last layer cleaned."""
         moves = "U' y  R2 L2 U y2"
         expect = ['R2', 'L2']
         self.assertEqual(
-            parse_moves_cfop(moves),
+            parse_moves_last_layer(moves),
             expect,
         )
 
 
-class CleanMultilineAndCommentsTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class CleanMultilineAndCommentsTestCase(unittest.TestCase):
     """Tests for cleaning multiline text and removing comments."""
 
     def test_simple_text_without_comments_or_newlines_fast_path(self) -> None:

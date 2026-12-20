@@ -18,4 +18,5 @@ MOVES_AUF: Final[list[str]] = [
 EXCLUDE_ODD_FACES_RH: Final[set[str]] = {'D', 'L', 'B'}
 EXCLUDE_ODD_FACES_LH: Final[set[str]] = {'D', 'R', 'B'}
 
-DEFAULT_RNG: Final[Random] = Random()  # noqa: S311
+# ruff: ignore[suspicious-non-cryptographic-random-usage]
+DEFAULT_RNG: Final[Random] = Random()

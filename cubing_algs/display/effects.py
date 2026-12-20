@@ -3,8 +3,10 @@ import colorsys
 import math
 import re
 from collections.abc import Callable
+from typing import Required
 from typing import TypedDict
 from typing import Unpack
+from typing import cast
 
 from cubing_algs.exceptions import EffectAlreadyExistsError
 
@@ -17,7 +19,12 @@ FACE_POSITIONS = {
     5: [1, 3],
 }
 
+# Shine above which a facelet turns to a bright metallic highlight
+METALLIC_HIGHLIGHT_THRESHOLD = 0.5
+
 type RGB = tuple[int, int, int]
+
+type EffectFunction = Callable[[RGB, RGB, int, int], tuple[RGB, RGB]]
 
 
 class EffectParams(TypedDict, total=False):
@@ -43,17 +50,7 @@ class EffectParams(TypedDict, total=False):
 class EffectConfig(TypedDict, total=False):
     """Configuration for a visual effect, including function and parameters."""
 
-    function: Callable[
-        [
-            RGB,
-            RGB,
-            int, int,
-        ],
-        tuple[
-            RGB,
-            RGB,
-        ],
-    ]
+    function: Required[EffectFunction]
     parameters: dict[str, float | int | str | bool]
 
 # Positioning
@@ -92,8 +89,11 @@ def global_light_position_factor(facelet_index: int, cube_size: int) -> float:
     return max(min(pos / 12, 1.0), 0)
 
 
-def get_position_factor(facelet_index: int, cube_size: int,
-                        **kw: Unpack[EffectParams]) -> float:
+def get_position_factor(
+        facelet_index: int,
+        cube_size: int,
+        **kw: Unpack[EffectParams],
+) -> float:
     """
     Calculate position factor for effect application
     based on mode and facelet location.
@@ -135,11 +135,11 @@ def get_position_factor(facelet_index: int, cube_size: int,
 
 
 # sRGB linearization threshold per IEC 61966-2-1
-_SRGB_LINEAR_THRESHOLD = 0.04045
+SRGB_LINEAR_THRESHOLD = 0.04045
 
 # WCAG luminance threshold where both black and white
 # achieve ~4.5:1 contrast ratio
-_LUMINANCE_FLIP_POINT = 0.179
+LUMINANCE_FLIP_POINT = 0.179
 
 
 def linearize_srgb(value: int) -> float:
@@ -151,7 +151,7 @@ def linearize_srgb(value: int) -> float:
 
     """
     v = value / 255
-    if v <= _SRGB_LINEAR_THRESHOLD:
+    if v <= SRGB_LINEAR_THRESHOLD:
         return v / 12.92
     return float(((v + 0.055) / 1.055) ** 2.4)
 
@@ -198,7 +198,9 @@ def rgb_to_hls(rgb: RGB) -> tuple[float, float, float]:
 
 
 def hls_to_rgb(
-        hue: float, lit: float, sat: float,
+        hue: float,
+        lit: float,
+        sat: float,
 ) -> RGB:
     """
     Convert colorsys HLS (0.0-1.0) to 0-255 RGB tuple.
@@ -221,7 +223,8 @@ def hls_to_rgb(
 def shine(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -259,7 +262,8 @@ def shine(
 def neon(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -298,7 +302,8 @@ def neon(
 def chrome(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -327,7 +332,7 @@ def chrome(
 
     metallic = kw.get('metallic', 0.5)
 
-    if shine_factor > 0.5:  # noqa: PLR2004
+    if shine_factor > METALLIC_HIGHLIGHT_THRESHOLD:
         # Bright metallic highlight
         r = min(255, max(0, int(r * (1 - metallic) + 255 * metallic)))
         g = min(255, max(0, int(g * (1 - metallic) + 255 * metallic)))
@@ -344,7 +349,8 @@ def chrome(
 def gold(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -382,7 +388,8 @@ def gold(
 def silver(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -420,7 +427,8 @@ def silver(
 def copper(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -456,7 +464,8 @@ def copper(
 def diamond(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -500,7 +509,8 @@ def diamond(
 def rainbow(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -551,7 +561,8 @@ def rainbow(
 def matte(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -561,8 +572,8 @@ def matte(
     Args:
         background_rgb: Background RGB color tuple.
         foreground_rgb: Foreground RGB color tuple.
-        facelet_index: Index of the facelet in the cube's state.
-        cube_size: Size of the cube (3 for 3x3x3).
+        _facelet_index: Unused facelet index parameter.
+        _cube_size: Unused cube size parameter.
         **kw: Effect parameters including reduction.
 
     Returns:
@@ -584,7 +595,8 @@ def matte(
 def glossy(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -619,7 +631,8 @@ def glossy(
 def frosted(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -654,7 +667,8 @@ def frosted(
 def checkerboard(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -691,7 +705,8 @@ def checkerboard(
 def stripes(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -736,7 +751,8 @@ def stripes(
 def spiral(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -781,7 +797,8 @@ def spiral(
 def plasma(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -823,7 +840,8 @@ def plasma(
 def holographic(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -861,7 +879,8 @@ def holographic(
 def dim(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -870,8 +889,8 @@ def dim(
     Args:
         background_rgb: Background RGB color tuple.
         foreground_rgb: Foreground RGB color tuple.
-        facelet_index: Index of the facelet in the cube's state.
-        cube_size: Size of the cube (3 for 3x3x3).
+        _facelet_index: Unused facelet index parameter.
+        _cube_size: Unused cube size parameter.
         **kw: Effect parameters including factor.
 
     Returns:
@@ -893,7 +912,8 @@ def dim(
 def brighten(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -902,8 +922,8 @@ def brighten(
     Args:
         background_rgb: Background RGB color tuple.
         foreground_rgb: Foreground RGB color tuple.
-        facelet_index: Index of the facelet in the cube's state.
-        cube_size: Size of the cube (3 for 3x3x3).
+        _facelet_index: Unused facelet index parameter.
+        _cube_size: Unused cube size parameter.
         **kw: Effect parameters including factor.
 
     Returns:
@@ -924,7 +944,8 @@ def brighten(
 def contrast(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -933,8 +954,8 @@ def contrast(
     Args:
         background_rgb: Background RGB color tuple.
         foreground_rgb: Foreground RGB color tuple.
-        facelet_index: Index of the facelet in the cube's state.
-        cube_size: Size of the cube (3 for 3x3x3).
+        _facelet_index: Unused facelet index parameter.
+        _cube_size: Unused cube size parameter.
         **kw: Effect parameters including factor.
 
     Returns:
@@ -956,7 +977,8 @@ def contrast(
 def face_visible(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -988,7 +1010,8 @@ def face_visible(
 def vintage(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -997,8 +1020,8 @@ def vintage(
     Args:
         background_rgb: Background RGB color tuple.
         foreground_rgb: Foreground RGB color tuple.
-        facelet_index: Index of the facelet in the cube's state.
-        cube_size: Size of the cube (3 for 3x3x3).
+        _facelet_index: Unused facelet index parameter.
+        _cube_size: Unused cube size parameter.
         **kw: Effect parameters including sepia and desaturation.
 
     Returns:
@@ -1027,7 +1050,8 @@ def vintage(
 def contrast_font(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1041,8 +1065,8 @@ def contrast_font(
     Args:
         background_rgb: Background RGB color tuple.
         foreground_rgb: Foreground RGB color tuple.
-        facelet_index: Index of the facelet in the cube's state.
-        cube_size: Size of the cube (3 for 3x3x3).
+        _facelet_index: Unused facelet index parameter.
+        _cube_size: Unused cube size parameter.
         **kw: Effect parameters. factor sets minimum contrast ratio
               (default 4.5 for WCAG AA).
 
@@ -1062,7 +1086,7 @@ def contrast_font(
 
     # Blend toward white if bg is dark, toward black if bg is light
     target: RGB = (
-        (255, 255, 255) if bg_lum < _LUMINANCE_FLIP_POINT
+        (255, 255, 255) if bg_lum < LUMINANCE_FLIP_POINT
         else (0, 0, 0)
     )
 
@@ -1090,7 +1114,8 @@ def contrast_font(
 def hidden_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **_kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1113,7 +1138,8 @@ def hidden_font(
 def b_w_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **_kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1132,7 +1158,7 @@ def b_w_font(
     """
     bg_lum = relative_luminance(background_rgb)
     foreground: RGB = (
-        (255, 255, 255) if bg_lum < _LUMINANCE_FLIP_POINT
+        (255, 255, 255) if bg_lum < LUMINANCE_FLIP_POINT
         else (0, 0, 0)
     )
     return background_rgb, foreground
@@ -1141,7 +1167,8 @@ def b_w_font(
 def complement_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **_kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1165,7 +1192,8 @@ def complement_font(
 def shade_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1191,7 +1219,7 @@ def shade_font(
 
     bg_lum = relative_luminance(background_rgb)
 
-    if bg_lum < _LUMINANCE_FLIP_POINT:
+    if bg_lum < LUMINANCE_FLIP_POINT:
         # Dark background: lighten toward white
         fr = min(255, int(r + (255 - r) * factor))
         fg = min(255, int(g + (255 - g) * factor))
@@ -1208,7 +1236,8 @@ def shade_font(
 def set_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1238,7 +1267,8 @@ def set_font(
 def hue_shift_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1266,7 +1296,8 @@ def hue_shift_font(
 def warm_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1299,7 +1330,8 @@ def warm_font(
 def cool_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1332,7 +1364,8 @@ def cool_font(
 def invert_luma_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **_kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1356,7 +1389,8 @@ def invert_luma_font(
 def grayscale_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **_kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1381,7 +1415,8 @@ def grayscale_font(
 def pastel_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1411,7 +1446,8 @@ def pastel_font(
 def vivid_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1437,7 +1473,8 @@ def vivid_font(
 def gradient_font(
         background_rgb: RGB,
         _foreground_rgb: RGB,
-        facelet_index: int, cube_size: int,
+        facelet_index: int,
+        cube_size: int,
         **kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1472,7 +1509,8 @@ def gradient_font(
 def noop(
         background_rgb: RGB,
         foreground_rgb: RGB,
-        _facelet_index: int, _cube_size: int,
+        _facelet_index: int,
+        _cube_size: int,
         **_kw: Unpack[EffectParams],
 ) -> tuple[RGB, RGB]:
     """
@@ -1857,10 +1895,7 @@ def load_single_effect(
         effect_name: str,
         custom_params: dict[str, float | int | str | bool],
         palette_name: str,
-) -> Callable[
-    [RGB, RGB, int, int],
-    tuple[RGB, RGB],
-] | None:
+) -> EffectFunction | None:
     """
     Load and configure a single effect function with its parameters.
 
@@ -1892,7 +1927,12 @@ def load_single_effect(
     if palette_name in effect_config:
         palette_override = effect_config.get(palette_name)
         if isinstance(palette_override, dict):
-            effect_parameters.update(palette_override)
+            effect_parameters.update(
+                cast(
+                    'dict[str, float | int | str | bool]',
+                    palette_override,
+                ),
+            )
 
     effect_parameters.update(custom_params)
 
@@ -1926,10 +1966,7 @@ def load_single_effect(
 def load_effect(
         effect_name: str | None,
         palette_name: str,
-) -> Callable[
-    [RGB, RGB, int, int],
-    tuple[RGB, RGB],
-] | None:
+) -> EffectFunction | None:
     """
     Load and configure effect function(s) with parameters.
     Supports chaining multiple effects using pipe separator.
@@ -1953,7 +1990,7 @@ def load_effect(
 
     effect_parts = [part.strip() for part in effect_name.split('|')]
 
-    effects = []
+    effects: list[EffectFunction] = []
     for part in effect_parts:
         name, custom_params = parse_effect_name(part)
         effect_func = load_single_effect(name, custom_params, palette_name)

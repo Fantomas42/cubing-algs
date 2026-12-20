@@ -1,13 +1,13 @@
 """Tests for the cases module public API."""
 import unittest
 
-from cubing_algs.cases.api import _match_alias
-from cubing_algs.cases.api import _match_case_insensitive
-from cubing_algs.cases.api import _match_code
-from cubing_algs.cases.api import _match_exact
 from cubing_algs.cases.api import get_case
 from cubing_algs.cases.api import get_collection
 from cubing_algs.cases.api import list_collections
+from cubing_algs.cases.api import match_alias
+from cubing_algs.cases.api import match_case_insensitive
+from cubing_algs.cases.api import match_code
+from cubing_algs.cases.api import match_exact
 from cubing_algs.cases.case import Case
 from cubing_algs.cases.collection import COLLECTIONS
 from cubing_algs.cases.collection import CaseCollection
@@ -254,147 +254,147 @@ class TestGetCase(unittest.TestCase):
 
 
 class TestMatchExactHelper(unittest.TestCase):
-    """Test _match_exact helper function."""
+    """Test match_exact helper function."""
 
     def test_match_exact_found(self) -> None:
-        """Test _match_exact with existing case."""
+        """Test match_exact with existing case."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_exact(cases, 'OLL 01')
+        result = match_exact(cases, 'OLL 01')
         self.assertIsNotNone(result)
         self.assertIsInstance(result, Case)
         if result is not None:
             self.assertEqual(result.name, 'OLL 01')
 
     def test_match_exact_not_found(self) -> None:
-        """Test _match_exact with non-existent case."""
+        """Test match_exact with non-existent case."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_exact(cases, 'NonExistent')
+        result = match_exact(cases, 'NonExistent')
         self.assertIsNone(result)
 
     def test_match_exact_empty_dict(self) -> None:
-        """Test _match_exact with empty cases dict."""
-        result = _match_exact({}, 'AnyName')
+        """Test match_exact with empty cases dict."""
+        result = match_exact({}, 'AnyName')
         self.assertIsNone(result)
 
     def test_match_exact_case_sensitive(self) -> None:
-        """Test _match_exact is case-sensitive."""
+        """Test match_exact is case-sensitive."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_exact(cases, 'oll 01')
+        result = match_exact(cases, 'oll 01')
         self.assertIsNone(result)
 
 
 class TestMatchCaseInsensitiveHelper(unittest.TestCase):
-    """Test _match_case_insensitive helper function."""
+    """Test match_case_insensitive helper function."""
 
     def test_match_case_insensitive_found(self) -> None:
-        """Test _match_case_insensitive with existing case."""
+        """Test match_case_insensitive with existing case."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_case_insensitive(cases, 'oll 01')
+        result = match_case_insensitive(cases, 'oll 01')
         self.assertIsNotNone(result)
         self.assertIsInstance(result, Case)
 
     def test_match_case_insensitive_not_found(self) -> None:
-        """Test _match_case_insensitive with non-existent case."""
+        """Test match_case_insensitive with non-existent case."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_case_insensitive(cases, 'nonexistent')
+        result = match_case_insensitive(cases, 'nonexistent')
         self.assertIsNone(result)
 
     def test_match_case_insensitive_empty_dict(self) -> None:
-        """Test _match_case_insensitive with empty cases dict."""
-        result = _match_case_insensitive({}, 'anyname')
+        """Test match_case_insensitive with empty cases dict."""
+        result = match_case_insensitive({}, 'anyname')
         self.assertIsNone(result)
 
     def test_match_case_insensitive_uppercase(self) -> None:
-        """Test _match_case_insensitive with uppercase input."""
+        """Test match_case_insensitive with uppercase input."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_case_insensitive(cases, 'OLL 01'.lower())
+        result = match_case_insensitive(cases, 'OLL 01'.lower())
         self.assertIsNotNone(result)
 
 
 class TestMatchCodeHelper(unittest.TestCase):
-    """Test _match_code helper function."""
+    """Test match_code helper function."""
 
     def test_match_code_found(self) -> None:
-        """Test _match_code with existing code."""
+        """Test match_code with existing code."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_code(cases, '01')
+        result = match_code(cases, '01')
         self.assertIsNotNone(result)
         self.assertIsInstance(result, Case)
         if result is not None:
             self.assertEqual(result.code, '01')
 
     def test_match_code_not_found(self) -> None:
-        """Test _match_code with non-existent code."""
+        """Test match_code with non-existent code."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_code(cases, '999')
+        result = match_code(cases, '999')
         self.assertIsNone(result)
 
     def test_match_code_empty_dict(self) -> None:
-        """Test _match_code with empty cases dict."""
-        result = _match_code({}, '01')
+        """Test match_code with empty cases dict."""
+        result = match_code({}, '01')
         self.assertIsNone(result)
 
     def test_match_code_case_insensitive(self) -> None:
-        """Test _match_code is case-insensitive."""
+        """Test match_code is case-insensitive."""
         collection = get_collection('PLL')
         cases = collection.cases
 
-        result_lower = _match_code(cases, 'aa')
-        result_upper = _match_code(cases, 'AA')
+        result_lower = match_code(cases, 'aa')
+        result_upper = match_code(cases, 'AA')
 
         if result_lower is not None or result_upper is not None:
             self.assertIsNotNone(result_lower or result_upper)
 
 
 class TestMatchAliasHelper(unittest.TestCase):
-    """Test _match_alias helper function."""
+    """Test match_alias helper function."""
 
     def test_match_alias_found(self) -> None:
-        """Test _match_alias with existing alias."""
+        """Test match_alias with existing alias."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_alias(cases, 'sune')
+        result = match_alias(cases, 'sune')
         if result is not None:
             self.assertIsInstance(result, Case)
             self.assertIn('Sune', result.aliases)
 
     def test_match_alias_not_found(self) -> None:
-        """Test _match_alias with non-existent alias."""
+        """Test match_alias with non-existent alias."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result = _match_alias(cases, 'nonexistentalias')
+        result = match_alias(cases, 'nonexistentalias')
         self.assertIsNone(result)
 
     def test_match_alias_empty_dict(self) -> None:
-        """Test _match_alias with empty cases dict."""
-        result = _match_alias({}, 'anyalias')
+        """Test match_alias with empty cases dict."""
+        result = match_alias({}, 'anyalias')
         self.assertIsNone(result)
 
     def test_match_alias_case_insensitive(self) -> None:
-        """Test _match_alias is case-insensitive when passed lowercase."""
+        """Test match_alias is case-insensitive when passed lowercase."""
         collection = get_collection('OLL')
         cases = collection.cases
 
-        result_lower = _match_alias(cases, 'sune')
-        result_upper = _match_alias(cases, 'SUNE'.lower())
+        result_lower = match_alias(cases, 'sune')
+        result_upper = match_alias(cases, 'SUNE'.lower())
 
         if result_lower is not None and result_upper is not None:
             self.assertEqual(result_lower.name, result_upper.name)
@@ -402,7 +402,7 @@ class TestMatchAliasHelper(unittest.TestCase):
             self.assertEqual(result_lower, result_upper)
 
     def test_match_alias_empty_aliases(self) -> None:
-        """Test _match_alias with cases having empty aliases."""
+        """Test match_alias with cases having empty aliases."""
         collection = get_collection('OLL')
         cases = collection.cases
 
@@ -413,7 +413,7 @@ class TestMatchAliasHelper(unittest.TestCase):
         if cases_with_aliases:
             first_case = next(iter(cases_with_aliases.values()))
             alias_lower = first_case.aliases[0].lower()
-            result = _match_alias(cases_with_aliases, alias_lower)
+            result = match_alias(cases_with_aliases, alias_lower)
             self.assertIsNotNone(result)
 
 

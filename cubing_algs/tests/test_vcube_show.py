@@ -179,11 +179,11 @@ class VCubeShowOLLTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(self.cube, mode='oll')
 
         expected = (
-            '          b  D  D \n'
-            '       D  l  f  r  f \n'
-            '       r  D  D  D  b \n'
-            '       r  b  l  D  l \n'
-            '          D  D  f '
+            '             D  D \n'
+            '       D             \n'
+            '          D  D  D    \n'
+            '                D    \n'
+            '          D  D    '
         )
         self.assertEqual(grid, expected)
 
@@ -192,9 +192,9 @@ class VCubeShowOLLTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(self.cube, mode='oll', layout='linear')
 
         expected = (
-            ' l  f  r   l  b  f   D  D  f   u  u  u   D  r  r   D  D  b \n'
+            '                     D  D      u  u  u   D         D  D    \n'
             ' D  D  D   l  l  l   f  f  f   u  u  u   r  r  r   b  b  b \n'
-            ' b  l  D   l  l  l   f  f  f   u  u  u   r  r  r   b  b  b '
+            '       D   l  l  l   f  f  f   u  u  u   r  r  r   b  b  b '
         )
         self.assertEqual(grid, expected)
 
@@ -204,11 +204,11 @@ class VCubeShowOLLTestCase(VCubeShowMixin, unittest.TestCase):
 
         expected = (
             '                B  D  D \n'
-            '             D  l  f  r  F \n'
+            '             D           F \n'
             '             R  D  D  D  B \n'
-            '             R  b  l  D  L \n'
+            '             R        D  L \n'
             '    L  D  B                 D  D  R  R  F  L \n'
-            ' B  D  r  r     D  D  f     l  b  f  D  D  b  D \n'
+            ' B  D           D  D                 D  D     D \n'
             ' B  r  r  r     f  f  f     l  l  l  b  b  b  R \n'
             ' B  r  r  r     f  f  f     l  l  l  b  b  b  R \n'
             '    U  U  U                 U  U  U  U  U  U \n'
@@ -317,11 +317,11 @@ class VCubeShowOLLExampleTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(self.cube, mode='oll')
 
         expected = (
-            '          u  R  R \n'
-            '       R  b  d  f  d \n'
-            '       f  R  R  R  u \n'
-            '       f  u  b  R  b \n'
-            '          R  R  d '
+            '             R  R \n'
+            '       R             \n'
+            '          R  R  R    \n'
+            '                R    \n'
+            '          R  R    '
         )
         self.assertEqual(grid, expected)
 
@@ -330,11 +330,11 @@ class VCubeShowOLLExampleTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(self.cube, mode='oll', orientation='RU')
 
         expected = (
-            '          d  R  R \n'
-            '       b  R  b  u  f \n'
-            '       u  R  R  R  f \n'
-            '       d  f  d  b  R \n'
-            '          R  R  u '
+            '             R  R \n'
+            '          R          \n'
+            '          R  R  R    \n'
+            '                   R \n'
+            '          R  R    '
         )
         self.assertEqual(grid, expected)
 
@@ -346,8 +346,8 @@ class VCubeShowOLLExampleTestCase(VCubeShowMixin, unittest.TestCase):
             '          l  l  l \n'
             '       f  u  u  u  b \n'
             '       f  u  u  u  b \n'
-            '       R  u  R  R  d \n'
-            '          b  d  f '
+            '       R     R  R    \n'
+            '                  '
         )
         self.assertEqual(grid, expected)
 
@@ -452,15 +452,15 @@ class VCubeShowCrossTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(self.cube, mode='cross')
 
         expected = (
-            '          r  l  r \n'
-            '          f  d  b \n'
-            '          f  l  b \n'
-            ' b  r  r  u  f  d  l  d  f  d  d  d \n'
-            ' l  r  R  U  f  B  U  l  r  d  b  b \n'
-            ' l  d  d  l  U  b  r  r  b  u  F  f \n'
-            '          f  L  u \n'
-            '          f  U  b \n'
-            '          u  U  l '
+            '                  \n'
+            '             d    \n'
+            '                  \n'
+            '                                    \n'
+            '    r  R  U  f  B  U  l        b    \n'
+            '             U                 F    \n'
+            '             L    \n'
+            '             U    \n'
+            '             U    '
         )
         self.assertEqual(grid, expected)
 
@@ -469,15 +469,15 @@ class VCubeShowCrossTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(self.cube, mode='cross-top')
 
         expected = (
-            '          b  l  f \n'
-            '          B  D  f \n'
-            '          r  L  r \n'
-            ' l  D  f  d  D  d  b  r  r  u  f  d \n'
-            ' u  l  R  D  b  b  l  r  r  u  f  b \n'
-            ' r  r  b  u  f  f  l  D  d  l  u  b \n'
-            '          l  u  u \n'
-            '          b  u  F \n'
-            '          u  l  f '
+            '                  \n'
+            '          B  D    \n'
+            '             L    \n'
+            '    D        D                      \n'
+            '    l  R  D  b        r        f    \n'
+            '                      D             \n'
+            '                  \n'
+            '             u  F \n'
+            '                  '
         )
         self.assertEqual(grid, expected)
 
@@ -493,13 +493,13 @@ class VCubeShowF2LTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  f \n'
-            '          d  d  L \n'
-            '          d  d  L \n'
-            ' r  f  f  l  l  U  B  B  d  r  b  b \n'
-            ' F  F  F  L  L  d  r  B  B  R  R  R \n'
-            ' F  F  F  L  L  l  d  B  B  R  R  R \n'
-            '          U  U  b \n'
+            '                  \n'
+            '                L \n'
+            '                L \n'
+            '                U  B  B             \n'
+            ' F  F  F  L  L        B  B  R  R  R \n'
+            ' F  F  F  L  L        B  B  R  R  R \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -512,13 +512,13 @@ class VCubeShowF2LTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  r \n'
-            '          d  d  r \n'
-            '          l  F  F \n'
-            ' b  b  d  f  R  R  U  d  d  b  l  l \n'
-            ' B  B  B  R  R  d  f  F  F  L  L  L \n'
-            ' B  B  B  R  R  d  f  F  F  L  L  L \n'
-            '          U  U  r \n'
+            '                  \n'
+            '                  \n'
+            '             F  F \n'
+            '             R  R  U                \n'
+            ' B  B  B  R  R        F  F  L  L  L \n'
+            ' B  B  B  R  R        F  F  L  L  L \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -531,10 +531,10 @@ class VCubeShowF2LTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          f  d  f \n'
-            '          d  d  d \n'
-            '          l  d  d \n'
-            ' d  r  b  d  l  b  r  b  d  r  f  l \n'
+            '                  \n'
+            '                  \n'
+            '                  \n'
+            '                                    \n'
             ' L  L  L  B  B  B  R  R  R  F  F  F \n'
             ' L  L  L  B  B  R  U  R  R  F  F  F \n'
             '          U  U  B \n'
@@ -550,13 +550,13 @@ class VCubeShowF2LTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  d \n'
-            '          d  d  d \n'
-            '          d  d  L \n'
-            ' r  r  r  f  f  F  U  l  f  l  b  b \n'
+            '                  \n'
+            '                  \n'
+            '                L \n'
+            '                F  U                \n'
             ' R  R  R  F  F  F  L  L  L  B  B  B \n'
-            ' R  R  R  F  F  l  d  L  L  B  B  B \n'
-            '          U  U  b \n'
+            ' R  R  R  F  F        L  L  B  B  B \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -569,13 +569,13 @@ class VCubeShowF2LTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          l  d  l \n'
-            '          d  d  d \n'
-            '          d  d  U \n'
-            ' f  b  b  r  r  L  F  f  b  d  l  d \n'
+            '                  \n'
+            '                  \n'
+            '                U \n'
+            '                L  F                \n'
             ' R  R  R  F  F  F  L  L  L  B  B  B \n'
-            ' R  R  R  F  F  f  r  L  L  B  B  B \n'
-            '          U  U  d \n'
+            ' R  R  R  F  F        L  L  B  B  B \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -655,13 +655,13 @@ class VCubeShowF2LOrientedTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  d \n'
-            '          f  d  d \n'
-            '          f  l  U \n'
-            ' l  d  d  r  d  L  F  b  b  r  r  f \n'
+            '                  \n'
+            '                  \n'
+            '                U \n'
+            '                L  F                \n'
             ' R  R  R  F  F  F  L  L  L  B  B  B \n'
-            ' R  R  R  F  F  d  b  L  L  B  B  B \n'
-            '          U  U  l \n'
+            ' R  R  R  F  F        L  L  B  B  B \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -674,13 +674,13 @@ class VCubeShowF2LOrientedTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  d \n'
-            '          r  d  d \n'
-            '          r  f  U \n'
-            ' f  d  d  b  d  F  R  l  l  b  b  r \n'
+            '                  \n'
+            '                  \n'
+            '                U \n'
+            '                F  R                \n'
             ' B  B  B  R  R  R  F  F  F  L  L  L \n'
-            ' B  B  B  R  R  d  l  F  F  L  L  L \n'
-            '          U  U  f \n'
+            ' B  B  B  R  R        F  F  L  L  L \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -693,13 +693,13 @@ class VCubeShowF2LOrientedTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  d \n'
-            '          b  d  d \n'
-            '          b  r  U \n'
-            ' r  d  d  l  d  R  B  f  f  l  l  b \n'
+            '                  \n'
+            '                  \n'
+            '                U \n'
+            '                R  B                \n'
             ' L  L  L  B  B  B  R  R  R  F  F  F \n'
-            ' L  L  L  B  B  d  f  R  R  F  F  F \n'
-            '          U  U  r \n'
+            ' L  L  L  B  B        R  R  F  F  F \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -712,13 +712,13 @@ class VCubeShowF2LOrientedTestCase(VCubeShowMixin, unittest.TestCase):
         grid = self.show_grid(cube, mode='f2l')
 
         expected = (
-            '          d  d  d \n'
-            '          l  d  d \n'
-            '          l  b  U \n'
-            ' b  d  d  f  d  B  L  r  r  f  f  l \n'
+            '                  \n'
+            '                  \n'
+            '                U \n'
+            '                B  L                \n'
             ' F  F  F  L  L  L  B  B  B  R  R  R \n'
-            ' F  F  F  L  L  d  r  B  B  R  R  R \n'
-            '          U  U  b \n'
+            ' F  F  F  L  L        B  B  R  R  R \n'
+            '          U  U    \n'
             '          U  U  U \n'
             '          U  U  U '
         )
@@ -757,9 +757,9 @@ class VCubeShowNon3x3ModeTestCase(VCubeShowMixin, unittest.TestCase):
         """
         Test that mode sets the layout but applies no masking on a 4x4x4.
 
-        OLL mode implies layout='top'. The output must match an explicit
+        PLL mode implies layout='top'. The output must match an explicit
         layout='top' call (same layout, no mask difference).
         """
-        output_mode = self.show_stripped(self.cube, mode='oll')
+        output_mode = self.show_stripped(self.cube, mode='pll')
         output_top = self.show_stripped(self.cube, layout='top')
         self.assertEqual(output_mode, output_top)

@@ -8,6 +8,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import AUF_CHAR
 from cubing_algs.move import Move
 from cubing_algs.transform.offset import offset_moves
+from cubing_algs.transform.trim import is_trim_target
 from cubing_algs.transform.trim import trim_moves
 
 OFFSET_MAP: dict[int, Callable[[Algorithm], Algorithm]] = {
@@ -41,6 +42,8 @@ def is_auf_or_pause(move: Move) -> bool:
     """
     Check if a move is an AUF move or pause.
 
+    An AUF turns the U face alone: wide and inner U moves are not.
+
     Args:
         move: The move to check.
 
@@ -48,7 +51,7 @@ def is_auf_or_pause(move: Move) -> bool:
         True if the move is AUF or pause.
 
     """
-    return move.base_move == AUF_CHAR or move.is_pause
+    return is_trim_target(move, AUF_CHAR) or move.is_pause
 
 
 def calculate_auf_score(moves: Iterable[Move]) -> int:

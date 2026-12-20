@@ -7,44 +7,101 @@ from cubing_algs.annotations import POVDisplayMask
 from cubing_algs.constants import ADJACENT_FACES
 from cubing_algs.constants import OPPOSITE_FACES
 from cubing_algs.display.masks import AF2L_MASK
-from cubing_algs.display.masks import CMLL_MASK
-from cubing_algs.display.masks import CROSS_BOTTOM_MASK
-from cubing_algs.display.masks import CROSS_TOP_MASK
-from cubing_algs.display.masks import EMPTY_MASK
-from cubing_algs.display.masks import F2L_CLL_MASK
-from cubing_algs.display.masks import F2L_ELL_MASK
-from cubing_algs.display.masks import F2L_LL_MASK
-from cubing_algs.display.masks import F2L_MASK
-from cubing_algs.display.masks import FULL_MASK
+from cubing_algs.display.masks import CLL_MASK
+from cubing_algs.display.masks import CLS_MASK
+from cubing_algs.display.masks import CMLL_DISPLAY_MASK
+from cubing_algs.display.masks import COLL_MASK
+from cubing_algs.display.masks import CPLL_MASK
+from cubing_algs.display.masks import CROSS_BOTTOM_DISPLAY_MASK
+from cubing_algs.display.masks import CROSS_TOP_DISPLAY_MASK
+from cubing_algs.display.masks import DIMMED_MASK
+from cubing_algs.display.masks import ELL_MASK
+from cubing_algs.display.masks import ELS_MASK
+from cubing_algs.display.masks import EO_CROSS_MASK
+from cubing_algs.display.masks import EO_EDGE_MASK
+from cubing_algs.display.masks import EO_LINE_MASK
+from cubing_algs.display.masks import EO_MASK
+from cubing_algs.display.masks import EO_SLICE_MASK
+from cubing_algs.display.masks import EOLL_MASK
+from cubing_algs.display.masks import EPLL_MASK
+from cubing_algs.display.masks import F2L_BL_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_BR_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_FL_DISPLAY_MASK
+from cubing_algs.display.masks import F2L_FR_DISPLAY_MASK
 from cubing_algs.display.masks import HIDDEN_MASK
-from cubing_algs.display.masks import L3_MASK
-from cubing_algs.display.masks import LSE_MASK
-from cubing_algs.display.masks import OLL_MASK
+from cubing_algs.display.masks import L6EO_MASK
+from cubing_algs.display.masks import L10P_MASK
+from cubing_algs.display.masks import LL_MASK
+from cubing_algs.display.masks import LS_MASK
+from cubing_algs.display.masks import LS_OCLL_MASK
+from cubing_algs.display.masks import LS_OLL_MASK
+from cubing_algs.display.masks import LSE_DISPLAY_MASK
+from cubing_algs.display.masks import MASKED_MASK
+from cubing_algs.display.masks import NO_CENTER_MASK
+from cubing_algs.display.masks import NO_CORNER_MASK
+from cubing_algs.display.masks import NO_EDGE_MASK
+from cubing_algs.display.masks import OCLL_MASK
+from cubing_algs.display.masks import OLL_DISPLAY_MASK
 from cubing_algs.display.masks import ORIENTED_MASK
-from cubing_algs.display.masks import PLL_MASK
+from cubing_algs.display.masks import PLL_DISPLAY_MASK
+from cubing_algs.display.masks import VISIBLE_MASK
+from cubing_algs.display.masks import ZBLL_MASK
+from cubing_algs.display.masks import ZBLS_MASK
 
 if TYPE_CHECKING:
     from cubing_algs.vcube import VCube
 
+# ruff: disable[multiple-spaces-after-comma]
 MODE_CONFIGS: dict[str, tuple[POVDisplayMask, str, str]] = {
-    'oll':          (OLL_MASK,          'top', ''),                          # noqa: E241
-    'pll':          (PLL_MASK,          'top', ''),                          # noqa: E241
-    'll':           (L3_MASK,           'top', ''),                          # noqa: E241
-    'cross-top':    (CROSS_TOP_MASK,    '',    'cross_top_orientation'),     # noqa: E241
-    'cross-bottom': (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),  # noqa: E241
-    'cross':        (CROSS_BOTTOM_MASK, '',    'cross_bottom_orientation'),  # noqa: E241
-    'f2l':          (F2L_MASK,          '',    'f2l_orientation'),           # noqa: E241
-    'af2l':         (AF2L_MASK,         '',    'f2l_orientation'),           # noqa: E241
-    'f2l+ll':       (F2L_LL_MASK,       '',    'f2l_orientation'),           # noqa: E241
-    'f2l+cll':      (F2L_CLL_MASK,      '',    'f2l_orientation'),           # noqa: E241
-    'f2l+ell':      (F2L_ELL_MASK,      '',    'f2l_orientation'),           # noqa: E241
-    'cmll':         (CMLL_MASK,         'top', ''),                          # noqa: E241
-    'lse':          (LSE_MASK,          '',    ''),                          # noqa: E241
-    'full':         (FULL_MASK,         '',    ''),                          # noqa: E241
-    'masked':       (EMPTY_MASK,        '',    ''),                          # noqa: E241
-    'oriented':     (ORIENTED_MASK,     '',    ''),                          # noqa: E241
-    'hidden':       (HIDDEN_MASK,       '',    ''),                          # noqa: E241
+    'll':           (LL_MASK,                   'top', ''),
+    'oll':          (OLL_DISPLAY_MASK,          'top', ''),
+    'ocll':         (OCLL_MASK,                 'top', ''),
+    'pll':          (PLL_DISPLAY_MASK,          'top', ''),
+    'cpll':         (CPLL_MASK,                 'top', ''),
+    'epll':         (EPLL_MASK,                 'top', ''),
+    'zbll':         (ZBLL_MASK,                 'top', ''),
+    'cll':          (CLL_MASK,                  'top', ''),
+    'coll':         (COLL_MASK,                 'top', ''),
+    'ell':          (ELL_MASK,                  'top', ''),
+    'eoll':         (EOLL_MASK,                 'top', ''),
+    'ls':           (LS_MASK,                   '', ''),
+    'ls-oll':       (LS_OLL_MASK,               '', ''),
+    'ls-ocll':      (LS_OCLL_MASK,              '', ''),
+    'els':          (ELS_MASK,                  '', ''),
+    'zbls':         (ZBLS_MASK,                 '', ''),
+    # vls / wvls show the same pieces as ls-oll / ls-ocll, so share the mask
+    'vls':          (LS_OLL_MASK,               '', ''),
+    'wvls':         (LS_OCLL_MASK,              '', ''),
+    'cls':          (CLS_MASK,                  '', ''),
+    'cross-top':    (CROSS_TOP_DISPLAY_MASK,    '', 'cross_top_orientation'),
+    'cross-bottom': (CROSS_BOTTOM_DISPLAY_MASK, '', 'cross_bottom_orientation'),
+    'cross':        (CROSS_BOTTOM_DISPLAY_MASK, '', 'cross_bottom_orientation'),
+    'f2l':          (F2L_DISPLAY_MASK,          '', 'f2l_orientation'),
+    'af2l':         (AF2L_MASK,                 '', 'f2l_orientation'),
+    'f2l-fr':       (F2L_FR_DISPLAY_MASK,       '', ''),
+    'f2l-fl':       (F2L_FL_DISPLAY_MASK,       '', ''),
+    'f2l-br':       (F2L_BR_DISPLAY_MASK,       '', ''),
+    'f2l-bl':       (F2L_BL_DISPLAY_MASK,       '', ''),
+    'cmll':         (CMLL_DISPLAY_MASK,         '', ''),
+    'lse':          (LSE_DISPLAY_MASK,          '', ''),
+    'l6eo':         (L6EO_MASK,                 '', ''),
+    'l10p':         (L10P_MASK,                 '', ''),
+    'eo':           (EO_MASK,                   '', ''),
+    'eo-cross':     (EO_CROSS_MASK,             '', ''),
+    'eo-line':      (EO_LINE_MASK,              '', ''),
+    'eo-slice':     (EO_SLICE_MASK,             '', ''),
+    'eo-edge':      (EO_EDGE_MASK,              '', ''),
+    'visible':      (VISIBLE_MASK,              '', ''),
+    'dimmed':       (DIMMED_MASK,               '', ''),
+    'masked':       (MASKED_MASK,               '', ''),
+    'oriented':     (ORIENTED_MASK,             '', ''),
+    'hidden':       (HIDDEN_MASK,               '', ''),
+    'no-center':    (NO_CENTER_MASK,            '', ''),
+    'no-corner':    (NO_CORNER_MASK,            '', ''),
+    'no-edge':      (NO_EDGE_MASK,              '', ''),
 }
+# ruff: enable[multiple-spaces-after-comma]
 
 
 class ModeDisplay:
@@ -237,13 +294,16 @@ class ModeDisplay:
 
         Masks are authored from the user's point of view (e.g. '1' at U
         positions means "the top face as I see it"). But internally the
-        cube may be oriented differently — if the user holds D on top
+        cube may be oriented differently - if the user holds D on top
         (a z2 from solved), the physical top is the D face, not U.
 
         This method applies the inverse of the cube's orientation to the
         mask so that its '1' bits land on the correct internal face
         positions. The realigned mask can then be replayed through the
         algorithm's move history by ``map_mask``.
+
+        Without fixed centers, the orientation undone is the one given by
+        the history alone: ``map_mask`` turns the mask no further.
 
         Args:
             mask: The mask to realign, in user-POV coordinates.
@@ -252,7 +312,8 @@ class ModeDisplay:
             The mask expressed in cube-internal coordinates.
 
         """
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
         cube = VCube(
             mask,
@@ -260,8 +321,12 @@ class ModeDisplay:
             check=False,
         )
 
+        if not self.cube.has_fixed_centers:
+            # The mask is held as the history leaves it
+            cube.follow_turns(self.cube.history)
+            moves = cube.compute_orientation_moves('UF')
         # Detect if internal orientation is broken
-        if len(set(self.cube.face_center_colors)) == self.cube.face_number:
+        elif len(set(self.cube.face_center_colors)) == self.cube.face_number:
             moves = self.cube.compute_orientation_moves('UF')
         else:
             moves = ' '.join(self.cube.history)
@@ -289,7 +354,8 @@ class ModeDisplay:
         if not mask:
             return '1' * len(cube.state)
 
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
         cube_mask = VCube(
             initial=mask,

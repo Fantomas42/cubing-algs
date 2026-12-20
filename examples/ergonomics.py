@@ -1,8 +1,9 @@
+# ruff: file-ignore[print]
 """Demonstrate comprehensive algorithm ergonomics analysis."""
-# ruff: noqa: T201
 import sys
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_case
 from cubing_algs.ergonomics import HandDominance
 from cubing_algs.ergonomics import compute_ergonomics
 
@@ -116,8 +117,8 @@ def show_ergonomics(algorithm: str) -> None:
         color=gradient_color(ergo.flow_score, 0.4, 0.7),
     )
     stat(
-        'Fingertrick difficulty',
-        f'{ergo.fingertrick_difficulty:.2f}',
+        'Fingertrick comfort',
+        f'{ergo.fingertrick_comfort:.2f}',
         color=FG_YELLOW,
     )
 
@@ -127,13 +128,8 @@ def show_ergonomics(algorithm: str) -> None:
     stat('Both hands moves', ergo.both_hand_moves, color=FG_CYAN)
     stat(
         'Balance ratio',
-        f'{ergo.hand_balance_ratio:.2f} (0.5 = perfect)',
-        color=gradient_color(
-            abs(ergo.hand_balance_ratio - 0.5),
-            0.3,
-            0.1,
-            invert=True,
-        ),
+        f'{ergo.hand_balance_ratio:.2f} (1.0 = perfect)',
+        color=gradient_color(ergo.hand_balance_ratio, 0.4, 0.8),
     )
 
     section('FINGER DISTRIBUTION', FG_ORANGE)
@@ -263,7 +259,7 @@ else:
     # Individual algorithm analysis
     show_ergonomics("R U R' U'")
     show_ergonomics("R U R' U R U2 R'")
-    show_ergonomics("R U R' U' R' F R2 U' R' U' R U R' F'")
+    show_ergonomics(str(get_case('PLL', 'T').main_algorithm))
     show_ergonomics("B' M' U' M B")
     show_ergonomics("y R U R' U' R U R' U' R U R' y'")
 
@@ -271,8 +267,8 @@ else:
     compare_algorithms({
         'Sexy': "R U R' U'",
         'Sune': "R U R' U R U2 R'",
-        'T-Perm': "R U R' U' R' F R2 U' R' U' R U R' F'",
-        'Jb-Perm': "R U R' U' R' F R2 U' R' U' R U R' F'",
+        'T-Perm': str(get_case('PLL', 'T').main_algorithm),
+        'Jb-Perm': str(get_case('PLL', 'Jb').main_algorithm),
     })
 
     compare_algorithms({

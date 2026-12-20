@@ -1,5 +1,6 @@
+# ruff: file-ignore[print]
 """Demonstrate algorithm visualization with different display options."""
-# ruff: noqa: T201
+from cubing_algs.cases import get_case
 from cubing_algs.parsing import parse_moves
 
 
@@ -34,7 +35,7 @@ show_algorithm(
 )
 show_algorithm(
     'PLL T-Perm',
-    "z2 R U R' U' R' F R2 U' R' U' R U R' F' z2",
+    f"z2 {get_case('PLL', 'T').main_algorithm} z2",
     mode='pll',
 )
 show_algorithm(

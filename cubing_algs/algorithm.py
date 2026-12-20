@@ -5,9 +5,12 @@ sequences of cube moves.
 from collections import UserList
 from collections.abc import Callable
 from collections.abc import Iterable
+from collections.abc import Iterator
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Self
+from typing import SupportsIndex
 
 from cubing_algs.annotations import CubeMask
 from cubing_algs.annotations import CubeOrientation
@@ -15,6 +18,7 @@ from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import MAX_ITERATIONS
 from cubing_algs.cycles import compute_cycles
 from cubing_algs.ergonomics import ErgonomicsData
+from cubing_algs.ergonomics import HandDominance
 from cubing_algs.ergonomics import compute_ergonomics
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.exceptions import InvalidMoveError
@@ -32,7 +36,11 @@ if TYPE_CHECKING:
     from cubing_algs.vcube import VCube
 
 
-class Algorithm(UserList[Move]):  # noqa: PLR0904
+# Leaf values of the to_dict export, returned as they are
+SCALAR_TYPES = frozenset({int, float, str, bool, type(None)})
+
+
+class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
     """
     Represents a sequence of Rubik's cube moves.
 
@@ -66,7 +74,8 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             An Algorithm object containing the parsed moves.
 
         """
-        from cubing_algs.parsing import parse_moves  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.parsing import parse_moves
 
         return parse_moves(moves, trust_input=trust_input)
 
@@ -92,6 +101,21 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             raise InvalidMoveError(msg)
 
         return move
+
+    def copy(self) -> Self:
+        """
+        Copy the algorithm, its moves being shared as they never change.
+
+        UserList builds the copy through the constructor, which extends
+        an empty list move by move: slicing the list is twice as fast.
+
+        Returns:
+            A new algorithm, free to be modified.
+
+        """
+        result = self.__class__.__new__(self.__class__)
+        result.data = self.data[:]
+        return result
 
     def append(self, item: Move | str) -> None:
         """Add a move to the end of the algorithm."""
@@ -160,14 +184,50 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
         result.extend(self.parse_moves(other))
         return result
 
-    def __setitem__(self, i, item) -> None:  # type: ignore[no-untyped-def] # noqa: ANN001
-        """Set a move at a specific index in the algorithm."""
+    def __setitem__(
+            self,
+            i: SupportsIndex | slice,
+            item: Move | str | Iterable[Move | str],
+    ) -> None:
+        """
+        Set a move at a specific index in the algorithm.
+
+        Raises:
+            InvalidMoveError: If a single-index assignment is given a value
+                that is not a Move or move string.
+
+        """
         if isinstance(i, slice):
             self.data[i] = self.parse_moves(item)
-        elif isinstance(item, Move):
-            self.data[i] = item
-        else:
+        elif isinstance(item, Move | str):
             self.data[i] = self.parse_move(item)
+        else:
+            msg = f'{ item } is an invalid move'
+            raise InvalidMoveError(msg)
+
+    def __iter__(self) -> Iterator[Move]:
+        """
+        Iterate over the moves of the algorithm.
+
+        UserList inherits the generic Sequence iteration, which calls
+        __getitem__ for each index: iterating the list directly is
+        thirty times faster.
+
+        Returns:
+            An iterator over the moves.
+
+        """
+        return iter(self.data)
+
+    def __reversed__(self) -> Iterator[Move]:
+        """
+        Iterate over the moves of the algorithm, last move first.
+
+        Returns:
+            A reverse iterator over the moves.
+
+        """
+        return reversed(self.data)
 
     def __str__(self) -> str:
         """
@@ -177,7 +237,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             A space-separated string of all moves in the algorithm.
 
         """
-        return ' '.join(str(m) for m in self)
+        return ' '.join(m.data for m in self.data)
 
     def __repr__(self) -> str:
         """
@@ -274,12 +334,12 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
     @property
     def cycles(self) -> int:
         """
-        Get the number of times this algorithm must be applied
+        The number of times this algorithm must be applied
         to return a 3x3x3 cube to its solved state.
 
         This property calculates the "order" of the algorithm - how many times
         you need to execute the sequence of moves to bring a solved cube back
-        to its original solved state.
+        to a solved state, whichever way the cube is then held.
 
         This is useful for understanding the periodic behavior of algorithms
         and their mathematical properties.
@@ -326,7 +386,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
         of this algorithm.
 
         Computes comprehensive ergonomic metrics including hand balance,
-        fingertrick difficulty, regrip requirements, flow analysis, and
+        fingertrick comfort, regrip requirements, flow analysis, and
         overall execution comfort. This analysis considers speedcubing
         conventions for finger assignments and identifies awkward transitions.
 
@@ -337,15 +397,40 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
         Example:
             >>> alg = Algorithm.parse_moves("R U R' U' R' F R F'")
             >>> ergo = alg.ergonomics
-            >>> ergo.comfort_score
-            72.5  # Comfort rating out of 100
+            >>> ergo.ergonomic_score
+            0.93  # Overall score from 0.0 to 1.0
             >>> ergo.ergonomic_rating
-            'Good'  # Qualitative assessment
+            'Excellent'  # Qualitative assessment
             >>> ergo.hand_balance_ratio
-            0.4  # Hand balance (0.5 is perfect)
+            0.5  # Hand balance (1.0 is perfect)
 
         """
-        return compute_ergonomics(self)
+        return self.compute_ergonomics()
+
+    def compute_ergonomics(
+            self,
+            hand_dominance: HandDominance = HandDominance.RIGHT,
+    ) -> ErgonomicsData:
+        """
+        Analyze the ergonomic properties for a given hand dominance.
+
+        Same analysis as the `ergonomics` property, but lets the caller
+        pick the hand dominance the metrics are computed for.
+
+        Args:
+            hand_dominance: The hand dominance preference.
+
+        Returns:
+            ErgonomicsData containing all calculated ergonomic metrics.
+
+        Example:
+            >>> alg = Algorithm.parse_moves("R U R' U'")
+            >>> lefty = alg.compute_ergonomics(HandDominance.LEFT)
+            >>> lefty.fingertrick_comfort
+            0.89  # Easier for a left-handed cuber
+
+        """
+        return compute_ergonomics(self, hand_dominance)
 
     @property
     def structure(self) -> StructureData:
@@ -394,9 +479,10 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             if m.is_layered or m.is_inner_move:
                 cube = 3
 
-                max_layers = max(m.layers)
+                # The last of an ascending range, never listed
+                max_layers = m.layers[-1]
                 if max_layers > 1:
-                    cube = (max_layers + 1) * 2
+                    cube = max_layers + 2
 
                 min_cube = max(cube, min_cube)
 
@@ -462,10 +548,12 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             by the algorithm or '' when impact_mask is False.
 
         """
-        from cubing_algs.masks import compute_algorithm_mask  # noqa: PLC0415
-        from cubing_algs.transform.pause import unpause_moves  # noqa: PLC0415
-        from cubing_algs.transform.timing import untime_moves  # noqa: PLC0415
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.masks import compute_algorithm_mask
+        from cubing_algs.transform.pause import unpause_moves
+        from cubing_algs.transform.timing import untime_moves
+        from cubing_algs.vcube import VCube
+        # ruff: enable[import-outside-top-level]
 
         self.validate_cube_size(size)
 
@@ -486,7 +574,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
 
         return cube, moved_facelets_mask
 
-    def show(  # noqa: PLR0913
+    def show(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
@@ -539,7 +627,7 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
 
         return cube
 
-    def image(  # noqa: PLR0913
+    def image(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
@@ -593,6 +681,192 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             distance=distance,
         )
 
+    def render(  # ruff: ignore[too-many-parameters]
+            self,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            mode: str = '',
+            orientation: CubeOrientation = '',
+            palette: str = '',
+            image_size: int = 0,
+            rotation: str = '',
+            distance: float = 0.0,
+            impact_mask: bool = True,
+    ) -> bytes:
+        """
+        Render the algorithm's effect on a cube as a PNG image.
+
+        Creates a VCube, applies this algorithm to it, and renders the
+        result on the GPU with a mask showing which facelets the
+        algorithm affects. The picture is the one ``image()`` draws,
+        lit as a solid rather than flat.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            size: Size of the cube (default 3).
+            mode: Display preset that sets the mask and the orientation
+                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
+            orientation: Cube orientation string for reorienting the cube
+                         before rendering.
+            palette: Color palette name for sticker colors.
+            image_size: Output image dimension in pixels (width and height).
+            rotation: Camera rotation string, composed of axis-angle
+                      pairs (e.g., 'y45x-34').
+            distance: Camera distance from the cube center.
+            impact_mask: If True, highlight facelets moved by the algorithm.
+
+        Returns:
+            The bytes of a PNG image, its background left transparent.
+
+        """
+        cube, moved_facelets_mask = self.get_cube_and_impact_mask(
+            size=size,
+            impact_mask=impact_mask,
+        )
+
+        return cube.render(
+            mode=mode,
+            orientation=orientation,
+            mask=moved_facelets_mask,
+            palette=palette,
+            image_size=image_size,
+            rotation=rotation,
+            distance=distance,
+        )
+
+    def view(  # ruff: ignore[too-many-parameters]
+            self,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            mode: str = '',
+            orientation: CubeOrientation = '',
+            palette: str = '',
+            window_size: tuple[int, int] | None = None,
+            rotation: str = '',
+            distance: float = 0.0,
+            debug: bool = False,
+            show_axes: bool = False,
+            impact_mask: bool = True,
+    ) -> 'VCube':
+        """
+        Open a window on the cube the algorithm leads to.
+
+        Creates a VCube, applies this algorithm to it, and shows the
+        result in an interactive window, masked as ``show()`` masks it.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            size: Size of the cube (default 3).
+            mode: Display preset that sets the mask and the orientation
+                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
+            orientation: Cube orientation string for reorienting the cube
+                         before showing it.
+            palette: Color palette name for sticker colors.
+            window_size: Width and height of the window, in pixels.
+            rotation: Camera rotation string, composed of axis-angle
+                      pairs (e.g., 'y45x-34').
+            distance: Camera distance from the cube center.
+            debug: Monitor the performance of the rendering, and
+                show it in the title of the window. F3 turns it on
+                and off once the window is open, F4 writes a full
+                report, and F5 frees the frames from the vsync.
+            show_axes: Show the three axes of the grid, X red, Y green
+                and Z blue. F2 turns them on and off.
+            impact_mask: If True, highlight facelets moved by the algorithm.
+
+        Returns:
+            A VCube object with the algorithm applied.
+
+        """
+        cube, moved_facelets_mask = self.get_cube_and_impact_mask(
+            size=size,
+            impact_mask=impact_mask,
+        )
+
+        cube.view(
+            mode=mode,
+            orientation=orientation,
+            mask=moved_facelets_mask,
+            palette=palette,
+            window_size=window_size,
+            rotation=rotation,
+            distance=distance,
+            debug=debug,
+            show_axes=show_axes,
+        )
+
+        return cube
+
+    def animate(  # ruff: ignore[too-many-parameters]
+            self,
+            path: str | Path,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            mode: str = '',
+            orientation: CubeOrientation = '',
+            palette: str = '',
+            image_size: int = 0,
+            rotation: str = '',
+            distance: float = 0.0,
+            impact_mask: bool = False,
+    ) -> list[Path]:
+        """
+        Write the algorithm playing on a solved cube as an animation.
+
+        Unlike ``image()`` and ``render()``, which draw the state the
+        algorithm leads to, this plays it: the cube starts solved and
+        every move turns its layers in turn.
+
+        The impact mask is off by default here, for the same reason:
+        dimming everything the algorithm leaves alone tells a still
+        picture apart, but hides most of a cube one is watching turn.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            path: Where the animation is written.
+            size: Size of the cube (default 3).
+            mode: Display preset that sets the mask and the orientation
+                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
+            orientation: Cube orientation string for reorienting the cube
+                         before playing the algorithm.
+            palette: Color palette name for sticker colors.
+            image_size: Output image dimension in pixels (width and height).
+            rotation: Camera rotation string, composed of axis-angle
+                      pairs (e.g., 'y45x-34').
+            distance: Camera distance from the cube center.
+            impact_mask: If True, highlight facelets moved by the algorithm.
+
+        Returns:
+            The paths written to: the GIF alone, or one per frame.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        self.validate_cube_size(size)
+
+        moved_facelets_mask: CubeMask = ''
+
+        if impact_mask:
+            _cube, moved_facelets_mask = self.get_cube_and_impact_mask(
+                size=size,
+            )
+
+        return VCube(size=size).animate(
+            self,
+            path,
+            mode=mode,
+            orientation=orientation,
+            mask=moved_facelets_mask,
+            palette=palette,
+            image_size=image_size,
+            rotation=rotation,
+            distance=distance,
+        )
+
     def to_dict(self, size: int = DEFAULT_CUBE_SIZE) -> dict[str, Any]:
         """
         Export algorithm data as a plain, JSON-serializable dict.
@@ -609,19 +883,27 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             properties and analyses.
 
         """
-        from cubing_algs.vcube import VCube  # noqa: PLC0415
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
 
-        def flatten(obj: object) -> object:
+        def flatten(obj: Any) -> Any:  # ruff: ignore[any-type]
+            if type(obj) in SCALAR_TYPES:  # most leaves, cheapest check
+                return obj
             if isinstance(obj, VCube | Algorithm | Move):
                 return obj.state if isinstance(obj, VCube) else str(obj)
-            if isinstance(obj, tuple) and hasattr(obj, '_asdict'):
-                named: dict[str, object] = obj._asdict()
-                return {k: flatten(v) for k, v in named.items()}
-            if isinstance(obj, list | tuple):
-                return [flatten(v) for v in obj]
-            if isinstance(obj, dict):
+            if hasattr(obj, '_asdict'):  # NamedTuple
+                return {k: flatten(v) for k, v in obj._asdict().items()}
+            if hasattr(obj, 'items'):  # mapping
                 return {k: flatten(v) for k, v in obj.items()}
+            if type(obj) in {list, tuple}:
+                return [flatten(v) for v in obj]
             return obj
+
+        ergonomics = self.ergonomics
+        structure = self.structure
+        memory = compute_memory(
+            self, structure=structure, ergonomics=ergonomics,
+        )
 
         return {
             'moves': str(self),
@@ -634,8 +916,8 @@ class Algorithm(UserList[Move]):  # noqa: PLR0904
             'has_pauses': self.has_pauses,
             'has_times': self.has_times,
             'metrics': flatten(self.metrics),
-            'ergonomics': flatten(self.ergonomics),
-            'structure': flatten(self.structure),
-            'memory': flatten(self.memory),
+            'ergonomics': flatten(ergonomics),
+            'structure': flatten(structure),
+            'memory': flatten(memory),
             'impacts': flatten(self.impacts(size)),
         }

@@ -12,9 +12,12 @@ from cubing_algs.move import Move
 from cubing_algs.transform.utils import expand_moves
 
 
-def unwide_slice_moves(old_moves: Algorithm) -> Algorithm:
+def unwide_slice_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Expand wide moves into outer face and slice moves.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -26,9 +29,12 @@ def unwide_slice_moves(old_moves: Algorithm) -> Algorithm:
     return expand_moves(old_moves, UNWIDE_SLICE_MOVES)
 
 
-def unwide_rotation_moves(old_moves: Algorithm) -> Algorithm:
+def unwide_rotation_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Expand wide moves into outer face and rotation moves.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -101,9 +107,12 @@ def rewide(
     return Algorithm(moves)
 
 
-def rewide_moves(old_moves: Algorithm) -> Algorithm:
+def rewide_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move sequences back into wide moves where possible.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         old_moves: Algorithm to process.
@@ -115,12 +124,15 @@ def rewide_moves(old_moves: Algorithm) -> Algorithm:
     return rewide(old_moves, REWIDE_MOVES)
 
 
-def rewide_timed_moves(
+def rewide_timed_3x3x3_moves(
         threshold: int = REWIDE_THRESHOLD,
 ) -> Callable[[Algorithm], Algorithm]:
     """
     Create a timed rewiding function
     for all slice moves with configurable threshold.
+
+    Valid on a 3x3x3 only: the table holds 3x3x3 equivalences, and
+    on a bigger cube the result may reach another state.
 
     Args:
         threshold: Maximum time difference for grouping moves.
@@ -130,7 +142,7 @@ def rewide_timed_moves(
 
     """
 
-    def _rewide_timed_moves(old_moves: Algorithm) -> Algorithm:
+    def rewide_timed(old_moves: Algorithm) -> Algorithm:
         return rewide(old_moves, REWIDE_MOVES, threshold=threshold)
 
-    return _rewide_timed_moves
+    return rewide_timed

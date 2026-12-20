@@ -2,24 +2,60 @@
 import json
 import re
 import unittest
+from collections.abc import Iterator
 from contextlib import redirect_stdout
 from io import StringIO
+from typing import NamedTuple
+from unittest.mock import PropertyMock
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.ergonomics import ErgonomicsData
+from cubing_algs.ergonomics import HandDominance
+from cubing_algs.ergonomics import compute_ergonomics
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.impacts import ImpactData
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
+from cubing_algs.structure import compute_structure
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.transform.optimize import optimize_do_undo_moves
 from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.vcube import VCube
 
 
-class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
+class UnlistedRange:
+    """A range of layers that may be read by index, never listed."""
+
+    def __init__(self, layers: range) -> None:
+        """Wrap the range of layers of a move."""
+        self.layers = layers
+
+    def __getitem__(self, index: int) -> int:
+        """
+        Read one layer, all a giant range of layers can afford.
+
+        Returns:
+            The layer at that index.
+
+        """
+        return self.layers[index]
+
+    def __iter__(self) -> Iterator[int]:
+        """
+        Refuse to list the layers, as a giant range cannot afford it.
+
+        Raises:
+            AssertionError: Always, the listing being the failure tested.
+
+        """
+        msg = f'the { len(self.layers) } layers of a move were listed'
+        raise AssertionError(msg)
+
+
+# ruff: ignore[too-many-public-methods]
+class AlgorithmTestCase(unittest.TestCase):
     """Tests for the Algorithm class core functionality."""
 
     def check_contains_moves(self, algo: Algorithm) -> None:
@@ -152,12 +188,14 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
         algo = parse_moves('R2 U')
         self.assertEqual(str(algo), 'R2 U')
 
-        algo = algo + ['F2', 'B']  # noqa: RUF005, PLR6104
+        # ruff: ignore[collection-literal-concatenation]
+        # ruff: ignore[non-augmented-assignment]
+        algo = algo + ['F2', 'B']
         self.assertEqual(str(algo), 'R2 U F2 B')
 
         self.check_contains_moves(algo)
 
-        algo = algo + 'F R'  # noqa: PLR6104
+        algo = algo + 'F R'  # ruff: ignore[non-augmented-assignment]
         self.assertEqual(str(algo), 'R2 U F2 B F R')
 
         self.check_contains_moves(algo)
@@ -200,12 +238,14 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
 
         self.check_contains_moves(algo)
 
-        algo = ['R2', 'L'] + algo  # noqa: RUF005
+        # ruff: ignore[collection-literal-concatenation]
+        algo = ['R2', 'L'] + algo
         self.assertEqual(str(algo), 'R2 L F2 R2 D2 U')
 
         self.check_contains_moves(algo)
 
-        algo = [Move('D'), Move('U')] + algo  # noqa: RUF005
+        # ruff: ignore[collection-literal-concatenation]
+        algo = [Move('D'), Move('U')] + algo
         self.assertEqual(str(algo), 'D U R2 L F2 R2 D2 U')
 
         self.check_contains_moves(algo)
@@ -271,7 +311,8 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
         algo = parse_moves('R2 U')
         self.assertEqual(str(algo), 'R2 U')
 
-        algo = algo + parse_moves('F2 B')  # noqa: PLR6104
+        # ruff: ignore[non-augmented-assignment]
+        algo = algo + parse_moves('F2 B')
         self.assertEqual(str(algo), 'R2 U F2 B')
 
         self.check_contains_moves(algo)
@@ -419,6 +460,12 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
 
         self.check_contains_moves(algo)
 
+    def test_setitem_int_with_invalid_type(self) -> None:
+        """Test setitem at an index with a non-move value raises."""
+        algo = parse_moves('R2 U F')
+        with self.assertRaises(InvalidMoveError):
+            algo[1] = ['B']
+
     def test_delitem(self) -> None:
         """Test delitem."""
         algo = parse_moves('R2 U')
@@ -502,6 +549,17 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
         algo_bis = parse_moves('R2 U')
 
         self.assertEqual(algo, algo_bis)
+
+    def test_copy_modified(self) -> None:
+        """Test that modifying a copy leaves the original untouched."""
+        algo = parse_moves('R2 U')
+
+        copy = algo.copy()
+        copy += 'F'
+        copy[0] = 'L'
+
+        self.assertEqual(str(copy), 'L U F')
+        self.assertEqual(str(algo), 'R2 U')
 
     def test_eq_copy(self) -> None:
         """Test eq copy."""
@@ -621,29 +679,53 @@ class AlgorithmTestCase(unittest.TestCase):  # noqa: PLR0904
 
         self.assertEqual(
             algo.min_cube_size,
-            6,
+            4,
         )
 
         algo = parse_moves("B' R2 U 2-3Fw2")
 
         self.assertEqual(
             algo.min_cube_size,
-            6,
+            4,
+        )
+
+        algo = parse_moves("B' R2 U 3F2")
+
+        self.assertEqual(
+            algo.min_cube_size,
+            4,
         )
 
         algo = parse_moves("B' R2 U 4Fw2")
 
         self.assertEqual(
             algo.min_cube_size,
-            8,
+            5,
         )
 
         algo = parse_moves("B' R2 U 2-4Fw2")
 
         self.assertEqual(
             algo.min_cube_size,
-            8,
+            5,
         )
+
+    def test_min_cube_size_of_a_giant_layer(self) -> None:
+        """
+        Test min cube size never lists the layers of a trusted move.
+
+        The layers are handed over as a range refusing to be iterated,
+        so listing them fails the test instead of slowing it down.
+        """
+        move = Move('999999999Rw')
+        layers = UnlistedRange(move.layers)
+
+        with patch.object(
+                Move, 'layers', new_callable=PropertyMock, return_value=layers,
+        ):
+            min_cube_size = Algorithm([move]).min_cube_size
+
+        self.assertEqual(min_cube_size, 1000000000)
 
     def test_is_standard(self) -> None:
         """Test is standard."""
@@ -819,7 +901,7 @@ class AlgorithmShowMixin:
     MASKED_BG = '\x1b[48;2;68;68;68m'
 
     @staticmethod
-    def show_output(algo: Algorithm,  # noqa: PLR0913
+    def show_output(algo: Algorithm,  # ruff: ignore[too-many-parameters]
                     size: int = 3,
                     mode: str = '',
                     orientation: str = '',
@@ -846,7 +928,8 @@ class AlgorithmShowMixin:
             )
         return buf.getvalue()
 
-    def show_stripped(self, algo: Algorithm,  # noqa: PLR0913
+    # ruff: ignore[too-many-parameters]
+    def show_stripped(self, algo: Algorithm,
                       size: int = 3,
                       mode: str = '',
                       orientation: str = '',
@@ -871,7 +954,7 @@ class AlgorithmShowMixin:
             ),
         )
 
-    def show_grid(self, algo: Algorithm,  # noqa: PLR0913
+    def show_grid(self, algo: Algorithm,  # ruff: ignore[too-many-parameters]
                   size: int = 3,
                   mode: str = '',
                   orientation: str = '',
@@ -1721,6 +1804,22 @@ class AlgorithmErgonomicsTestCase(unittest.TestCase):
 
         self.assertIsInstance(ergo, ErgonomicsData)
 
+    def test_compute_ergonomics_defaults_to_right_hand(self) -> None:
+        """Test that the method matches the property for right-handers."""
+        algo = Algorithm.parse_moves("R U R' U'")
+
+        self.assertEqual(algo.compute_ergonomics(), algo.ergonomics)
+
+    def test_compute_ergonomics_left_hand_differs(self) -> None:
+        """Test that left-hand dominance changes the metrics."""
+        algo = Algorithm.parse_moves("R U R' U'")
+        right = algo.compute_ergonomics(HandDominance.RIGHT)
+        left = algo.compute_ergonomics(HandDominance.LEFT)
+
+        self.assertNotEqual(
+            right.fingertrick_comfort, left.fingertrick_comfort,
+        )
+
 
 class AlgorithmImageTestCase(unittest.TestCase):
     """Tests for Algorithm.image() method."""
@@ -1846,3 +1945,40 @@ class AlgorithmToDictTestCase(unittest.TestCase):
         algo = Algorithm.parse_moves("R U R' U'")
         result = algo.to_dict(size=4)
         self.assertEqual(len(result['impacts']['cube']), 6 * 4 * 4)
+
+    def test_other_leaves_kept_as_they_are(self) -> None:
+        """Leaves that are neither scalars nor containers pass through."""
+
+        class Leaf(NamedTuple):
+            hand: HandDominance
+            turns: int
+
+        algo = Algorithm.parse_moves("R U R' U'")
+        leaf = Leaf(hand=HandDominance.LEFT, turns=2)
+        with patch.object(Algorithm, 'impacts', return_value=leaf):
+            result = algo.to_dict()
+
+        self.assertEqual(
+            result['impacts'], {'hand': HandDominance.LEFT, 'turns': 2},
+        )
+
+    def test_analyses_computed_once(self) -> None:
+        """Structure and ergonomics are computed once, memory included."""
+        algo = Algorithm.parse_moves("R U R' U' R' F R2 U' R' U' R U R' F'")
+        with (
+            patch(
+                'cubing_algs.algorithm.compute_structure',
+                wraps=compute_structure,
+            ) as structure,
+            patch(
+                'cubing_algs.algorithm.compute_ergonomics',
+                wraps=compute_ergonomics,
+            ) as ergonomics,
+        ):
+            result = algo.to_dict()
+
+        self.assertEqual(structure.call_count, 1)
+        self.assertEqual(ergonomics.call_count, 1)
+        self.assertEqual(
+            result['memory']['memory_score'], algo.memory.memory_score,
+        )

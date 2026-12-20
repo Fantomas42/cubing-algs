@@ -1,0 +1,187 @@
+# Changelog
+
+Notable changes of cubing-algs, newest first. How a version is published
+is described in [RELEASING.md](RELEASING.md).
+
+## Unreleased
+
+## 1.0.21 - 2026-12-20
+
+[All the commits since 1.0.20](https://github.com/Fantomas42/cubing-algs/compare/v1.0.20...v1.0.21)
+
+### Changed (may break callers)
+
+- `parse_moves_cfop` is renamed `parse_moves_last_layer`.
+- The memory analysis scores from 0.0 to 1.0, higher meaning easier to
+  memorize (it was 0 to 100, lower meaning easier);
+  `face_diversity_score` is renamed `face_familiarity_score`, and
+  `compute_face_diversity_score` `compute_face_familiarity_score`.
+- The ergonomic analysis is recalibrated: its scores, its ratings and its
+  estimated times and TPS differ from those of 1.0.20.
+  `ErgonomicsData.fingertrick_difficulty` (0.0 the easiest) is replaced by
+  `fingertrick_comfort`, which reads the other way round (higher is
+  easier), and `hand_balance_ratio` goes from 0.0 to 1.0, no longer to
+  0.5. `compute_fingertrick_difficulty`, `estimate_tps_potential` and
+  `calculate_trigger_bonus` are removed, `calculate_ergonomic_score` takes
+  a single `ErgonomicScoreInputs`, and `TriggerMatch.variation_index`
+  becomes `variation`, a `TriggerVariation` or `None`.
+- The C extension is one module, `cubing_algs.extensions.rotate`, for
+  every cube size, in place of `rotate_2x2x2`, `rotate_3x3x3` and
+  `rotate_dynamic`.
+- The AF2L cases no longer give a probability: the uniform 1/42 they
+  claimed summed to 131 %.
+- `kociemba` is no longer a dependency: the solver is native,
+  `cubing_algs.extensions.twophase`. `VCube.to_algorithm`,
+  `facelets_to_facelets_algorithm`, `cubies_to_cubies_algorithm` and
+  the `kociemba` transform search the cube together with its rotations
+  and its inverse: their solutions differ from those of `kociemba`
+  1.2.1, shorter on average (about 20 moves instead of 20.7 on scrambled
+  cubes), and a cube a few moves away gets a solution as short: after
+  its first solution, the search goes on for a fixed budget of nodes.
+  `facelets_to_facelets_phases` keeps the solutions of 1.2.1, but from
+  a solved cube to itself it returns no move instead of 13.
+  `KOCIEMBA_SOLVED_SPECIAL_CASE` is removed, and the messages of the
+  solver errors change.
+- Three names that nothing used any more are removed:
+  `find_innermost_brackets` of `cubing_algs.commutator_conjugate`,
+  `FACE_CORNERS_INDEX` of `cubing_algs.constants` and
+  `SOLVED_CUBIES_3x3x3` of `cubing_algs.solved_state`
+  (`get_solved_cubies(3)` gives its value).
+- Two parameters of `cubing_algs.structure` that nothing used are removed:
+  `nesting_depth` of `detect_structures` and `classify_conjugate`, and
+  `offset` of `compress_recursive`.
+- The structure search is rewritten: `detect_commutator`,
+  `detect_conjugate`, `is_inverse_at` and `BoundedCache` of
+  `cubing_algs.structure` are removed (`detect_structures` stays the way
+  in), `classify_commutator` no longer takes an `inverse_cache`, and
+  `score_structure` takes the lengths of the setup and of the action, not
+  the algorithms.
+- Eleven masks of `cubing_algs.display.masks` shared their name with a
+  mask of `cubing_algs.masks`, of another meaning, and are renamed, with
+  no alias: `CMLL_MASK`, `CROSS_BOTTOM_MASK`, `CROSS_TOP_MASK`,
+  `F2L_MASK`, `F2L_BL_MASK`, `F2L_BR_MASK`, `F2L_FL_MASK`,
+  `F2L_FR_MASK`, `LSE_MASK`, `OLL_MASK` and `PLL_MASK` become
+  `CMLL_DISPLAY_MASK`, `CROSS_BOTTOM_DISPLAY_MASK` and so on. Their
+  values do not change, nor do the names in `cubing_algs.masks`.
+- Six other masks leave `cubing_algs.display.masks`. `EMPTY_MASK`,
+  `FULL_MASK`, `L3_MASK` and `F2L_LL_MASK` are in `cubing_algs.masks`
+  with the same value; `F2L_CLL_MASK` and `F2L_ELL_MASK` are there too,
+  but with another value than the display masks had.
+- The fourteen conversions of `cubing_algs.transform.wide` and
+  `cubing_algs.transform.slice`, which hold on a 3x3x3 only, say so in
+  their name, with no alias: `3x3x3` goes before `_moves`.
+  `unwide_slice_moves`, `unwide_rotation_moves`, `rewide_moves`,
+  `rewide_timed_moves`, `unslice_wide_moves`, `unslice_rotation_moves`,
+  `reslice_moves`, `reslice_timed_moves`, and `reslice_m_moves`,
+  `reslice_m_timed_moves` and their `s` and `e` counterparts become
+  `unwide_slice_3x3x3_moves`, `unwide_rotation_3x3x3_moves` and so on.
+  What they do does not change.
+
+### Added
+
+- GPU rendering in `cubing_algs.display.gl` (`opengl` extra): PNG
+  pictures, GIF animations and an interactive viewer, reached through
+  `VCube.render()` / `.view()` / `.animate()` and the same three on
+  `Algorithm`; masks that hide centers, corners or edges, an exploded
+  view, the ballcore style, orientation tracking from a gyroscope.
+- A command line, `python -m cubing_algs`: `parse`, `metrics`, `apply`,
+  `animate`, `transform`, `cases`, `case` and `info` (the whole
+  analysis as JSON).
+- Display masks: oriented pieces, EO, L6EO, L10P, F2L by slot,
+  alternate F2L and AF2L, reviewed CLL, ELL and last layer modes;
+  dimmed facelets lose luminance instead of becoming transparent.
+- A mirror mode for the isometric SVG/PNG pictures.
+- A native two-phase solver, after the Two-Phase Algorithm and the Java
+  package of Herbert Kociemba (credit: Two-Phase Algorithm and its Java
+  reference implementation © Herbert Kociemba, kociemba.org): no
+  dependency, no table written to disk, solves in parallel threads,
+  about twice as fast as `kociemba` 1.2.1, and Ctrl-C stops a search
+  running in the main thread, not in another one.
+  `VCube.to_algorithm`, `facelets_to_facelets_algorithm`,
+  `cubies_to_cubies_algorithm` and `facelets_to_facelets_phases` take a
+  `max_length`, a `time_budget` (`math.inf` for no limit) and a
+  `target_length`, the search going on for shorter solutions until one
+  is short enough, or with `0`, until the shortest; given neither of the
+  last two, a search gives up after 1000 seconds, as `kociemba` 1.2.1
+  did, with `SolutionNotFoundError`;
+  `facelets_to_facelets_phases` returns the two phases apart; one error
+  per cause, deriving from `InvalidFaceletsSolveError` and naming the
+  faulty cube (`FaceletsColorCountError`, `FaceletsOrientationError`,
+  `MissingEdgeError`, `MissingCornerError`, `EdgeFlipError`,
+  `CornerTwistError`, `PermutationParityError`, `SolutionNotFoundError`).
+- Solving a part of the cube: `VCube.to_partial_algorithm(other, mask)`
+  and `facelets_to_facelets_partial`, where `?` is an unknown facelet of
+  the source or of the destination. A cross, with a pair or without, gets
+  a shortest solution in a few milliseconds; past a budget, as for a
+  whole F2L, the two phases take over, which `is_fallback` tells next to
+  the algorithm. `PartialFaceletsError` tells that no cube shows the
+  known facelets.
+- Python 3.13, 3.14 and 3.15 are supported and tested.
+
+### Improved
+
+- Ergonomics: triggers integrated, a temporal model, hand dominance
+  made symmetric; timed algorithms handled by the ergonomics, memory
+  and structure analyses.
+- Speed: a faster analysis layer and C extension, `optimize_triple_moves`
+  and the undo of moves.
+- Case data: new and refined OLL, PLL, F2L and AF2L algorithms; every
+  case algorithm solves its own case; the Winter and Summer Variation
+  preparations are no longer swapped.
+- Typing: full type hints, checked by `mypy --strict` and pyright.
+
+### Fixed
+
+- Parsing: listed moves are joined with a space, the layer prefix of a
+  move is validated as the native kernel does, refused input is escaped
+  in logs and error messages, a move with two times (`@1@1`) is refused
+  with `InvalidMoveError`, and the layer number opening a group no longer
+  modifies what it follows: `R(2U)2` reads `R 2U 2U`, not `R2 U 2U`.
+  A group with a modifier may hold groups without any: `((R U) F)2`
+  reads `R U F R U F` instead of being refused.
+- `VCube`: `undo(0)` is a no-op, `to_algorithm` brings a rotated source
+  back to UF, the facelets are checked before reaching kociemba,
+  `check_moves` joins the logged moves with a space.
+- Bounded work: the cache of `Move` instances, the slopes of structure
+  detection and the bracket expansion have a ceiling; the structure of
+  an algorithm is found in a time linear in its length, a commutator or
+  a conjugate whose second part (`B` in `[A, B]` and `[A: B]`) is longer
+  than 60 moves left out; parentheses are expanded without rescanning the
+  text, and refused past a bound on the characters they copy. The
+  brackets and the parentheses of a text share this bound, 320,000
+  characters or 8 times the length of a longer text: hundreds of nested
+  brackets raise `InvalidMoveError` at once instead of running for
+  seconds.
+- `scramble_with_piece_constraints` holds every constraint, buffer pieces
+  included, and raises `InvalidPieceSpecError` only when no cube
+  satisfies them all; cycles are counted up to a whole cube rotation.
+- The Ortega cases are drawn on a 2x2x2 by the `case` command, and their
+  optimal HTM, STM and cycles are the best of their algorithms on a
+  2x2x2; `Case.cube_size` gives the size of the cube of a case.
+- A case hands out a copy of its algorithms on every read: modifying one
+  in place no longer changes the case for the whole process.
+- `Algorithm.copy()` is twice as fast.
+- `cubies_suggested_approach` no longer tells "PLL case" of an
+  algorithm that misorients the pieces it moves, such as Sune.
+- The `repr()` of a `VCube` that is not a 3x3x3 names its size: evaluated,
+  it gives back a cube of the same facelets instead of raising
+  `InvalidCubeStateError`.
+- The QTM distance of `impacts()` counts 4 quarter turns, not 2, for an
+  edge facelet gone to the far side of the opposite face (`U2` to `D2`).
+- `VCube.image()` and the GPU rendering draw an unknown facelet (`?`) in
+  the color the terminal gives it, instead of raising `KeyError`.
+
+### Tooling
+
+- The CI runs weekly, mypy and ruff block it, Dependabot watches the
+  actions; the GL tests are skipped without the `opengl` extra.
+- The Python examples of the README are run by the tests and the outputs
+  they show compared with the real ones, the GPU ones compiled only.
+- The release checks the tag against `__version__`, tests the built
+  wheels, and publishes from a separate job that can be run again.
+
+## 1.0.20 and earlier
+
+No changelog was kept. Each version is a git tag, `v1.0.20` down to the
+first: `git log v1.0.19..v1.0.20` lists the changes of `1.0.20`, and
+`git tag --list 'v*'` lists the versions.

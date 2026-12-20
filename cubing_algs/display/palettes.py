@@ -1,10 +1,41 @@
 """Color palette management and conversion utilities for cube visualization."""
+import re
+from typing import NotRequired
+from typing import Required
 from typing import TypedDict
 
+from cubing_algs.annotations import RegexPattern
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.exceptions import PaletteAlreadyExistsError
 
 LOADED_PALETTES: dict[str, dict[str, str]] = {}
+
+# A 24-bit color in an ANSI sequence. Foregrounds are matched too, for
+# their channels not to be read as the start of a background.
+ANSI_COLOR_PATTERN: RegexPattern = re.compile(
+    r'\b([34]8);2;(\d+);(\d+);(\d+)',
+)
+
+# A 24-bit or numbered color in an ANSI sequence, matched with all its
+# parameters, for a channel of 48 not to be read as a background.
+ANSI_DOMAIN_PATTERN: RegexPattern = re.compile(
+    r'\b[34]8;(2;\d+;\d+;\d+|5;\d+)',
+)
+
+
+class FaceColorConfig(TypedDict):
+    """
+    Per-face color configuration.
+
+    A face background is always required; the font colors used in the
+    normal, masked, and adjacent display states are optional and fall
+    back to palette-level defaults.
+    """
+
+    background: str
+    font: NotRequired[str]
+    font_masked: NotRequired[str]
+    font_adjacent: NotRequired[str]
 
 
 class PaletteConfig(TypedDict, total=False):
@@ -15,11 +46,12 @@ class PaletteConfig(TypedDict, total=False):
     font settings, and various background states used in different contexts.
     """
 
-    faces: tuple[str | dict[str, str], ...]
+    faces: Required[tuple[str | FaceColorConfig, ...]]
     font: str
     cube_color: str
     masked_background: str
     adjacent_background: str
+    oriented_background: str
     hidden_ansi: str
     hidden_adjacent_ansi: str
     arrow: str
@@ -57,6 +89,25 @@ def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
         raise ValueError(msg) from e
 
     return (r, g, b)
+
+
+def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
+    """
+    Convert an RGB tuple back to a hexadecimal color string.
+
+    The inverse of :func:`hex_to_rgb`, so that a color computed from a
+    palette entry comes back written the way the palette writes it.
+
+    Args:
+        rgb: Tuple of (red, green, blue) values (0-255).
+
+    Returns:
+        Hexadecimal color string, lowercase (e.g., '#ff0000').
+
+    """
+    red, green, blue = rgb
+
+    return f'#{ red:02x}{ green:02x}{ blue:02x}'
 
 
 def hex_to_rgba(hex_color: str) -> tuple[int, int, int, float]:
@@ -147,6 +198,49 @@ def build_ansi_color(background_hex: str, foreground_hex: str) -> str:
         background_hex_to_ansi(background_hex)
         + foreground_hex_to_ansi(foreground_hex)
     )
+
+
+def ansi_background_to_hex(sequence: str) -> str:
+    """
+    Read the background color that an ANSI sequence sets.
+
+    Only a 24-bit color is read, the one form ``build_ansi_color()``
+    writes: what a numbered color looks like is up to the terminal.
+
+    Args:
+        sequence: ANSI escape sequence, in one part or several.
+
+    Returns:
+        Hexadecimal color string, or an empty string when the sequence
+        sets no 24-bit background.
+
+    """
+    color = ''
+
+    for domain, red, green, blue in ANSI_COLOR_PATTERN.findall(sequence):
+        if domain == '48':
+            color = rgb_to_hex((int(red), int(green), int(blue)))
+
+    return color
+
+
+def ansi_background_to_foreground(sequence: str) -> str:
+    """
+    Turn the background color that an ANSI sequence sets into a foreground.
+
+    Only the first escape code is kept, the one that sets the background
+    in what ``build_ansi_color()`` writes.
+
+    Args:
+        sequence: ANSI escape sequence, in one part or several.
+
+    Returns:
+        ANSI foreground color escape sequence.
+
+    """
+    escape_code = sequence.split('\x1b')[1]
+
+    return '\x1b' + ANSI_DOMAIN_PATTERN.sub(r'38;\1', escape_code)
 
 
 PALETTES: dict[str, PaletteConfig] = {
@@ -705,27 +799,48 @@ PALETTES: dict[str, PaletteConfig] = {
     },
 }
 
+# Default font color used when a palette does not define its own.
 DEFAULT_FONT = '#080808'
 
+# Default cube body color for the SVG/image renderer.
 DEFAULT_CUBE_COLOR = '#111111'
 
+# Default background color for masked (hidden) facelets.
 DEFAULT_MASKED_BACKGROUND = '#444444'
 
+# Default background color for facelets shown as adjacent context.
 DEFAULT_ADJACENT_BACKGROUND = '#00004E'
 
+# Default background color for facelets highlighted as oriented.
+DEFAULT_ORIENTED_BACKGROUND = '#40E0D0'
+
+# Default foreground color used against DEFAULT_HIDDEN_ANSI-style
+# backgrounds for readability.
 DEFAULT_HIDDEN_FOREGROUND = '#DADADA'
 
+# Default color for display arrows (piece movement indicators).
 DEFAULT_ARROW_COLOR = '#000000'
 
-DEFAULT_HIDDEN_ANSI = build_ansi_color('#303030', DEFAULT_HIDDEN_FOREGROUND)
+# Default background color for hidden facelets.
+DEFAULT_HIDDEN_BACKGROUND = '#303030'
+
+# Default ANSI sequence for hidden facelets, used when a palette does
+# not define its own 'hidden_ansi'.
+DEFAULT_HIDDEN_ANSI = build_ansi_color(
+    DEFAULT_HIDDEN_BACKGROUND,
+    DEFAULT_HIDDEN_FOREGROUND,
+)
 
 
-def build_ansi_palette(  # noqa: PLR0913, PLR0917
-        faces: tuple[str | dict[str, str], ...],
+# ruff: ignore[too-many-parameters, too-many-positional-parameters]
+def build_ansi_palette(
+        faces: tuple[str | FaceColorConfig, ...],
         font: str = DEFAULT_FONT,
-        cube_color: str = DEFAULT_CUBE_COLOR,  # noqa: ARG001
+        # ruff: ignore[unused-function-parameter]
+        cube_color: str = DEFAULT_CUBE_COLOR,
         masked_background: str = DEFAULT_MASKED_BACKGROUND,
         adjacent_background: str = DEFAULT_ADJACENT_BACKGROUND,
+        oriented_background: str = DEFAULT_ORIENTED_BACKGROUND,
         hidden_ansi: str = DEFAULT_HIDDEN_ANSI,
         hidden_adjacent_ansi: str = '',
 ) -> dict[str, str]:
@@ -743,7 +858,8 @@ def build_ansi_palette(  # noqa: PLR0913, PLR0917
         font: Default font color hex string.
         cube_color: Cube color.
         masked_background: Background color for masked facelets.
-        adjacent_background: Background color for adjacent faces.
+        adjacent_background: Background color for adjacent facelets.
+        oriented_background: Background color for oriented facelets.
         hidden_ansi: ANSI sequence for hidden facelets.
         hidden_adjacent_ansi: ANSI sequence for hidden facelets in adjacent
             position. Defaults to adjacent_background with a neutral foreground.
@@ -762,6 +878,7 @@ def build_ansi_palette(  # noqa: PLR0913, PLR0917
         'reset': '\x1b[0;0m',
         'hidden': hidden_ansi,
         'hidden_adjacent': hidden_adjacent_ansi,
+        'oriented': background_hex_to_ansi(oriented_background),
     }
 
     for face, face_config in zip(FACE_ORDER, faces, strict=True):
@@ -870,6 +987,10 @@ def load_palette(palette_name: str) -> dict[str, str]:
         adjacent_background=config.get(
             'adjacent_background',
             DEFAULT_ADJACENT_BACKGROUND,
+        ),
+        oriented_background=config.get(
+            'oriented_background',
+            DEFAULT_ORIENTED_BACKGROUND,
         ),
         hidden_ansi=config.get('hidden_ansi', DEFAULT_HIDDEN_ANSI),
         hidden_adjacent_ansi=config.get('hidden_adjacent_ansi', ''),

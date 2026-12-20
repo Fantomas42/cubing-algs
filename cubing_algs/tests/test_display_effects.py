@@ -932,7 +932,7 @@ class TestEffectsConfiguration(unittest.TestCase):
             if 'parameters' in effect_config:
                 params = effect_config['parameters']
                 # Check that parameter values are reasonable types
-                assert isinstance(params, dict)  # noqa: S101
+                assert isinstance(params, dict)  # ruff: ignore[assert]
                 for param_name, param_value in params.items():
                     self.assertIsInstance(param_name, str)
                     self.assertIn(type(param_value), [int, float, str])
@@ -948,7 +948,7 @@ class TestEffectsConfiguration(unittest.TestCase):
             self.assertIn(variant, EFFECTS)
             self.assertEqual(EFFECTS[variant]['function'], stripes)
             params = EFFECTS[variant]['parameters']
-            assert isinstance(params, dict)  # noqa: S101
+            assert isinstance(params, dict)  # ruff: ignore[assert]
             self.assertEqual(
                 params['direction'], direction,
             )
@@ -990,7 +990,7 @@ class TestLoadEffect(unittest.TestCase):
         """Test that loaded effect function works correctly."""
         effect_func = load_effect('noop', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 150, 200)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1000,7 +1000,7 @@ class TestLoadEffect(unittest.TestCase):
         """Test that loaded effect applies configured parameters."""
         effect_func = load_effect('dim', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1014,7 +1014,7 @@ class TestLoadEffect(unittest.TestCase):
         # no palette overrides exist in current EFFECTS
         effect_func = load_effect('shine', 'custom')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1162,7 +1162,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         """Test loading single effect without changes."""
         effect_func = load_effect('noop', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 150, 200)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1172,7 +1172,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         """Test loading single effect with custom parameters."""
         effect_func = load_effect('dim(factor=0.5)', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1185,7 +1185,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         """Test loading chained effects."""
         effect_func = load_effect('brighten|dim', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1201,7 +1201,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
             'default',
         )
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1215,7 +1215,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         """Test loading multiple chained effects."""
         effect_func = load_effect('noop|noop|noop', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 150, 200)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1227,7 +1227,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         effect_func = load_effect('shine|invalid_effect|dim', 'default')
         # Should still work with valid effects
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1252,7 +1252,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
             'default',
         )
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1263,11 +1263,11 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         """Test that custom parameters override default ones."""
         # Load with very low intensity
         effect_func1 = load_effect('dim(factor=0.1)', 'default')
-        assert effect_func1 is not None  # noqa: S101
+        assert effect_func1 is not None  # ruff: ignore[assert]
 
         # Load with very high intensity
         effect_func2 = load_effect('dim(factor=0.9)', 'default')
-        assert effect_func2 is not None  # noqa: S101
+        assert effect_func2 is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result1 = effect_func1(test_rgb, test_rgb, 0, 3)
@@ -1296,7 +1296,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         ):
             effect_func = load_single_effect('test_effect', {}, 'default')
             self.assertIsNotNone(effect_func)
-            assert effect_func is not None  # noqa: S101
+            assert effect_func is not None  # ruff: ignore[assert]
 
             # Test that the effect function works
             result = effect_func((100, 100, 100), (100, 100, 100), 0, 3)
@@ -1323,7 +1323,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         ):
             effect_func = load_single_effect('test_effect', {}, 'default')
             self.assertIsNotNone(effect_func)
-            assert effect_func is not None  # noqa: S101
+            assert effect_func is not None  # ruff: ignore[assert]
 
             # Test that the effect function works
             result = effect_func(
@@ -1348,7 +1348,7 @@ class TestEnhancedLoadEffect(unittest.TestCase):
         for combination in combinations:
             effect_func = load_effect(combination, 'default')
             self.assertIsNotNone(effect_func, f'Failed to load: {combination}')
-            assert effect_func is not None  # noqa: S101
+            assert effect_func is not None  # ruff: ignore[assert]
 
             results = effect_func(test_rgb, test_rgb, 4, 3)
             for result in results:
@@ -1402,7 +1402,7 @@ class TestRegisterEffect(unittest.TestCase):
 
         effect_func = load_effect('custom_test_loadable', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1456,7 +1456,7 @@ class TestRegisterEffect(unittest.TestCase):
 
         effect_func = load_effect('custom_test_func', 'default')
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         result = effect_func(
             (100, 100, 100),
@@ -1474,7 +1474,7 @@ class TestRegisterEffect(unittest.TestCase):
             'custom_test_chain|dim(factor=0.5)', 'default',
         )
         self.assertIsNotNone(effect_func)
-        assert effect_func is not None  # noqa: S101
+        assert effect_func is not None  # ruff: ignore[assert]
 
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
@@ -1974,7 +1974,7 @@ class TestFontEffectsConfiguration(unittest.TestCase):
         for name in font_effects:
             effect_func = load_effect(name, 'default')
             self.assertIsNotNone(effect_func, f'Failed to load: {name}')
-            assert effect_func is not None  # noqa: S101
+            assert effect_func is not None  # ruff: ignore[assert]
             result = effect_func(bg, fg, 0, 3)
             self.assertIsInstance(result, tuple)
             self.assertEqual(len(result), 2)
@@ -1982,7 +1982,7 @@ class TestFontEffectsConfiguration(unittest.TestCase):
     def test_analogous_font_small_shift(self) -> None:
         """Test analogous-font uses a small hue shift."""
         params = EFFECTS['analogous-font'].get('parameters', {})
-        assert isinstance(params, dict)  # noqa: S101
+        assert isinstance(params, dict)  # ruff: ignore[assert]
         # 0.083 ≈ 30 degrees
         self.assertAlmostEqual(  # type: ignore[misc]
             params['factor'], 0.083, places=3,  # type: ignore[arg-type]

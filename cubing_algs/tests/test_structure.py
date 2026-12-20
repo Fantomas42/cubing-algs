@@ -1,10 +1,34 @@
-"""Tests for algorithm structure analysis."""
+"""
+Tests for algorithm structure analysis.
+
+The golden fixture was generated from the structure search it was
+rewritten from: the main algorithm of every case, random scrambles and
+random nested structures, analyzed by cubing_algs/structure.py at 3be3e6f.
+Two entries were regenerated when the search was bounded (SEC-004). In one
+of 92 moves, setups being capped at 20 moves, a setup of 20 moves now stands
+where one of 21 was found. In one of 150 moves, actions being capped at 60
+moves, five structures stand where a single commutator was found, the second
+part of which had 74 moves.
+"""
+import json
 import unittest
+from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
-from cubing_algs.structure import BoundedCache
+from cubing_algs.structure import EFFICIENCY_EXCELLENT_AVG_MOVES
+from cubing_algs.structure import EFFICIENCY_EXCELLENT_RATIO
+from cubing_algs.structure import EFFICIENCY_FAIR_AVG_MOVES
+from cubing_algs.structure import EFFICIENCY_GOOD_AVG_MOVES
+from cubing_algs.structure import EFFICIENCY_GOOD_RATIO
+from cubing_algs.structure import LONG_ALGO_MIN_SCORE
+from cubing_algs.structure import MAX_ACTION_LENGTH
+from cubing_algs.structure import MAX_SETUP_LENGTH
+from cubing_algs.structure import MoveIndex
 from cubing_algs.structure import Structure
+from cubing_algs.structure import build_move_index
+from cubing_algs.structure import build_structure
 from cubing_algs.structure import calculate_efficiency_rating
 from cubing_algs.structure import calculate_max_setup_length
 from cubing_algs.structure import calculate_min_score
@@ -14,13 +38,24 @@ from cubing_algs.structure import classify_conjugate
 from cubing_algs.structure import compress
 from cubing_algs.structure import compress_recursive
 from cubing_algs.structure import compute_structure
+from cubing_algs.structure import compute_structure_stats
 from cubing_algs.structure import count_all_structures
-from cubing_algs.structure import detect_commutator
 from cubing_algs.structure import detect_move_cancellations
 from cubing_algs.structure import detect_structures
+from cubing_algs.structure import find_commutator
+from cubing_algs.structure import full_score_action_length
+from cubing_algs.structure import inverse_at
 from cubing_algs.structure import inverse_sequence
-from cubing_algs.structure import is_inverse_at
 from cubing_algs.structure import score_structure
+from cubing_algs.transform.timing import time_moves
+
+FIXTURES = Path(__file__).parent / 'fixtures' / 'structure_golden.json'
+GOLDEN = json.loads(FIXTURES.read_text())['algorithms']
+
+COUNTS = (
+    'total_structures', 'conjugate_count', 'commutator_count',
+    'max_nesting_depth', 'nested_structure_count',
+)
 
 
 class SimpleConjugatesTestCase(unittest.TestCase):
@@ -331,6 +366,22 @@ class CompressTestCase(unittest.TestCase):
 class StructureDataclassTestCase(unittest.TestCase):
     """Tests for structure data class."""
 
+    def test_structure_optional_fields(self) -> None:
+        """What is not told of a structure claims nothing."""
+        struct = Structure(
+            type='conjugate',
+            setup=Algorithm.parse_moves('R'),
+            action=Algorithm.parse_moves('U'),
+            start=0,
+            end=3,
+            score=10.0,
+            classification='simple',
+        )
+
+        self.assertFalse(struct.has_cancellations)
+        self.assertEqual(struct.move_count, 0)
+        self.assertFalse(struct.is_pure)
+
     def test_structure_str_conjugate(self) -> None:
         """Test structure str conjugate."""
         setup = Algorithm.parse_moves('R')
@@ -416,6 +467,49 @@ class ComputeStructureTestCase(unittest.TestCase):
         self.assertEqual(struct.original_length, 4)
         self.assertGreaterEqual(struct.total_structures, 1)
         self.assertGreaterEqual(struct.commutator_count, 1)
+
+    def test_detect_structures_timed(self) -> None:
+        """
+        Test that detect_structures is safe when called directly.
+
+        It is public API: compute_structure is not the only entry point.
+        """
+        algo = Algorithm.parse_moves("R U R' U'")
+        timed = algo.transform(time_moves(150))
+
+        self.assertEqual(
+            len(detect_structures(timed, None, None)),
+            len(detect_structures(algo, None, None)),
+        )
+
+    def test_compute_structure_timed(self) -> None:
+        """Test that timed moves do not prevent structure detection."""
+        algo = Algorithm.parse_moves("R@0 U@150 R'@300 U'@450")
+        struct = compute_structure(algo, min_score=0)
+
+        self.assertGreaterEqual(struct.total_structures, 1)
+        self.assertGreaterEqual(struct.commutator_count, 1)
+
+    def test_timing_does_not_change_structure_analysis(self) -> None:
+        """
+        Test that timing an algorithm leaves the analysis untouched.
+
+        Move equality includes timestamps, so the inverse-sequence
+        lookups behind structure detection silently find nothing on
+        timed algorithms unless timing is dropped first.
+        """
+        algo = Algorithm.parse_moves("R U R' U' R' F R F'")
+        timed = algo.transform(time_moves(150))
+
+        self.assertEqual(compute_structure(timed), compute_structure(algo))
+
+    def test_compute_structure_timed_reports_untimed_original(self) -> None:
+        """Test that the reported original notation drops the timing."""
+        algo = Algorithm.parse_moves("R@0 U@150 R'@300 U'@450")
+        struct = compute_structure(algo, min_score=0)
+
+        self.assertEqual(struct.original, "R U R' U'")
+        self.assertEqual(struct.original_length, 4)
 
     def test_compute_structure_empty(self) -> None:
         """Test compute structure empty."""
@@ -745,123 +839,6 @@ class NestedStructureCountingTestCase(unittest.TestCase):
                 )
 
 
-class BoundedCacheTestCase(unittest.TestCase):
-    """Test BoundedCache LRU behavior and edge cases."""
-
-    def test_bounded_cache_basic_operations(self) -> None:
-        """Test basic cache operations."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        cache['a'] = 1
-        cache['b'] = 2
-        cache['c'] = 3
-
-        self.assertEqual(cache['a'], 1)
-        self.assertEqual(cache['b'], 2)
-        self.assertEqual(cache['c'], 3)
-        self.assertEqual(len(cache), 3)
-
-    def test_bounded_cache_lru_eviction(self) -> None:
-        """Test LRU eviction when capacity is reached."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        cache['a'] = 1
-        cache['b'] = 2
-        cache['c'] = 3
-
-        # Adding a 4th item should evict 'a' (least recently used)
-        cache['d'] = 4
-
-        self.assertEqual(len(cache), 3)
-        self.assertNotIn('a', cache)
-        self.assertIn('b', cache)
-        self.assertIn('c', cache)
-        self.assertIn('d', cache)
-
-    def test_bounded_cache_access_updates_lru(self) -> None:
-        """Test that accessing an item moves it to end (most recently used)."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        cache['a'] = 1
-        cache['b'] = 2
-        cache['c'] = 3
-
-        # Access 'a' to make it most recently used
-        _ = cache['a']
-
-        # Add new item, should evict 'b' (now least recently used)
-        cache['d'] = 4
-
-        self.assertIn('a', cache)
-        self.assertNotIn('b', cache)
-        self.assertIn('c', cache)
-        self.assertIn('d', cache)
-
-    def test_bounded_cache_update_existing_key(self) -> None:
-        """Test updating an existing key moves it to end."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        cache['a'] = 1
-        cache['b'] = 2
-        cache['c'] = 3
-
-        # Update 'a' to make it most recently used
-        cache['a'] = 10
-
-        # Add new item, should evict 'b' (now least recently used)
-        cache['d'] = 4
-
-        self.assertEqual(cache['a'], 10)
-        self.assertNotIn('b', cache)
-        self.assertIn('c', cache)
-        self.assertIn('d', cache)
-
-    def test_bounded_cache_delete(self) -> None:
-        """Test deleting items from cache."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        cache['a'] = 1
-        cache['b'] = 2
-
-        del cache['a']
-
-        self.assertEqual(len(cache), 1)
-        self.assertNotIn('a', cache)
-        self.assertIn('b', cache)
-
-    def test_bounded_cache_iteration(self) -> None:
-        """Test iterating over cache keys."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        cache['a'] = 1
-        cache['b'] = 2
-        cache['c'] = 3
-
-        keys = list(cache)
-        self.assertEqual(len(keys), 3)
-        self.assertIn('a', keys)
-        self.assertIn('b', keys)
-        self.assertIn('c', keys)
-
-    def test_bounded_cache_size_one(self) -> None:
-        """Test cache with size 1."""
-        cache: BoundedCache[str, int] = BoundedCache(1)
-
-        cache['a'] = 1
-        self.assertEqual(cache['a'], 1)
-
-        cache['b'] = 2
-        self.assertNotIn('a', cache)
-        self.assertEqual(cache['b'], 2)
-
-    def test_bounded_cache_key_error(self) -> None:
-        """Test accessing non-existent key raises KeyError."""
-        cache: BoundedCache[str, int] = BoundedCache(3)
-
-        with self.assertRaises(KeyError):
-            _ = cache['nonexistent']
-
-
 class HelperFunctionTestCase(unittest.TestCase):
     """Test helper functions for structure detection."""
 
@@ -883,6 +860,11 @@ class HelperFunctionTestCase(unittest.TestCase):
         """Test max setup length for long algorithms."""
         # For algo of length 30, max setup should be 10
         self.assertEqual(calculate_max_setup_length(30), 10)
+
+    def test_calculate_max_setup_length_capped(self) -> None:
+        """Test max setup length stops growing with very long algorithms."""
+        self.assertEqual(calculate_max_setup_length(60), 20)
+        self.assertEqual(calculate_max_setup_length(1600), 20)
 
     def test_calculate_max_setup_length_boundary(self) -> None:
         """Test boundary cases for max setup length."""
@@ -997,9 +979,8 @@ class ClassifyCommutatorTestCase(unittest.TestCase):
         """Test classification of pure 8-move commutator (2+2+2+2)."""
         setup = Algorithm.parse_moves('R U')
         action = Algorithm.parse_moves('F D')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
 
-        classification = classify_commutator(setup, action, cache)
+        classification = classify_commutator(setup, action)
         self.assertEqual(classification, 'pure')
 
     def test_classify_a9_commutator_with_cancellation(self) -> None:
@@ -1008,9 +989,8 @@ class ClassifyCommutatorTestCase(unittest.TestCase):
         # Setup ends with R, action starts with R -> cancellation
         setup = Algorithm.parse_moves('U R')
         action = Algorithm.parse_moves('R F D')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
 
-        classification = classify_commutator(setup, action, cache)
+        classification = classify_commutator(setup, action)
         # Total moves = 2*2 + 3*2 = 10, has cancellation at R/R
         self.assertEqual(classification, 'A9')
 
@@ -1019,18 +999,16 @@ class ClassifyCommutatorTestCase(unittest.TestCase):
         # 10 moves total (2+3+2+3), no cancellation
         setup = Algorithm.parse_moves('R U')
         action = Algorithm.parse_moves('F D L')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
 
-        classification = classify_commutator(setup, action, cache)
+        classification = classify_commutator(setup, action)
         self.assertEqual(classification, 'orthogonal')
 
     def test_classify_extended_commutator(self) -> None:
         """Test classification of extended commutator (>10 moves)."""
         setup = Algorithm.parse_moves('R U F')
         action = Algorithm.parse_moves('D L B')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
 
-        classification = classify_commutator(setup, action, cache)
+        classification = classify_commutator(setup, action)
         # Total moves = 3*2 + 3*2 = 12 moves
         self.assertEqual(classification, 'extended')
 
@@ -1039,25 +1017,10 @@ class ClassifyCommutatorTestCase(unittest.TestCase):
         # Less than 8 moves
         setup = Algorithm.parse_moves('R')
         action = Algorithm.parse_moves('U')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
 
-        classification = classify_commutator(setup, action, cache)
+        classification = classify_commutator(setup, action)
         # Total moves = 1*2 + 1*2 = 4 moves (not pure, not 10)
         self.assertEqual(classification, 'other')
-
-    def test_classify_commutator_with_cache(self) -> None:
-        """Test commutator classification with cache."""
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
-        # Use a non-pure commutator to trigger cancellation check
-        # and cache usage
-        setup = Algorithm.parse_moves('U R')
-        action = Algorithm.parse_moves('R F D')
-
-        classification = classify_commutator(setup, action, cache)
-        self.assertEqual(classification, 'A9')
-
-        # Cache should now contain the inverse
-        self.assertGreater(len(cache), 0)
 
     def test_classify_commutator_a_prime_b_prime_cancellation(self) -> None:
         """
@@ -1072,25 +1035,23 @@ class ClassifyCommutatorTestCase(unittest.TestCase):
         """
         setup = Algorithm.parse_moves('U F')
         action = Algorithm.parse_moves("R L U'")
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
 
-        classification = classify_commutator(setup, action, cache)
+        classification = classify_commutator(setup, action)
         self.assertEqual(classification, 'A9')
 
-    def test_detect_commutator_has_cancellations_a_prime_b_prime(self) -> None:
+    def test_build_commutator_has_cancellations_a_prime_b_prime(self) -> None:
         """
-        Test that detect_commutator sets has_cancellations for A'|B' boundary.
+        Test that a commutator structure has cancellations at A'|B'.
 
         Same commutator as above: the Structure.has_cancellations field must
         be True even when the only cancellation is at A'|B'.
         """
         algo = Algorithm.parse_moves("U F R L U' F' U' U L' R'")
-        cache: BoundedCache[str, Algorithm] = BoundedCache(100)
-        result = detect_commutator(algo, 0, max_part_len=4, inverse_cache=cache)
+        candidate = find_commutator(build_move_index(algo), 0, max_part_len=4)
 
-        self.assertIsNotNone(result)
-        assert result is not None  # noqa: S101
-        self.assertTrue(result.has_cancellations)
+        self.assertIsNotNone(candidate)
+        assert candidate is not None  # ruff: ignore[assert]
+        self.assertTrue(build_structure(algo, candidate).has_cancellations)
 
 
 class ClassifyConjugateTestCase(unittest.TestCase):
@@ -1150,7 +1111,7 @@ class ScoreStructureTestCase(unittest.TestCase):
         setup = Algorithm.parse_moves('R')
         action = Algorithm.parse_moves('U')
 
-        score = score_structure(setup, action)
+        score = score_structure(len(setup), len(action))
         self.assertGreater(score, 0.0)
 
     def test_score_structure_zero_setup(self) -> None:
@@ -1158,15 +1119,19 @@ class ScoreStructureTestCase(unittest.TestCase):
         setup = Algorithm([])
         action = Algorithm.parse_moves('U')
 
-        score = score_structure(setup, action)
+        score = score_structure(len(setup), len(action))
         self.assertEqual(score, 0.0)
+        # [, U] = U U' would compress, to nothing meaningful
+        self.assertEqual(
+            score_structure(len(setup), len(action), is_commutator=True), 0.0,
+        )
 
     def test_score_structure_zero_action(self) -> None:
         """Test score with zero-length action."""
         setup = Algorithm.parse_moves('R')
         action = Algorithm([])
 
-        score = score_structure(setup, action)
+        score = score_structure(len(setup), len(action))
         self.assertEqual(score, 0.0)
 
     def test_score_structure_both_zero(self) -> None:
@@ -1174,7 +1139,7 @@ class ScoreStructureTestCase(unittest.TestCase):
         setup = Algorithm([])
         action = Algorithm([])
 
-        score = score_structure(setup, action)
+        score = score_structure(len(setup), len(action))
         self.assertEqual(score, 0.0)
 
     def test_score_structure_longer_action_better(self) -> None:
@@ -1183,8 +1148,8 @@ class ScoreStructureTestCase(unittest.TestCase):
         action1 = Algorithm.parse_moves('U')
         action2 = Algorithm.parse_moves('U F D')
 
-        score1 = score_structure(setup, action1)
-        score2 = score_structure(setup, action2)
+        score1 = score_structure(len(setup), len(action1))
+        score2 = score_structure(len(setup), len(action2))
 
         self.assertGreater(score2, score1)
 
@@ -1198,8 +1163,8 @@ class ScoreStructureTestCase(unittest.TestCase):
         setup2 = Algorithm.parse_moves('R U F D')
         action2 = Algorithm.parse_moves('L')
 
-        score1 = score_structure(setup1, action1)
-        score2 = score_structure(setup2, action2)
+        score1 = score_structure(len(setup1), len(action1))
+        score2 = score_structure(len(setup2), len(action2))
 
         # Shorter setup with longer action should score better
         self.assertGreater(score1, score2)
@@ -1215,8 +1180,10 @@ class ScoreStructureTestCase(unittest.TestCase):
         setup = Algorithm.parse_moves('R')
         action = Algorithm.parse_moves('U')
 
-        conj_score = score_structure(setup, action)
-        comm_score = score_structure(setup, action, is_commutator=True)
+        conj_score = score_structure(len(setup), len(action))
+        comm_score = score_structure(
+            len(setup), len(action), is_commutator=True,
+        )
 
         self.assertGreater(comm_score, conj_score)
 
@@ -1233,7 +1200,7 @@ class ScoreStructureTestCase(unittest.TestCase):
         # Manually compute expected score
         # compression_ratio = 0.5 (always for commutators)
         expected = 0.5 * 0.2 * 1.0 * 100
-        score = score_structure(setup, action, is_commutator=True)
+        score = score_structure(len(setup), len(action), is_commutator=True)
 
         self.assertAlmostEqual(score, expected)
 
@@ -1247,11 +1214,11 @@ class ScoreStructureTestCase(unittest.TestCase):
         longer_action = Algorithm.parse_moves('F D B L')  # [2,4]
 
         pure_score = score_structure(
-            setup, pure_action,
+            len(setup), len(pure_action),
             is_commutator=True, is_pure=True,
         )
         longer_score = score_structure(
-            setup, longer_action,
+            len(setup), len(longer_action),
             is_commutator=True,
         )
 
@@ -1262,72 +1229,55 @@ class ScoreStructureTestCase(unittest.TestCase):
         setup = Algorithm.parse_moves('R U')
         action = Algorithm.parse_moves('F D')
 
-        base = score_structure(setup, action)
-        with_pure = score_structure(setup, action, is_pure=True)
+        base = score_structure(len(setup), len(action))
+        with_pure = score_structure(len(setup), len(action), is_pure=True)
 
         self.assertAlmostEqual(base, with_pure)
 
 
-class IsInverseAtTestCase(unittest.TestCase):
-    """Test inverse checking at position."""
+class MoveIndexTestCase(unittest.TestCase):
+    """Test the move index used by the structure search."""
 
-    def test_is_inverse_at_basic(self) -> None:
-        """Test basic inverse detection."""
-        algo = Algorithm.parse_moves("R U U' R'")
-        pattern = Algorithm.parse_moves('R')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
+    def test_build_move_index(self) -> None:
+        """Test moves, inverses and positions of the index."""
+        index = build_move_index(Algorithm.parse_moves("R U2 R' U'"))
 
-        # R' should appear at position 3
-        self.assertTrue(is_inverse_at(algo, 3, pattern, cache))
+        self.assertEqual(index.moves, ['R', 'U2', "R'", "U'"])
+        self.assertEqual(index.inverses, ["R'", 'U2', 'R', 'U'])
+        self.assertEqual(
+            index.positions, {'R': [0], 'U2': [1], "R'": [2], "U'": [3]},
+        )
 
-    def test_is_inverse_at_not_inverse(self) -> None:
-        """Test when pattern is not inverse at position."""
-        algo = Algorithm.parse_moves('R U F D')
-        pattern = Algorithm.parse_moves('R')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
+    def test_build_move_index_repeated_moves(self) -> None:
+        """Test that positions list every occurrence in order."""
+        index = build_move_index(Algorithm.parse_moves("R U R U R'"))
 
-        # U is not R' at position 1
-        self.assertFalse(is_inverse_at(algo, 1, pattern, cache))
+        self.assertEqual(index.positions['R'], [0, 2])
+        self.assertEqual(index.positions['U'], [1, 3])
 
-    def test_is_inverse_at_out_of_bounds(self) -> None:
-        """Test inverse detection when position is out of bounds."""
-        algo = Algorithm.parse_moves('R U')
-        pattern = Algorithm.parse_moves('R U F')
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
+    def test_build_move_index_empty(self) -> None:
+        """Test the index of an empty algorithm."""
+        index = build_move_index(Algorithm())
 
-        # Not enough space for 3-move inverse
-        self.assertFalse(is_inverse_at(algo, 0, pattern, cache))
+        self.assertEqual(index.moves, [])
+        self.assertEqual(index.positions, {})
 
-    def test_is_inverse_at_with_cache(self) -> None:
-        """Test inverse detection with caching."""
-        # Create an algorithm where we can find the inverse
-        # Pattern: R U, Inverse: U' R'
-        # Algorithm: R U U' R' (pattern followed by its inverse)
-        algo = Algorithm.parse_moves("R U U' R'")
-        pattern = Algorithm.parse_moves('R U')
+    def test_inverse_at(self) -> None:
+        """Test the inverse of a sub-sequence."""
+        index = build_move_index(Algorithm.parse_moves('R U F D'))
 
-        inverse_cache: BoundedCache[str, Algorithm] = BoundedCache(10)
+        self.assertEqual(inverse_at(index, 0, 2), ["U'", "R'"])
+        self.assertEqual(inverse_at(index, 1, 3), ["D'", "F'", "U'"])
 
-        # First call should populate cache
-        # Inverse of "R U" is "U' R'" at position 2
-        result = is_inverse_at(algo, 2, pattern, inverse_cache)
-        self.assertTrue(result)
+    def test_inverse_at_matches_inverse_sequence(self) -> None:
+        """Test that inverse_at agrees with inverse_sequence."""
+        algo = Algorithm.parse_moves("R U2 M' x Rw' . F")
+        index = build_move_index(algo)
 
-        # Cache should be populated
-        self.assertGreater(len(inverse_cache), 0)
-
-        # Second call should use cache
-        result2 = is_inverse_at(algo, 2, pattern, inverse_cache)
-        self.assertTrue(result2)
-
-    def test_is_inverse_at_empty_pattern(self) -> None:
-        """Test inverse detection with empty pattern."""
-        algo = Algorithm.parse_moves('R U')
-        pattern = Algorithm([])
-        cache: BoundedCache[str, Algorithm] = BoundedCache(10)
-
-        # Empty pattern has zero length, should match at position 0
-        self.assertTrue(is_inverse_at(algo, 0, pattern, cache))
+        self.assertEqual(
+            inverse_at(index, 0, len(algo)),
+            [move.data for move in inverse_sequence(algo)],
+        )
 
 
 class EfficiencyRatingTestCase(unittest.TestCase):
@@ -1367,9 +1317,35 @@ class EfficiencyRatingTestCase(unittest.TestCase):
         rating = calculate_efficiency_rating(0, 0, 15.0, 4)
         self.assertEqual(rating, 'Poor')
 
+    def test_efficiency_rating_on_the_thresholds(self) -> None:
+        """Test that each rating includes its thresholds."""
+        excellent = round(EFFICIENCY_EXCELLENT_RATIO * 100)
+        good = round(EFFICIENCY_GOOD_RATIO * 100)
+        poor_avg = EFFICIENCY_FAIR_AVG_MOVES + 1
+        for efficient, avg_moves, expected in (
+                (excellent, EFFICIENCY_EXCELLENT_AVG_MOVES, 'Excellent'),
+                (excellent - 1, EFFICIENCY_EXCELLENT_AVG_MOVES, 'Good'),
+                (good, poor_avg, 'Good'),
+                (good - 1, poor_avg, 'Poor'),
+                (0, EFFICIENCY_GOOD_AVG_MOVES, 'Good'),
+                (0, EFFICIENCY_FAIR_AVG_MOVES, 'Fair'),
+                (0, poor_avg, 'Poor'),
+        ):
+            with self.subTest(efficient=efficient, avg_moves=avg_moves):
+                self.assertEqual(
+                    calculate_efficiency_rating(efficient, 0, avg_moves, 100),
+                    expected,
+                )
+
 
 class DetectConjugateEdgeCasesTestCase(unittest.TestCase):
     """Test edge cases in conjugate detection."""
+
+    def test_nothing_between_is_no_structure(self) -> None:
+        """Test that a move and its inverse hold no action."""
+        algo = Algorithm.parse_moves("R R'")
+
+        self.assertEqual(detect_structures(algo, min_score=0), [])
 
     def test_detect_conjugate_early_termination(self) -> None:
         """Test early termination with very high score."""
@@ -1395,6 +1371,42 @@ class DetectConjugateEdgeCasesTestCase(unittest.TestCase):
 class DetectCommutatorEdgeCasesTestCase(unittest.TestCase):
     """Test edge cases in commutator detection."""
 
+    def test_nothing_between_is_no_commutator(self) -> None:
+        """Test that a move and its inverse hold no B part."""
+        for moves in ("R R'", "R R' U R'"):
+            with self.subTest(moves=moves):
+                index = build_move_index(Algorithm.parse_moves(moves))
+
+                self.assertIsNone(find_commutator(index, 0, 2))
+
+    def test_max_part_length_excluded_above(self) -> None:
+        """Test that a commutator [R U, F D] needs two moves allowed."""
+        index = build_move_index(Algorithm.parse_moves("R U F D U' R' D' F'"))
+
+        self.assertIsNone(find_commutator(index, 0, 1))
+        self.assertIsNotNone(find_commutator(index, 0, 2))
+
+    def test_first_part_longer_than_the_second(self) -> None:
+        """Test that [R U F, D] is found, with less than three times A."""
+        index = build_move_index(Algorithm.parse_moves("R U F D F' U' R' D'"))
+
+        found = find_commutator(index, 0, 3)
+
+        if found is None:
+            self.fail('The commutator should be found')
+        self.assertEqual((found.setup_len, found.action_len), (3, 1))
+
+    def test_shortest_parts_win_on_equal_scores(self) -> None:
+        """Test that B weighs fully from 10 moves, whatever the A part."""
+        # Half turns: every A and every B give a commutator
+        index = build_move_index(Algorithm.parse_moves('(R2)60'))
+
+        found = find_commutator(index, 0, 5)
+
+        if found is None:
+            self.fail('A commutator should be found')
+        self.assertEqual((found.setup_len, found.action_len), (1, 10))
+
     def test_detect_commutator_max_part_length(self) -> None:
         """Test commutator detection with max part length constraint."""
         algo = Algorithm.parse_moves("R U F R' U' F'")
@@ -1413,6 +1425,75 @@ class DetectCommutatorEdgeCasesTestCase(unittest.TestCase):
 
         # Should find both commutators efficiently
         self.assertGreaterEqual(len(structures), 1)
+
+
+class NestedLevelsTestCase(unittest.TestCase):
+    """Test the count and the depth of nested structures, level by level."""
+
+    # [D: [F: [R, U]] L], three levels of one structure each
+    CHAIN = "D F R U R' U' F' L D'"
+
+    def nested_structures(self) -> dict[str, list[Structure]]:
+        """
+        Nest the three levels of CHAIN in the setup, or in the action.
+
+        Returns:
+            The structure holding them, by the part which does.
+
+        """
+        chain = Algorithm.parse_moves(self.CHAIN)
+        move = Algorithm.parse_moves('B')
+        return {
+            part: [
+                Structure(
+                    type='conjugate',
+                    setup=setup,
+                    action=action,
+                    start=0,
+                    end=len(setup) * 2 + len(action),
+                    score=10.0,
+                    classification='nested',
+                ),
+            ]
+            for part, setup, action in (
+                ('setup', chain, move), ('action', move, chain),
+            )
+        }
+
+    def test_count_stops_at_the_depth_asked(self) -> None:
+        """Each level allowed adds its structure, with its type."""
+        for part, structures in self.nested_structures().items():
+            for max_depth, expected in (
+                    (0, (1, 1, 0)),
+                    (1, (2, 2, 0)),
+                    (2, (3, 3, 0)),
+                    (3, (4, 3, 1)),
+                    (10, (4, 3, 1)),
+            ):
+                with self.subTest(part=part, max_depth=max_depth):
+                    self.assertEqual(
+                        count_all_structures(structures, max_depth),
+                        expected,
+                    )
+
+    def test_depth_stops_at_the_depth_asked(self) -> None:
+        """Each level allowed adds one to the depth."""
+        for part, structures in self.nested_structures().items():
+            for max_depth, expected in (
+                    (0, (1, 0)), (1, (2, 1)), (2, (3, 1)),
+                    (3, (4, 1)), (10, (4, 1)),
+            ):
+                with self.subTest(part=part, max_depth=max_depth):
+                    self.assertEqual(
+                        calculate_nesting_depth(
+                            structures, max_depth=max_depth,
+                        ),
+                        expected,
+                    )
+
+    def test_no_structure_has_no_depth(self) -> None:
+        """Nothing to search, even where the search stops."""
+        self.assertEqual(calculate_nesting_depth([], max_depth=0), (0, 0))
 
 
 class CountAllStructuresTestCase(unittest.TestCase):
@@ -1579,6 +1660,84 @@ class ComputeStructureAdditionalTestCase(unittest.TestCase):
             self.assertLess(struct.coverage_ratio, 1.0)
             self.assertGreater(struct.uncovered_moves, 0)
 
+    def test_compute_structure_exact_statistics(self) -> None:
+        """
+        Test every statistic over two disjoint structures.
+
+        A free move stands before each structure, and nothing is equal
+        between the two: a sum, a product or a position taken for a mean
+        or a length gives another value.
+        """
+        algo = Algorithm.parse_moves("D F R U R' U' F' B R U F U U' R' U' F'")
+
+        struct = compute_structure(algo)
+        conjugate, commutator = struct.structures
+
+        self.assertEqual(struct.compressed, 'D [F: [R, U]] B [R U, F U]')
+        self.assertEqual((conjugate.start, conjugate.end), (1, 7))
+        self.assertEqual((commutator.start, commutator.end), (8, 16))
+
+        # The scores depend on the calibration, their mean does not
+        self.assertNotEqual(conjugate.score, commutator.score)
+        self.assertAlmostEqual(
+            struct.average_structure_score,
+            (conjugate.score + commutator.score) / 2,
+        )
+        self.assertEqual(
+            struct.best_structure_score,
+            max(conjugate.score, commutator.score),
+        )
+
+        # Setups F and R U, actions R U R' U' and F U
+        self.assertEqual(struct.shortest_setup_length, 1)
+        self.assertEqual(struct.longest_setup_length, 2)
+        self.assertEqual(struct.average_setup_length, 1.5)
+        self.assertEqual(struct.shortest_action_length, 2)
+        self.assertEqual(struct.longest_action_length, 4)
+        self.assertEqual(struct.average_action_length, 3.0)
+
+        # 6 and 8 moves out of 16
+        self.assertEqual(struct.average_move_count, 7.0)
+        self.assertEqual(struct.coverage_ratio, 14 / 16)
+        self.assertEqual(struct.uncovered_moves, 2)
+
+        self.assertEqual(struct.nested_conjugate_count, 1)
+        self.assertEqual(struct.simple_conjugate_count, 0)
+        self.assertEqual(struct.pure_commutator_count, 1)
+        self.assertEqual(struct.a9_commutator_count, 0)
+        # U U' between F U and its setup undone
+        self.assertEqual(struct.structures_with_cancellations, 1)
+
+        # 26 characters written for 38
+        self.assertEqual(struct.compressed_notation_char_length, 26)
+        self.assertAlmostEqual(struct.compression_ratio, 1 - 26 / 38)
+
+    def test_simple_conjugates_counted(self) -> None:
+        """Test that two conjugates of short setup are both counted."""
+        algo = Algorithm.parse_moves("D F U D2 B F' R2 L F2 D B2 L' U'")
+
+        struct = compute_structure(algo)
+
+        self.assertEqual(
+            struct.compressed, "D [F: U D2 B] R2 [L: F2 D B2] U'",
+        )
+        self.assertEqual(struct.simple_conjugate_count, 2)
+        self.assertEqual(struct.nested_conjugate_count, 0)
+
+    def test_no_structure_has_no_statistics(self) -> None:
+        """Test that every statistic of no structure is 0, unrated."""
+        stats = compute_structure_stats([])
+
+        self.assertEqual(set(stats[:-1]), {0})
+        self.assertEqual(stats.efficiency_rating, 'N/A')
+
+    def test_empty_algorithm_is_not_covered(self) -> None:
+        """Test that nothing is covered of an algorithm without moves."""
+        struct = compute_structure(Algorithm.parse_moves(''))
+
+        self.assertEqual(struct.coverage_ratio, 0.0)
+        self.assertEqual(struct.compression_ratio, 0.0)
+
     def test_compute_structure_multiple_structures_stats(self) -> None:
         """Test statistics with multiple structures."""
         algo = Algorithm.parse_moves("R U R' U' F D F' D'")
@@ -1657,28 +1816,21 @@ class ClassificationIntegrationTestCase(unittest.TestCase):
                 self.assertIn(struct.efficiency_rating, expected_ratings)
 
 
-class NestingDepthGuardTestCase(unittest.TestCase):
-    """Test that classify_conjugate has a recursion depth guard."""
+class NestedConjugateTestCase(unittest.TestCase):
+    """Test the structures nested in a conjugate."""
 
-    def test_classify_conjugate_respects_max_depth(self) -> None:
-        """At max depth, classify_conjugate skips nested detection."""
+    def test_classify_conjugate_timed_action(self) -> None:
+        """A timed action is untimed before the nested search."""
         setup = Algorithm.parse_moves('F')
-        # Action contains a commutator [R, U] — normally classified 'nested'
-        action = Algorithm.parse_moves("R U R' U'")
+        action = Algorithm.parse_moves("R U R' U'").transform(time_moves(150))
 
-        # At depth 0, should detect nested structure
-        normal = classify_conjugate(setup, action, nesting_depth=0)
-        self.assertEqual(normal, 'nested')
+        self.assertTrue(action.has_times)
+        self.assertEqual(classify_conjugate(setup, action), 'nested')
 
-        # At max depth, should skip nested detection and fall through
-        capped = classify_conjugate(setup, action, nesting_depth=10)
-        self.assertEqual(capped, 'simple')
-
-    def test_classify_conjugate_depth_propagates(self) -> None:
-        """Depth propagates through detect_structures → detect_conjugate."""
-        # F [R [U, D] R'] F' — nested conjugate containing a commutator
+    def test_nested_conjugate_is_detected(self) -> None:
+        """A conjugate holding a commutator is detected."""
+        # F [R [U, D] R'] F' - nested conjugate containing a commutator
         algo = Algorithm.parse_moves("F R U D U' D' R' F'")
-        # Should detect structures at default depth without error
         structures = detect_structures(algo, min_score=0)
         self.assertGreaterEqual(len(structures), 1)
 
@@ -1772,11 +1924,7 @@ class CompressRecursiveDirectTestCase(unittest.TestCase):
         algo = Algorithm.parse_moves("F R U R' U' F'")
         structures = detect_structures(algo, min_score=0)
 
-        # Call without structure_cache (default None)
-        result = compress_recursive(algo, structures, 0)
-
-        self.assertIn('[', result)
-        self.assertIn(']', result)
+        self.assertEqual(compress_recursive(algo, structures), '[F: [R, U]]')
 
 
 class SetupSubStructureTestCase(unittest.TestCase):
@@ -1869,9 +2017,12 @@ class OverlappingStructuresTestCase(unittest.TestCase):
         )
 
         # Compress with overlapping structures - s2 should be filtered out
-        result = compress(algo, structures=[s1, s2, s3])
-
-        self.assertIn('[', result)
+        for structures in ([s1, s2, s3], [s3, s2, s1]):
+            with self.subTest(starts=[s.start for s in structures]):
+                self.assertEqual(
+                    compress(algo, structures=structures),
+                    '[R, U] [F, D]',
+                )
 
 
 class CompressRecursiveCacheHitTestCase(unittest.TestCase):
@@ -1897,7 +2048,7 @@ class CompressRecursiveCacheHitTestCase(unittest.TestCase):
 
 
 class CommutatorScoreBranchTestCase(unittest.TestCase):
-    """Test the score comparison branch in detect_commutator."""
+    """Test the score comparison branch in find_commutator."""
 
     def test_commutator_score_comparison(self) -> None:
         """Test that lower-scoring commutators don't replace higher ones."""
@@ -1911,9 +2062,9 @@ class CommutatorScoreBranchTestCase(unittest.TestCase):
         self.assertEqual(len(structures), 1)
         self.assertEqual(structures[0].type, 'commutator')
 
-    def test_detect_commutator_returns_best_score_not_last(self) -> None:
+    def test_find_commutator_returns_best_score_not_last(self) -> None:
         """
-        Test that detect_commutator keeps the highest-scoring match,
+        Test that find_commutator keeps the highest-scoring match,
         not the last one found.
 
         R U R U R U U' R' U' R' U' R' has two valid commutators at position 0:
@@ -1926,12 +2077,11 @@ class CommutatorScoreBranchTestCase(unittest.TestCase):
         returning score=5.
         """
         algo = Algorithm.parse_moves("R U R U R U U' R' U' R' U' R'")
-        cache: BoundedCache[str, Algorithm] = BoundedCache(100)
-        result = detect_commutator(algo, 0, max_part_len=4, inverse_cache=cache)
+        result = find_commutator(build_move_index(algo), 0, max_part_len=4)
 
         self.assertIsNotNone(result)
-        assert result is not None  # noqa: S101
-        self.assertEqual(len(result.setup), 2)
+        assert result is not None  # ruff: ignore[assert]
+        self.assertEqual(result.setup_len, 2)
         self.assertGreater(result.score, 15.0)
 
 
@@ -1939,11 +2089,203 @@ class CommutatorOnlyBranchTestCase(unittest.TestCase):
     """Tests for the commutator-only branch in detect_structures."""
 
     def test_commutator_only_when_conjugate_absent(self) -> None:
-        """When detect_conjugate returns None, commutator is used as best."""
+        """When find_conjugate returns None, commutator is used as best."""
         algo = Algorithm.parse_moves("R U R' U'")
 
-        with patch('cubing_algs.structure.detect_conjugate', return_value=None):
+        with patch('cubing_algs.structure.find_conjugate', return_value=None):
             structures = detect_structures(algo, min_score=0)
 
         self.assertEqual(len(structures), 1)
         self.assertEqual(structures[0].type, 'commutator')
+
+
+# MoveIndex is typed with lists, which a UserList is not
+# ruff: ignore[subclass-builtin]
+class CountingList(list[str]):
+    """Moves of an index, counting those the search reads."""
+
+    read = 0
+
+    def __getitem__(self, key: Any) -> Any:  # ruff: ignore[any-type]
+        """
+        Read one move, or a slice of them, and count them.
+
+        Returns:
+            What the list holds there.
+
+        """
+        item = super().__getitem__(key)
+        CountingList.read += len(item) if isinstance(key, slice) else 1
+        return item
+
+
+def count_moves_read(algo: Algorithm) -> int:
+    """
+    Count the moves the structure analysis of an algorithm reads.
+
+    Args:
+        algo: The algorithm to analyse, which must hold a structure.
+
+    Returns:
+        The moves read in the indexes of the algorithm and of its parts.
+
+    Raises:
+        AssertionError: If no structure is found.
+
+    """
+    def counting_index(algo: Algorithm) -> MoveIndex:
+        index = build_move_index(algo)
+        return index._replace(
+            moves=CountingList(index.moves),
+            inverses=CountingList(index.inverses),
+        )
+
+    CountingList.read = 0
+    with patch('cubing_algs.structure.build_move_index', counting_index):
+        if not algo.structure.total_structures:
+            msg = 'No structure found'
+            raise AssertionError(msg)
+
+    return CountingList.read
+
+
+class SearchBoundTestCase(unittest.TestCase):
+    """The search of a position stops where no better score can follow."""
+
+    def test_long_algorithms_are_analysed_in_linear_time(self) -> None:
+        """
+        Twice the moves take about twice the work, not four times.
+
+        The work is counted, not timed: a loaded machine or the coverage
+        tracer changes the seconds, never the moves read. They double here,
+        and grow by 3.9 at least on one of the two algorithms once
+        MAX_ACTION_LENGTH no longer bounds the conjugates, or the
+        commutators.
+        """
+        # 2,000 then 4,000 moves, far beyond the longest action
+        for moves, repeat in (("R U R' U'", 500), ('R2 U2', 1000)):
+            with self.subTest(moves=moves):
+                short, long = (
+                    count_moves_read(
+                        Algorithm.parse_moves(f'{moves} ' * times),
+                    )
+                    for times in (repeat, repeat * 2)
+                )
+
+                self.assertGreater(short, 0)
+                self.assertLess(long / short, 2.75)
+
+    def test_no_better_score_past_the_full_score_length(self) -> None:
+        """Past that length, a longer action never scores higher."""
+        for is_commutator in (True, False):
+            for setup_len in range(1, MAX_SETUP_LENGTH + 1):
+                with self.subTest(
+                        is_commutator=is_commutator, setup_len=setup_len,
+                ):
+                    scores = [
+                        score_structure(
+                            setup_len, action_len,
+                            is_commutator=is_commutator,
+                        )
+                        for action_len in range(
+                            full_score_action_length(setup_len),
+                            MAX_ACTION_LENGTH + 1,
+                        )
+                    ]
+
+                    self.assertEqual(scores, sorted(scores, reverse=True))
+
+    def test_repeated_half_turns_cost_a_bounded_work(self) -> None:
+        """
+        The moves read for each move stay few on the costliest shape.
+
+        A half turn is its own inverse: A' is found everywhere, B' almost
+        never, and each trial compares the whole of B. The search reads
+        2,800 moves per move here, and 36,000 with actions of 360 moves.
+        """
+        algo = Algorithm.parse_moves('((R2)40 B)24')
+
+        self.assertLess(count_moves_read(algo) / len(algo), 5000)
+
+    def test_conjugates_lost_to_the_longest_action(self) -> None:
+        """
+        From a setup of 4 moves, the bound leaves good conjugates out.
+
+        With a shorter setup, a conjugate past the bound scores under the
+        minimum of long algorithms: nothing is lost.
+        """
+        self.assertEqual(
+            [
+                setup_len
+                for setup_len in range(1, MAX_SETUP_LENGTH + 1)
+                if score_structure(
+                    setup_len, MAX_ACTION_LENGTH + 1,
+                ) >= LONG_ALGO_MIN_SCORE
+            ],
+            list(range(4, MAX_SETUP_LENGTH + 1)),
+        )
+
+    def test_longest_conjugate_action(self) -> None:
+        """Past the bound, the conjugate is no longer detected."""
+        setup = Algorithm.parse_moves('R U F L')
+        for action_len, expected in (
+                (MAX_ACTION_LENGTH, [(4, MAX_ACTION_LENGTH)]),
+                (MAX_ACTION_LENGTH + 1, []),
+        ):
+            with self.subTest(action_len=action_len):
+                action = ' '.join(('D', 'B')[i % 2] for i in range(action_len))
+                algo = Algorithm.parse_moves(
+                    f'{setup} {action} {inverse_sequence(setup)}',
+                )
+
+                self.assertEqual(
+                    [
+                        (len(s.setup), len(s.action))
+                        for s in detect_structures(algo)
+                    ],
+                    expected,
+                )
+
+    def test_longest_commutator_action(self) -> None:
+        """Past the bound, a shorter conjugate stands for the commutator."""
+        for action_len, expected in (
+                (MAX_ACTION_LENGTH, ['commutator']),
+                (MAX_ACTION_LENGTH + 1, ['conjugate']),
+        ):
+            with self.subTest(action_len=action_len):
+                action = Algorithm.parse_moves(
+                    ' '.join(('U', 'D')[i % 2] for i in range(action_len)),
+                )
+                algo = Algorithm.parse_moves(
+                    f"R {action} R' {inverse_sequence(action)}",
+                )
+
+                self.assertEqual(
+                    [s.type for s in detect_structures(algo)],
+                    expected,
+                )
+
+
+class GoldenStructureTestCase(unittest.TestCase):
+    """Every analysis matches the search the module was rewritten from."""
+
+    def test_golden_structures(self) -> None:
+        """Compressed notation, counts and structures are unchanged."""
+        for moves, expected in GOLDEN.items():
+            with self.subTest(moves=moves):
+                data = compute_structure(Algorithm.parse_moves(moves))
+
+                self.assertEqual(data.compressed, expected['compressed'])
+                for count in COUNTS:
+                    self.assertEqual(getattr(data, count), expected[count])
+                self.assertEqual(
+                    [
+                        [
+                            s.type, s.start, s.end, str(s.setup),
+                            str(s.action), s.score, s.classification,
+                            s.has_cancellations, s.is_pure,
+                        ]
+                        for s in data.structures
+                    ],
+                    expected['structures'],
+                )

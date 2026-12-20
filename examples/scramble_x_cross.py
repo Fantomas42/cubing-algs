@@ -1,4 +1,4 @@
-# ruff: noqa: T201
+# ruff: file-ignore[print]
 """
 Example usage of scramble_x_cross() function.
 
@@ -155,7 +155,8 @@ def main() -> None:
     """Run the x-cross scramble demo."""
     args = parse_args()
 
-    rng = Random(args.seed)  # noqa: S311
+    # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    rng = Random(args.seed)
 
     cross_name = CROSS_NAMES.get(len(args.slots), 'x-cross')
     section(

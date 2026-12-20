@@ -2,14 +2,17 @@
 import unittest
 from typing import TYPE_CHECKING
 from typing import cast
+from unittest import mock
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import get_collection
 from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
 from cubing_algs.constants import SOLVED_EP
+from cubing_algs.extensions.rotate import rotate_moves
 from cubing_algs.impacts import CycleAnalysis
 from cubing_algs.impacts import DistanceMetrics
 from cubing_algs.impacts import ImpactData
@@ -27,9 +30,11 @@ from cubing_algs.impacts import compute_manhattan_distance
 from cubing_algs.impacts import compute_opposite_face_manhattan_distance
 from cubing_algs.impacts import compute_qtm_distance
 from cubing_algs.impacts import detect_symmetry
+from cubing_algs.impacts import facelet_position
 from cubing_algs.impacts import parse_facelet_position
 from cubing_algs.impacts import positions_on_adjacent_corners
 from cubing_algs.parsing import parse_moves
+from cubing_algs.transform import degrip
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:
@@ -265,6 +270,38 @@ class TestImpactData(unittest.TestCase):
         self.assertEqual(impact_data.facelets_face_mobility['U'], 1)
         self.assertEqual(impact_data.cubies_corners_moved, 2)
         self.assertEqual(impact_data.cubies_complexity_score, 7)
+
+
+class TestFaceletPosition(unittest.TestCase):
+    """Test the parsing of facelet positions."""
+
+    def test_position_on_3x3x3(self) -> None:
+        """Last facelet of the R face, which comes second."""
+        position = facelet_position(17, 3)
+
+        self.assertEqual(position.face_index, 1)
+        self.assertEqual(position.face_name, 'R')
+        self.assertEqual(position.face_position, 8)
+        self.assertEqual((position.row, position.col), (2, 2))
+        self.assertEqual(position.original, 17)
+
+    def test_position_on_4x4x4(self) -> None:
+        """Rows and columns follow the cube size."""
+        position = facelet_position(16 + 6, 4)
+
+        self.assertEqual(position.face_name, 'R')
+        self.assertEqual((position.row, position.col), (1, 2))
+
+    def test_parse_facelet_position_uses_cube_size(self) -> None:
+        """parse_facelet_position reads the size from the cube."""
+        for size in (2, 3, 5):
+            cube = VCube(size=size)
+            with self.subTest(size=size):
+                for index in range(6 * size * size):
+                    self.assertEqual(
+                        parse_facelet_position(index, cube),
+                        facelet_position(index, size),
+                    )
 
 
 class TestComputeFaceImpact(unittest.TestCase):
@@ -586,7 +623,8 @@ class TestComputeOppositeFaceManhattanDistance(unittest.TestCase):
                 )
 
 
-class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestComputeQTMDistance(unittest.TestCase):
     """Test the compute_qtm_distance function."""
 
     def setUp(self) -> None:
@@ -815,7 +853,7 @@ class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
 
         # Edge on U face to edge on D face (opposite faces)
         distance = compute_qtm_distance(1, 28, self.cube)
-        self.assertEqual(distance, 2)
+        self.assertEqual(distance, 4)
 
         # Edge on L face to edge on R face (opposite faces)
         distance = compute_qtm_distance(37, 10, self.cube)
@@ -1169,12 +1207,12 @@ class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
         Edge positions: 1, 3, 5, 7 (relative to face start)
 
         Geometric reasoning for opposite faces:
-        - Aligned edges (same relative position): 2 QTM
-          Example: U edge 1 → D edge 1 (both top edge in their orientation)
+        - Aligned edges (on the same side of the cube): 2 QTM
+          Example: U edge 1 → D edge 7 (both on the B side, by B2)
         - 90° rotated: 3 QTM
-          Example: U edge 1 → D edge 3 (requires rotation + flip)
-        - 180° rotated (fully opposite): 4 QTM
-          Example: U edge 1 → D edge 7 (opposite edge)
+          Example: U edge 1 → D edge 3 (B2, then a quarter turn of D)
+        - 180° rotated (on opposite sides): 4 QTM
+          Example: U edge 1 → D edge 1 (B2, then D2)
 
         Cube physics constraint: Edges can only move to edge positions.
         """
@@ -1187,10 +1225,11 @@ class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
             (3, 30, 2), (30, 3, 2),  # left to left
             (5, 32, 2), (32, 5, 2),  # right to right
 
-            (1, 28, 2), (28, 1, 2),  # top to top
-            (7, 34, 2), (34, 7, 2),  # bottom to bottom
-            (3, 32, 2), (32, 3, 2),  # left to right
-            (5, 30, 2), (30, 5, 2),  # right to left
+            # 180° rotated positions (4 QTM)
+            (1, 28, 4), (28, 1, 4),  # top to top
+            (7, 34, 4), (34, 7, 4),  # bottom to bottom
+            (3, 32, 4), (32, 3, 4),  # left to right
+            (5, 30, 4), (30, 5, 4),  # right to left
 
             # 90° rotated positions (3 QTM)
             (1, 30, 3), (30, 1, 3),  # top to left
@@ -1212,10 +1251,11 @@ class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
             (12, 41, 2), (41, 12, 2),
             (14, 39, 2), (39, 14, 2),
 
-            (10, 43, 2), (43, 10, 2),
-            (16, 37, 2), (37, 16, 2),
-            (12, 39, 2), (39, 12, 2),
-            (14, 41, 2), (41, 14, 2),
+            # 180° rotated positions (4 QTM)
+            (10, 43, 4), (43, 10, 4),
+            (16, 37, 4), (37, 16, 4),
+            (12, 39, 4), (39, 12, 4),
+            (14, 41, 4), (41, 14, 4),
 
             # 90° rotated positions (3 QTM)
             (10, 39, 3), (39, 10, 3),
@@ -1237,10 +1277,11 @@ class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
             (21, 50, 2), (50, 21, 2),
             (23, 48, 2), (48, 23, 2),
 
-            (19, 52, 2), (52, 19, 2),
-            (25, 46, 2), (46, 25, 2),
-            (21, 48, 2), (48, 21, 2),
-            (23, 50, 2), (50, 23, 2),
+            # 180° rotated positions (4 QTM)
+            (19, 52, 4), (52, 19, 4),
+            (25, 46, 4), (46, 25, 4),
+            (21, 48, 4), (48, 21, 4),
+            (23, 50, 4), (50, 23, 4),
 
             # 90° rotated positions (3 QTM)
             (19, 48, 3), (48, 19, 3),
@@ -2061,6 +2102,82 @@ class TestComputeQTMDistance(unittest.TestCase):  # noqa: PLR0904
                 )
 
 
+class TestComputeQTMDistanceShortestPath(unittest.TestCase):
+    """Check the distances against the paths the moves really take."""
+
+    @staticmethod
+    def list_steps() -> dict[int, list[tuple[int, int]]]:
+        """
+        List where one move takes each facelet, and its cost.
+
+        A quarter turn of a face costs 1, of a slice 2.
+
+        Returns:
+            The (destination, cost) pairs of each facelet.
+
+        """
+        positions = ''.join(chr(ord('0') + index) for index in range(54))
+        steps: dict[int, list[tuple[int, int]]] = {
+            index: [] for index in range(54)
+        }
+
+        for faces, cost in (('URFDLB', 1), ('MES', 2)):
+            for face in faces:
+                for move in (face, f"{ face }'"):
+                    moved = rotate_moves(positions, move)
+                    for final, orig in enumerate(moved):
+                        steps[positions.index(orig)].append((final, cost))
+
+        return steps
+
+    @staticmethod
+    def compute_shortest_paths(
+            steps: dict[int, list[tuple[int, int]]],
+            start: int,
+    ) -> dict[int, int]:
+        """
+        Compute the cheapest path from a facelet to all it can reach.
+
+        Returns:
+            The cost of the cheapest path to each reachable facelet.
+
+        """
+        costs = {start: 0}
+        queue = [start]
+
+        while queue:
+            position = queue.pop()
+            for final, cost in steps[position]:
+                total = costs[position] + cost
+                if total < costs.get(final, total + 1):
+                    costs[final] = total
+                    queue.append(final)
+
+        return costs
+
+    def test_every_reachable_pair(self) -> None:
+        """Test that each distance is the one of the shortest path."""
+        cube = VCube()
+        steps = self.list_steps()
+        pairs = 0
+
+        for orig in range(54):
+            expected = self.compute_shortest_paths(steps, orig)
+            pairs += len(expected)
+
+            with self.subTest(orig=orig):
+                self.assertEqual(
+                    {
+                        final: compute_qtm_distance(orig, final, cube)
+                        for final in expected
+                    },
+                    expected,
+                )
+
+        # 24 corner, 24 edge and 6 center facelets, each among its own
+        self.assertEqual(pairs, 24 * 24 + 24 * 24 + 6 * 6)
+
+
 class TestRotationOnlyAlgorithms(unittest.TestCase):
     """Test that rotation-only algorithms have zero facelet displacement."""
 
@@ -2211,7 +2328,8 @@ class TestRotationOnlyAlgorithms(unittest.TestCase):
                 )
 
 
-class TestComputeImpacts(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestComputeImpacts(unittest.TestCase):
     """Test the compute_impacts function."""
 
     def test_empty_algorithm_no_impact(self) -> None:
@@ -2584,6 +2702,33 @@ class TestComputeImpacts(unittest.TestCase):  # noqa: PLR0904
         self.assertEqual(manhattan.sum, 0)
 
 
+class TestComputeImpactsDegripOnce(unittest.TestCase):
+    """Test that compute_impacts degrips the algorithm only once."""
+
+    def test_degrip_called_once_on_3x3x3(self) -> None:
+        """The mask and the cubie cube share a single degrip."""
+        algorithm = parse_moves("x R U y R' U'")
+
+        with mock.patch.object(
+                degrip, 'degrip_moves', wraps=degrip.degrip_moves,
+        ) as spy:
+            compute_impacts(algorithm)
+
+        self.assertEqual(spy.call_count, 1)
+
+    def test_degrip_called_once_on_other_sizes(self) -> None:
+        """Sizes without a cubie cube degrip once too."""
+        algorithm = parse_moves("y Rw U Rw'")
+
+        for size in (2, 4):
+            with self.subTest(size=size), mock.patch.object(
+                    degrip, 'degrip_moves', wraps=degrip.degrip_moves,
+            ) as spy:
+                compute_impacts(algorithm, size=size)
+
+                self.assertEqual(spy.call_count, 1)
+
+
 class TestComputeImpactsEdgeCases(unittest.TestCase):
     """Test edge cases and error conditions for the impacts module."""
 
@@ -2623,7 +2768,7 @@ class TestComputeImpactsEdgeCases(unittest.TestCase):
 
         corners_twisted and edges_flipped count only pieces in their home
         position but mis-oriented. Any single face move cycles pieces out of
-        place — it never leaves a piece at home but mis-oriented — so both
+        place - it never leaves a piece at home but mis-oriented - so both
         counts are 0 for every face move regardless of which face is turned.
         """
         for move in ('R', "R'", 'R2', 'U', 'F', 'B', 'L', 'D'):
@@ -2895,7 +3040,7 @@ class TestComputeFaceToFaceMatrix(unittest.TestCase):
             self.assertIn(face, matrix)
             for target_face in FACE_ORDER:
                 self.assertEqual(
-                    matrix[cast('Facelet', face)][cast('Facelet', target_face)],
+                    matrix[face][target_face],
                     0,
                 )
 
@@ -2934,9 +3079,9 @@ class TestComputeFaceToFaceMatrix(unittest.TestCase):
         self.assertEqual(len(matrix), 6)
         for face in FACE_ORDER:
             self.assertIn(face, matrix)
-            self.assertEqual(len(matrix[cast('Facelet', face)]), 6)
+            self.assertEqual(len(matrix[face]), 6)
             for target_face in FACE_ORDER:
-                self.assertIn(target_face, matrix[cast('Facelet', face)])
+                self.assertIn(target_face, matrix[face])
 
 
 class TestDetectSymmetry(unittest.TestCase):
@@ -3025,7 +3170,7 @@ class TestAnalyzePieceTypeImpact(unittest.TestCase):
         self.assertNotIn('corner', result)
 
     def test_only_edges_moved(self) -> None:
-        """Test when only edge pieces move — specific and family counted."""
+        """Test when only edge pieces move - specific and family counted."""
         permutations = {1: 3, 3: 1, 5: 7, 7: 5}
         result = analyze_piece_type_impact(permutations, self.cube)
         self.assertEqual(result['midge'], 4)
@@ -3042,7 +3187,7 @@ class TestAnalyzePieceTypeImpact(unittest.TestCase):
         self.assertNotIn('edge', result)
 
     def test_mixed_piece_type_movement(self) -> None:
-        """Test when different piece types move — hierarchy fully expanded."""
+        """Test when different piece types move - hierarchy fully expanded."""
         permutations = {
             0: 1,   # corner
             1: 2,   # midge (also counts as edge)
@@ -3167,7 +3312,8 @@ class TestAnalyzeCycles(unittest.TestCase):
         self.assertEqual(result.four_plus_cycles, 0)
 
 
-class TestClassifyPattern(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class TestClassifyPattern(unittest.TestCase):
     """Test the classify_pattern function."""
 
     def test_solved_state(self) -> None:
@@ -3956,6 +4102,79 @@ class TestComputeCubieComplexity(unittest.TestCase):
             approach,
             'Complex case - multi-stage solving approach recommended',
         )
+
+    def test_moved_and_misoriented_pieces(self) -> None:
+        """Test that moved pieces known misoriented are no PLL case."""
+        complexity, approach = compute_cubie_complexity(
+            3, 0, 3, 0, is_oriented=False,
+        )
+        self.assertEqual(complexity, 6)
+        self.assertEqual(
+            approach,
+            'Simple case - direct algorithms may be sufficient',
+        )
+
+    def test_moved_and_oriented_pieces(self) -> None:
+        """Test that moved pieces known oriented are a PLL case."""
+        self.assertEqual(
+            compute_cubie_complexity(3, 0, 3, 0, is_oriented=True),
+            compute_cubie_complexity(3, 0, 3, 0),
+        )
+
+
+class TestSuggestedApproach(unittest.TestCase):
+    """Test the approach suggested from an algorithm."""
+
+    PLL = 'PLL case - permutation only, use permutation algorithms'
+
+    def test_sune(self) -> None:
+        """Test that Sune, which twists the corners it moves, is no PLL."""
+        result = parse_moves("R U R' U R U2 R'").impacts()
+
+        self.assertEqual(
+            result.cubies_suggested_approach,
+            'Simple case - direct algorithms may be sufficient',
+        )
+        # Only the pieces misoriented in place are counted
+        self.assertEqual(result.cubies_corners_twisted, 0)
+        self.assertEqual(result.cubies_edges_flipped, 0)
+        self.assertEqual(result.cubies_complexity_score, 7)
+
+    def test_orientation_in_place(self) -> None:
+        """Test that pieces misoriented in place stay an OLL case."""
+        result = parse_moves(
+            "R U R' U R U2 R' L' U' L U' L' U2 L",
+        ).impacts()
+
+        self.assertEqual(
+            result.cubies_suggested_approach,
+            'OLL case - orientation only, use orientation algorithms',
+        )
+
+    def test_oll_algorithms(self) -> None:
+        """Test that no OLL algorithm is told permutation only."""
+        for case in get_collection('OLL').cases.values():
+            for algorithm in case.algorithms:
+                with self.subTest(case=case.name, algorithm=str(algorithm)):
+                    self.assertNotEqual(
+                        algorithm.impacts().cubies_suggested_approach,
+                        self.PLL,
+                    )
+
+    def test_pll_algorithms(self) -> None:
+        """
+        Test that every PLL algorithm is told permutation only.
+
+        The wide moves of some leave the cube rotated, which reads the
+        pieces of the last layer as misoriented.
+        """
+        for case in get_collection('PLL').cases.values():
+            for algorithm in case.algorithms:
+                with self.subTest(case=case.name, algorithm=str(algorithm)):
+                    self.assertEqual(
+                        algorithm.impacts().cubies_suggested_approach,
+                        self.PLL,
+                    )
 
 
 class TestOrientationInvariance(unittest.TestCase):

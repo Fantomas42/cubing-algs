@@ -642,3 +642,21 @@ class TestCaseCollectionRealData(unittest.TestCase):
 
         for case in cases.values():
             self.assertIsInstance(case, Case)
+
+    def test_real_collection_probabilities_sum_to_one(self) -> None:
+        """Test that the probabilities of a collection add up to one."""
+        for name, collection in COLLECTIONS.items():
+            probabilities = [
+                case.probability
+                for case in collection.cases.values()
+                if 'probability' in case.data
+            ]
+            if not probabilities:
+                continue
+
+            with self.subTest(collection=name):
+                self.assertEqual(
+                    len(probabilities), collection.size,
+                    'Every case or none must give a probability',
+                )
+                self.assertAlmostEqual(sum(probabilities), 1.0, places=6)

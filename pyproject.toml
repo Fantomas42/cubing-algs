@@ -1,55 +1,82 @@
 [build-system]
-requires = ["setuptools>=74.1"]
+# The ceiling guards the experimental ext-modules table: lift it to the
+# next major once a wheel and an sdist install have been tried with it.
+requires = ["setuptools>=77,<85"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "cubing-algs"
 dynamic = ["version"]
-description = "Python module providing tools manipulating cubing algorithms."
+description = "Comprehensive tools for Rubik's cube algorithm manipulation, analysis, and simulation."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-keywords = ["rubick", "cube", "speedcubing", "solve", "algorithm"]
+keywords = ["rubik", "cube", "speedcubing", "solve", "algorithm"]
 authors = [{name = "Fantomas42", email = "fantomas42@gmail.com"}]
 classifiers = [
-  "Programming Language :: Python"
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Games/Entertainment :: Puzzle Games",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
 ]
-dependencies = [
-    "kociemba==1.2.1",
-]
+dependencies = []
 
 [project.urls]
 repository = "https://github.com/Fantomas42/cubing-algs"
 
 [project.optional-dependencies]
 dev = [
-    "ruff",
-    "mypy",
-    "pytest",
-    "pytest-cov",
-    "nbval",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-benchmark==5.3.1",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.9.0",
+    "nbval==0.11.0",
+    "pillow==13.0.0",
+    "setuptools==84.2.1",
 ]
 notebooks = [
-    "jupyterlab",
+    "jupyterlab>=4.6.7",
+]
+opengl = [
+    "moderngl>=5.12",
+    "glfw>=2.10",
 ]
 
 [tool.setuptools.packages.find]
 include = ["cubing_algs*"]
-namespaces = false
+# The data directories (cases/*, extensions, tests/fixtures) have no
+# __init__.py: list them as packages so their files ship unambiguously
+namespaces = true
 
 [tool.setuptools.dynamic]
 version = {attr = "cubing_algs.__version__"}
 
 [tool.setuptools]
 ext-modules = [
-    {name = "cubing_algs.extensions.rotate_2x2x2", sources = ["cubing_algs/extensions/rotate_2x2x2.c"], extra-compile-args = ["-O3", "-Wall"]},
-    {name = "cubing_algs.extensions.rotate_3x3x3", sources = ["cubing_algs/extensions/rotate_3x3x3.c"], extra-compile-args = ["-O3", "-Wall"]},
-    {name = "cubing_algs.extensions.rotate_dynamic", sources = ["cubing_algs/extensions/rotate_dynamic.c"], extra-compile-args = ["-O3", "-funroll-loops", "-fno-strict-aliasing", "-Wall"]}
+    {name = "cubing_algs.extensions.partial", sources = ["cubing_algs/extensions/partial.c"], depends = ["cubing_algs/extensions/search_control.h"], extra-compile-args = ["-O3", "-Wall"]},
+    {name = "cubing_algs.extensions.rotate", sources = ["cubing_algs/extensions/rotate.c"], extra-compile-args = ["-O3", "-Wall"]},
+    {name = "cubing_algs.extensions.twophase", sources = ["cubing_algs/extensions/twophase.c"], depends = ["cubing_algs/extensions/search_control.h"], extra-compile-args = ["-O3", "-Wall"]},
 ]
 
 [tool.setuptools.package-data]
-cubing_algs = ["cases/*/*.json"]
+cubing_algs = [
+    "cases/*/*.json",
+    "extensions/*.h",
+    "extensions/*.pyi",
+    "tests/fixtures/*.json",
+]
 
 [tool.ruff]
 line-length = 80
@@ -62,17 +89,14 @@ preview = true
 fixable = ["ALL"]
 select = ["ALL"]
 ignore = [
-    "PT009",
-    "PT027",
-    "CPY001",
-    "D203",
-    "D205",
-    "D212",
-    "TD003",
+    "pytest-unittest-assertion",
+    "pytest-unittest-raises-assertion",
+    "missing-copyright-notice",
+    "incorrect-blank-line-before-class-docstring",
+    "incorrect-blank-line-after-docstring-summary",
+    "multiline-docstring-summary-on-separate-line",
+    "missing-todo-link",
 ]
-
-[tool.ruff.lint.per-file-ignores]
-"*.ipynb" = ["T201"]
 
 [tool.ruff.format]
 quote-style = "single"
@@ -97,6 +121,17 @@ disable_error_code = ["import-untyped"]
 exclude = ["poc"]
 python_version = 3.12
 
+[tool.pyright]
+include = ["cubing_algs"]
+exclude = [
+    "cubing_algs/tests",
+    "cubing_algs/poc",
+]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportMissingImports = true
+reportMissingTypeStubs = false
+
 [tool.pytest]
 addopts = ["--cov=cubing_algs"]
 
@@ -109,3 +144,6 @@ omit = [
 
 [tool.coverage.report]
 show_missing = true
+# Needs the opengl extra and a GL context: the CI, which has neither,
+# lifts it with --cov-fail-under=0 and checks what is left on its own.
+fail_under = 100

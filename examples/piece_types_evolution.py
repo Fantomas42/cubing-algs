@@ -1,5 +1,5 @@
+# ruff: file-ignore[print]
 """Compare the evolution of piece types across different cube sizes."""
-# ruff: noqa: T201
 import argparse
 from collections import Counter
 
@@ -66,7 +66,7 @@ def build_table(sizes: tuple[int, ...],
     ]
 
     col_width = 16
-    size_width = max(  # noqa: PLW3301
+    size_width = max(  # ruff: ignore[nested-min-max]
         max(len(f'{s}x{s}x{s}') for s in sizes),
         max(len(str(6 * s * s)) for s in sizes),
     ) + 2

@@ -1,21 +1,64 @@
 """Tests for degrip transformation functions."""
-# ruff: noqa: E241, E501
+# ruff: file-ignore[multiple-spaces-after-comma, line-too-long]
+import random
+import time
 import unittest
 from collections.abc import Callable
+from functools import partial
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import INNER_MOVES
 from cubing_algs.constants import ROTATIONS
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
+from cubing_algs.transform.degrip import DEGRIP_FULL
+from cubing_algs.transform.degrip import DEGRIP_X
+from cubing_algs.transform.degrip import DEGRIP_Y
+from cubing_algs.transform.degrip import DEGRIP_Z
+from cubing_algs.transform.degrip import degrip
 from cubing_algs.transform.degrip import degrip_full_moves
 from cubing_algs.transform.degrip import degrip_moves
 from cubing_algs.transform.degrip import degrip_x_moves
 from cubing_algs.transform.degrip import degrip_y_moves
 from cubing_algs.transform.degrip import degrip_z_moves
+from cubing_algs.transform.degrip import grip_table
+from cubing_algs.transform.degrip import has_grip
+from cubing_algs.transform.offset import PARSED_OFFSET_TABLES
+from cubing_algs.transform.offset import compose_offset_tables
+from cubing_algs.transform.offset import offset_moves
 from cubing_algs.transform.rotation import remove_ending_rotations
 from cubing_algs.transform.size import compress_moves
 from cubing_algs.vcube import VCube
+
+
+def reference_degrip(
+        old_moves: Algorithm,
+        config: dict[str, Callable[[Algorithm], Algorithm]],
+) -> Algorithm:
+    """
+    Degrip one grip per pass, as degrip did before its single walk.
+
+    Kept as the oracle of the single walk: quadratic in the number of
+    grips, it rewrites the rest of the algorithm at each grip.
+
+    Returns:
+        The algorithm with its grips absorbed.
+
+    """
+    result = old_moves
+
+    while True:
+        _gripped, prefix, suffix, gripper = has_grip(result, config)
+
+        if not suffix:
+            return result
+
+        degripped = Algorithm([*config[gripper](suffix), Move(gripper)])
+
+        if not has_grip(degripped, config)[0]:
+            return Algorithm(prefix + degripped)
+
+        result = prefix + degripped
 
 
 class TransformDegripTestCase(unittest.TestCase):
@@ -376,21 +419,23 @@ class TransformDegripTestCase(unittest.TestCase):
                 name,
             )
 
+    # ruff: disable[unnecessary-str-join]
     def test_multi_degrip_full_moves(self) -> None:
         """Test multi degrip full moves."""
         self.check_degrip(
-            ''.join(['y2', 'z2', 'M2', "D'", 'M2', 'D2', 'M2', "D'", 'M2', 'z2']),  # noqa: FLY002
-            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),  # noqa: FLY002
+            ''.join(['y2', 'z2', 'M2', "D'", 'M2', 'D2', 'M2', "D'", 'M2', 'z2']),
+            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),
             degrip_full_moves,
             'Multi move degrip OK',
         )
 
         self.check_degrip(
-            ''.join(['z2', 'y2', 'z2', 'M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2']),  # noqa: FLY002
-            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),  # noqa: FLY002
+            ''.join(['z2', 'y2', 'z2', 'M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2']),
+            ''.join(['M2', "U'", 'M2', 'U2', 'M2', "U'", 'M2', 'z2', 'y2', 'z2']),
             degrip_full_moves,
             'Multi move degrip KO',
         )
+    # ruff: enable[unnecessary-str-join]
 
     def test_degrip_full_moves(self) -> None:
         """Test degrip full moves."""
@@ -503,4 +548,92 @@ class TransformDegripTestCase(unittest.TestCase):
         self.assertEqual(
             degrip_moves(provide),
             expect,
+        )
+
+
+class DegripSingleWalkTestCase(unittest.TestCase):
+    """Tests for the single walk of degrip against one grip per pass."""
+
+    def assert_same_moves(self, provide: Algorithm,
+                          config: dict[str, Callable[[Algorithm], Algorithm]],
+                          ) -> None:
+        """Check degrip gives the reference result, move by move."""
+        with self.subTest(provide=str(provide), config=sorted(config)):
+            self.assertEqual(
+                [str(move) for move in degrip(provide, config)],
+                [str(move) for move in reference_degrip(provide, config)],
+            )
+
+    def test_degrip_matches_reference(self) -> None:
+        """Test the single walk against one grip per pass, move by move."""
+        cases = [
+            "y2 z2 M2 D' M2 D2 M2 D' M2 z2",
+            "z2 y2 z2 M2 U' M2 U2 M2 U' M2",
+            "R2 U' R' U R U' x' U' z' U' R U' R' U' r B",
+            "x' U' R' U L' U' R2 U' R' U2 r",
+            "y' z R U R' U'",
+            'x R U x F D',
+            'z2@100 .@150 3R@200',
+            'x y z',
+            'R x',
+            '',
+        ]
+        bases = (
+            'R', 'U', 'F', 'L', 'D', 'B', 'r', 'u', 'Rw', 'Fw', '3Rw', '2L',
+            'M', 'E', 'S', 'x', 'y', 'z', 'x', 'y', 'z', 'x', 'y', 'z', '.',
+        )
+        moves = [
+            base if base == '.' else base + turn
+            for base in bases
+            for turn in ('', "'", '2')
+        ]
+        # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        generator = random.Random(10)
+        cases.extend(
+            ' '.join(generator.choices(moves, k=generator.randint(1, 24)))
+            for _ in range(300)
+        )
+
+        for config in (DEGRIP_X, DEGRIP_Y, DEGRIP_Z, DEGRIP_FULL):
+            for moves_str in cases:
+                self.assert_same_moves(parse_moves(moves_str), config)
+
+    def test_degrip_custom_config_matches_reference(self) -> None:
+        """Test a config of its own grip functions against the reference."""
+        config: dict[str, Callable[[Algorithm], Algorithm]] = {
+            'y': partial(offset_moves, rotation='y', count=3),
+            'z2': partial(offset_moves, rotation="z'", count=2),
+        }
+
+        for moves_str in ("y R U z2 F y' D", 'R y U y z2 L z2 B', 'y z2'):
+            self.assert_same_moves(parse_moves(moves_str), config)
+
+    def test_grip_table(self) -> None:
+        """Test the table read back from a grip function."""
+        x_table = PARSED_OFFSET_TABLES['x']
+
+        self.assertEqual(grip_table(DEGRIP_X['x']), x_table)
+        self.assertEqual(
+            grip_table(DEGRIP_X['x2']),
+            compose_offset_tables(x_table, x_table),
+        )
+        self.assertEqual(
+            grip_table(DEGRIP_Y["y'"]), PARSED_OFFSET_TABLES["y'"],
+        )
+
+    def test_degrip_many_grips_in_linear_time(self) -> None:
+        """Test thousands of grips are absorbed without rescanning."""
+        provide = parse_moves('(x y R)3333')
+
+        start = time.perf_counter()
+        degripped = degrip_full_moves(provide)
+        elapsed = time.perf_counter() - start
+
+        self.assertLess(elapsed, 1.0)
+        self.assertEqual(len(degripped), len(provide))
+        self.assertFalse(
+            any(move.is_rotation_move for move in degripped[:3333]),
+        )
+        self.assertTrue(
+            all(move.is_rotation_move for move in degripped[3333:]),
         )

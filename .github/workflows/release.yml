@@ -8,17 +8,22 @@ on:
 
 
 jobs:
-  Release:
+  Checks:
+    uses: ./.github/workflows/checks.yml
+  Build:
+    needs: Checks
     runs-on: "ubuntu-latest"
-    permissions:
-      id-token: write
-    environment:
-      name: pypi
-      url: https://pypi.org/p/cubing-algs
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+    - name: Check the tag against __version__
+      run: |
+        version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" cubing_algs/__init__.py)
+        if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          echo "::error::Tag $GITHUB_REF_NAME does not match __version__ '$version'"
+          exit 1
+        fi
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: 3.12
     - name: Install dependencies
@@ -27,11 +32,47 @@ jobs:
         pip install -e .[dev]
     - name: Running the tests
       run: |
-        pytest cubing_algs
-    - name: Build packages
+        pytest cubing_algs --cov-fail-under=0
+    - name: Build the source distribution
       run: |
-        python -m pip install build cibuildwheel
+        python -m pip install build==1.6.1
         python -m build --sdist
-        python -m cibuildwheel --output-dir dist
+    - name: Build and test the wheels
+      uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+      env:
+        CIBW_TEST_COMMAND: >-
+          python -c "from cubing_algs import VCube;
+          from cubing_algs.masks import CROSS_BOTTOM_MASK; cube = VCube();
+          cube.rotate('R'); assert not cube.is_solved;
+          cube.rotate('R R R'); assert cube.is_solved;
+          cube.rotate('R U F');
+          cross = VCube().to_partial_algorithm(cube, CROSS_BOTTOM_MASK);
+          assert not cross.is_fallback; assert str(cross.algorithm) == 'R F';
+          solution = cube.to_algorithm(VCube());
+          assert len(solution) == 3; cube.rotate(solution);
+          assert cube.is_solved"
+      with:
+        output-dir: dist
+    - name: Keep the packages for the publication
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+  Publish:
+    needs: Build
+    runs-on: "ubuntu-latest"
+    permissions:
+      id-token: write
+    environment:
+      name: pypi
+      url: https://pypi.org/p/cubing-algs
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dist
+        path: dist/
     - name: Publish release to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      with:
+        skip-existing: true

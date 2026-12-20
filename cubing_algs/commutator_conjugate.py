@@ -1,41 +1,28 @@
-"""Parsing and expansion functions for commutator and conjugate notation."""
+"""
+Parsing and expansion functions for commutator and conjugate notation.
+
+Commutator [A, B] = A B A' B'
+Conjugate [A: B] = A B A'
+
+Examples:
+    >>> expand_commutators_and_conjugates('[R, U]')
+    "R U R' U'"
+    >>> expand_commutators_and_conjugates('[R: U]')
+    "R U R'"
+
+"""
+import re
+
+from cubing_algs.annotations import RegexPattern
+from cubing_algs.budget import expansion_budget
+from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidBracketError
+from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
+from cubing_algs.tokens import count_moves
 from cubing_algs.transform.invert import invert_moves
 
-
-def find_innermost_brackets(text: str) -> tuple[int, int] | None:
-    """
-    Find the position of the innermost (deepest nested) brackets.
-
-    Args:
-        text: A string potentially containing nested brackets.
-
-    Returns:
-        A tuple of (start_index, end_index) for the innermost brackets,
-        or None if no brackets found.
-
-    """
-    max_depth = 0
-    current_depth = 0
-    innermost_start = -1
-    innermost_end = -1
-
-    i = 0
-    while i < len(text):
-        if text[i] == '[':
-            current_depth += 1
-            if current_depth > max_depth:  # pragma: no branch
-                max_depth = current_depth
-                innermost_start = i
-        elif text[i] == ']':
-            if current_depth == max_depth and innermost_start != -1:
-                innermost_end = i
-                return (innermost_start, innermost_end)
-            current_depth -= 1
-        i += 1
-
-    return None
+BRACKET_PATTERN: RegexPattern = re.compile(r'[\[\]]')
 
 
 def split_on_separator(text: str, separator: str) -> tuple[str, str] | None:
@@ -76,11 +63,51 @@ def invert_moves_str(old_moves: str) -> str:
         The inverted algorithm string.
 
     """
-    from cubing_algs.parsing import parse_moves  # noqa: PLC0415
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.parsing import parse_moves
 
     algo = parse_moves(old_moves, trust_input=False)
 
     return str(algo.transform(invert_moves))
+
+
+def expand_bracket(content: str) -> str:
+    """
+    Expand the content of one bracket, free of nested brackets.
+
+    Commutator [A, B] = A B A' B'
+    Conjugate [A: B] = A B A'
+
+    When both `:` and `,` appear in the content (e.g. `A: B, C`), `:`
+    takes precedence and the content is read as a conjugate of `A` and
+    `B, C`.
+
+    Args:
+        content: The text between a bracket and its closing bracket,
+            its nested brackets already expanded.
+
+    Returns:
+        The expanded move string.
+
+    Raises:
+        InvalidOperatorError: If the content holds neither `:` nor `,`.
+
+    """
+    colon_split = split_on_separator(content, ':')
+    if colon_split is not None:
+        a_part, b_part = (part.strip() for part in colon_split)
+        return f'{ a_part } { b_part } { invert_moves_str(a_part) }'
+
+    comma_split = split_on_separator(content, ',')
+    if comma_split is not None:
+        a_part, b_part = (part.strip() for part in comma_split)
+        return (
+            f'{ a_part } { b_part } '
+            f'{ invert_moves_str(a_part) } { invert_moves_str(b_part) }'
+        )
+
+    msg = f'Invalid operator in { content!r }'
+    raise InvalidOperatorError(msg)
 
 
 def expand_commutators_and_conjugates(moves: str) -> str:
@@ -89,6 +116,15 @@ def expand_commutators_and_conjugates(moves: str) -> str:
 
     Commutator [A, B] = A B A' B'
     Conjugate [A: B] = A B A'
+
+    When both `:` and `,` appear at the same bracket level (e.g.
+    `[A: B, C]`), `:` takes precedence and the expression is parsed as
+    a conjugate of `A` and `B, C`.
+
+    The string is read once, left to right: each bracket is expanded
+    when it closes, inside the text of the bracket that holds it, by
+    expand_bracket, which raises InvalidOperatorError on a bracket
+    holding neither `:` nor `,`.
 
     Args:
         moves: A string containing move sequences with commutator and/or
@@ -99,47 +135,51 @@ def expand_commutators_and_conjugates(moves: str) -> str:
 
     Raises:
         InvalidBracketError: If brackets are malformed.
-        InvalidOperatorError: If an invalid operator is used in brackets.
+        InvalidMoveError: If the brackets add more than MAX_EXPANDED_MOVES
+            moves; each level doubling at most the moves of the one it
+            holds, the expansion stops before it grows any further. Or
+            if the brackets read more than the budget of the whole text
+            allows, each level reading again all that it holds.
 
     """
-    result = moves
+    # The pieces of text of the brackets still open, the outermost first
+    stack: list[list[str]] = [[]]
+    position = 0
+    stray_closing = False
+    # Moves added by the brackets so far
+    added = 0
 
-    while '[' in result:
-        bracket_pos = find_innermost_brackets(result)
-        if bracket_pos is None:
-            msg = f'Malformed bracket in { result }'
-            raise InvalidBracketError(msg)
+    with expansion_budget(moves) as budget:
+        for match in BRACKET_PATTERN.finditer(moves):
+            stack[-1].append(moves[position:match.start()])
+            position = match.end()
 
-        start, end = bracket_pos
+            if match.group() == '[':
+                if stray_closing:
+                    msg = f'Malformed bracket in { moves!r }'
+                    raise InvalidBracketError(msg)
+                stack.append([])
+            elif len(stack) > 1:
+                content = ''.join(stack.pop())
+                budget.spend(len(content))
+                expanded = expand_bracket(content)
+                added += count_moves(expanded) - count_moves(content)
+                if added > MAX_EXPANDED_MOVES:
+                    msg = (
+                        f'Brackets add more than { MAX_EXPANDED_MOVES } moves'
+                    )
+                    raise InvalidMoveError(msg)
+                stack[-1].append(f' { expanded } ')
+            else:
+                # A closing bracket that opens nothing is left as text,
+                # unless another bracket opens after it
+                stray_closing = True
+                stack[-1].append(']')
 
-        bracket_content = result[start + 1:end]
+    if len(stack) > 1:
+        msg = f'Malformed bracket in { moves!r }'
+        raise InvalidBracketError(msg)
 
-        colon_split = split_on_separator(bracket_content, ':')
-        comma_split = split_on_separator(bracket_content, ',')
+    stack[0].append(moves[position:])
 
-        if colon_split is not None:
-            a_part, b_part = colon_split
-
-            a_expanded = expand_commutators_and_conjugates(a_part)
-            b_expanded = expand_commutators_and_conjugates(b_part)
-
-            a_inverted = invert_moves_str(a_expanded)
-            expanded = f'{a_expanded} {b_expanded} {a_inverted}'
-
-        elif comma_split is not None:
-            a_part, b_part = comma_split
-
-            a_expanded = expand_commutators_and_conjugates(a_part)
-            b_expanded = expand_commutators_and_conjugates(b_part)
-
-            a_inverted = invert_moves_str(a_expanded)
-            b_inverted = invert_moves_str(b_expanded)
-            expanded = f'{a_expanded} {b_expanded} {a_inverted} {b_inverted}'
-
-        else:
-            msg = f'Invalid operator in { bracket_content }'
-            raise InvalidOperatorError(msg)
-
-        result = result[:start] + ' ' + expanded + ' ' + result[end + 1:]
-
-    return result.strip()
+    return ''.join(stack[0]).strip()

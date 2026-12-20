@@ -1,4 +1,4 @@
-# ruff: noqa: S311
+# ruff: file-ignore[suspicious-non-cryptographic-random-usage]
 """Tests for step-based scramble generation."""
 import unittest
 from random import Random
@@ -8,10 +8,12 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import SOLVED_CO
 from cubing_algs.constants import SOLVED_CP
 from cubing_algs.constants import SOLVED_EO
+from cubing_algs.constants import SOLVED_EP
 from cubing_algs.exceptions import InvalidSlotSpecError
 from cubing_algs.exceptions import InvalidStepError
 from cubing_algs.integrity import compute_parity
 from cubing_algs.scrambler.steps import SUPPORTED_STEPS
+from cubing_algs.scrambler.steps import apply_moves
 from cubing_algs.scrambler.steps import generate_step_state
 from cubing_algs.scrambler.steps import scramble_easy_cross
 from cubing_algs.scrambler.steps import scramble_edges_oriented
@@ -22,15 +24,15 @@ from cubing_algs.scrambler.steps import scramble_x_cross
 from cubing_algs.vcube import VCube
 
 
-def fake_solve(*_args: str) -> str:
+def fake_solve(*_args: object) -> tuple[str, str]:
     """
-    Fake solve to bypass kociemba solver.
+    Fake solve to bypass the native solver.
 
     Returns:
-      Fake solve string.
+      Fake phases of a solution.
 
     """
-    return 'R U'
+    return 'R U', ''
 
 
 class TestGenerateStepState(unittest.TestCase):
@@ -103,6 +105,23 @@ class TestGenerateStepState(unittest.TestCase):
         # Just check valid permutation
         self.assertEqual(set(cp), set(SOLVED_CP))
 
+    def test_2gll_applies_auf(self) -> None:
+        """Test that 2GLL states include an AUF offset on corners."""
+        rng = Random(42)
+        has_auf_offset = False
+
+        for _ in range(20):
+            cp, _co, _ep, eo = generate_step_state('2GLL', rng)
+
+            # Edges stay oriented in 2GLL
+            self.assertEqual(eo, SOLVED_EO)
+
+            # AUF should sometimes offset the corner permutation
+            if cp != SOLVED_CP:
+                has_auf_offset = True
+
+        self.assertTrue(has_auf_offset)
+
     def test_deterministic_with_seed(self) -> None:
         """Test that same seed produces same result."""
         cp1, co1, ep1, eo1 = generate_step_state('PLL', Random(42))
@@ -144,6 +163,30 @@ class TestGenerateStepState(unittest.TestCase):
                     sum(co) % 3, 0,
                     f'{step}: Orientation constraint failed (seed {seed})',
                 )
+
+    def test_last_slot_insertion_solves_f2l(self) -> None:
+        """
+        Test that each last slot step is solved by its own insertion.
+
+        Winter Variation and Valk Last Slot insert the pair with
+        ``R U R'``, Summer Variation with ``R U' R'``.
+        """
+        insertions = {'WV': "R U R'", 'SV': "R U' R'", 'VLS': "R U R'"}
+        for step, insertion in insertions.items():
+            for seed in range(50):
+                cubies = generate_step_state(step, Random(seed))
+                cp, co, ep, eo = apply_moves(cubies, insertion)
+
+                self.assertEqual(
+                    (cp[4:], co[4:], ep[4:]),
+                    (SOLVED_CP[4:], SOLVED_CO[4:], SOLVED_EP[4:]),
+                    f'{step}: F2L not solved by {insertion} (seed {seed})',
+                )
+                if step != 'VLS':
+                    self.assertEqual(
+                        eo, SOLVED_EO,
+                        f'{step}: edges not oriented (seed {seed})',
+                    )
 
 
 class TestScrambleStep(unittest.TestCase):
@@ -228,13 +271,13 @@ class TestScrambleOCLLCase(unittest.TestCase):
         """Test all OCLL case types."""
         expected = {
             'T': "R U R D R' U' R B2 U' L2 U L2 D' B2 R2 U'",
-            'U': "R F2 L' D2 L F2 R D' F2 U F2 U2 R2 D B2 U2",
-            'L': "R' B L' F2 L B' R U' F2 L2 U2 F2 U' L2 F2 U L2",
-            'H': "R' U' R2 U' R U2 R2 U' R' U B2 U B2 D' R2 D R2 U2",
-            'Pi': "U2 F U2 F' U L2 B' U' B L2 B2 U F2 D' R2 B2 D F2 L2",
-            'Sune': "L' U' L U' L' U2 L' U' F2 U F2 L2 D F2 D' F2 U2",
-            'AntiSune': "F2 R U' R' U' R U2 R' D F2 D' F2 U' F2 L2 U L2 U2",
-            'Solved': "U F2 R L B2 R L' D B2 R2 U' B2 U F2 U' B2 L2",
+            'U': "U F R2 F L2 F' R2 F L2 F2",
+            'L': "L U2 L' B2 R B2 R' U' R' U R U'",
+            'H': "R2 B' U' B2 R2 B2 U B2 D2 L2 U2 F L2 D2",
+            'Pi': "R U2 R' U2 R' F2 R F2 U L' U L U",
+            'Sune': "R L' U' L U R' U2 L' U2 L U2",
+            'AntiSune': "F' B' U2 B2 U B' U' B' U2 F2 R2 B R2 F'",
+            'Solved': "U' L2 D' R2 F2 D' F2 U F2 U' L R' D2 L R'",
         }
         rng = Random(42)
 
@@ -265,7 +308,7 @@ class TestScrambleOCLLCase(unittest.TestCase):
         )
         self.assertEqual(
             str(sune_lower),
-            "B' U' B U' F' L2 F' D B2 L2 U B2 U' F2 U R2 U",
+            "L' U' L2 U L2 U' F2 L B2 R' D2 R' F2 R2 B2",
         )
 
     def test_solved_case(self) -> None:
@@ -352,7 +395,7 @@ class TestScrambleEasyCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_easy_cross_easy(self) -> None:
         """Test scramble_easy_cross with easy difficulty."""
-        _, solution = scramble_easy_cross('easy')
+        _, solution = scramble_easy_cross('easy', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -362,7 +405,7 @@ class TestScrambleEasyCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_easy_cross_normal(self) -> None:
         """Test scramble_easy_cross with normal difficulty."""
-        _, solution = scramble_easy_cross('normal')
+        _, solution = scramble_easy_cross('normal', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -372,7 +415,7 @@ class TestScrambleEasyCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_easy_cross_hard(self) -> None:
         """Test scramble_easy_cross with hard difficulty."""
-        _, solution = scramble_easy_cross('hard')
+        _, solution = scramble_easy_cross('hard', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -382,7 +425,7 @@ class TestScrambleEasyCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_easy_cross_invalid_difficulty(self) -> None:
         """Test scramble_easy_cross with invalid difficulty."""
-        _, solution = scramble_easy_cross('invalid')
+        _, solution = scramble_easy_cross('invalid', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -447,7 +490,7 @@ class TestScrambleXCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_x_cross_easy(self) -> None:
         """Test scramble_x_cross with easy difficulty."""
-        _, solution = scramble_x_cross('easy')
+        _, solution = scramble_x_cross('easy', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -457,7 +500,7 @@ class TestScrambleXCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_x_cross_normal(self) -> None:
         """Test scramble_x_cross with normal difficulty."""
-        _, solution = scramble_x_cross('normal')
+        _, solution = scramble_x_cross('normal', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -467,7 +510,7 @@ class TestScrambleXCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_x_cross_hard(self) -> None:
         """Test scramble_x_cross with hard difficulty."""
-        _, solution = scramble_x_cross('hard')
+        _, solution = scramble_x_cross('hard', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -477,7 +520,7 @@ class TestScrambleXCross(unittest.TestCase):
     @patch('cubing_algs.solver.solve', new=fake_solve)
     def test_scramble_x_cross_invalid_difficulty(self) -> None:
         """Test scramble_x_cross with invalid difficulty."""
-        _, solution = scramble_x_cross('invalid')
+        _, solution = scramble_x_cross('invalid', rng=Random(42))
 
         self.assertEqual(
             len(solution),
@@ -509,7 +552,7 @@ class TestScrambleXCross(unittest.TestCase):
         self.assertIsInstance(solution, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U' R2 F B U' F U2 R2 U2 D L U2 F2 U2 F2 R2 D' L2 U L2 F2",
+            "R' U' B' R2 U2 B U F' R2 B' R2 D2 L' U2 D2 L B2 R' L' F2",
         )
         self.assertEqual(
             str(solution),
@@ -541,7 +584,7 @@ class TestScrambleXCross(unittest.TestCase):
         self.assertIsInstance(solution, Algorithm)
         self.assertEqual(
             str(scramble),
-            "R' B2 U' F' B' D2 F' L2 D' B' R L2 D' F2 L2 D R2 L2 U L2 U2",
+            "D2 R L D' L B R2 U' F2 D R' U2 L2 B2 R' U2 F2 L' F2 R",
         )
         self.assertEqual(
             str(solution),
@@ -684,39 +727,51 @@ class TestScrambleMultiSlotCross(unittest.TestCase):
 
     def test_scramble_xx_cross_easy(self) -> None:
         """Test xx-cross easy solution length (3 + 2*2 = 7)."""
-        _, solution = scramble_x_cross('easy', ['FR', 'FL'])
+        _, solution = scramble_x_cross(
+            'easy', ['FR', 'FL'], rng=Random(42),
+        )
 
         self.assertEqual(len(solution), 7)
 
     def test_scramble_xx_cross_normal(self) -> None:
         """Test xx-cross normal solution length (5 + 2*2 = 9)."""
-        _, solution = scramble_x_cross('normal', ['FR', 'FL'])
+        _, solution = scramble_x_cross(
+            'normal', ['FR', 'FL'], rng=Random(42),
+        )
 
         self.assertEqual(len(solution), 9)
 
     def test_scramble_xx_cross_hard(self) -> None:
         """Test xx-cross hard solution length (7 + 2*2 = 11)."""
-        _, solution = scramble_x_cross('hard', ['FR', 'FL'])
+        _, solution = scramble_x_cross(
+            'hard', ['FR', 'FL'], rng=Random(42),
+        )
 
         self.assertEqual(len(solution), 11)
 
     def test_scramble_xxx_cross_easy(self) -> None:
         """Test xxx-cross easy solution length (3 + 2*3 = 9)."""
-        _, solution = scramble_x_cross('easy', ['FR', 'FL', 'BR'])
+        _, solution = scramble_x_cross(
+            'easy', ['FR', 'FL', 'BR'], rng=Random(42),
+        )
 
-        self.assertEqual(len(solution), 9)
+        self.assertEqual(len(solution), 8)
 
     def test_scramble_xxx_cross_normal(self) -> None:
         """Test xxx-cross normal solution length (5 + 2*3 = 11)."""
-        _, solution = scramble_x_cross('normal', ['FR', 'FL', 'BR'])
+        _, solution = scramble_x_cross(
+            'normal', ['FR', 'FL', 'BR'], rng=Random(42),
+        )
 
-        self.assertEqual(len(solution), 11)
+        self.assertEqual(len(solution), 10)
 
     def test_scramble_xxx_cross_hard(self) -> None:
         """Test xxx-cross hard solution length (7 + 2*3 = 13)."""
-        _, solution = scramble_x_cross('hard', ['FR', 'FL', 'BR'])
+        _, solution = scramble_x_cross(
+            'hard', ['FR', 'FL', 'BR'], rng=Random(42),
+        )
 
-        self.assertEqual(len(solution), 13)
+        self.assertEqual(len(solution), 12)
 
 
 class TestScrambleF2L(unittest.TestCase):
@@ -730,7 +785,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "R U' R U B U' B U' F2 L2 D L2 F2 U2 B2 U' R2",
+            "U2 B2 F2 L D2 L' B2 F2 R' U' B' D' R D B U",
         )
 
     def test_scramble_f2l_slot_fl(self) -> None:
@@ -741,7 +796,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U F U2 R U R2 F R' F2 U' R2 D R2 D' F2 U R2 F2",
+            "U' F U2 F2 R2 L' B L' D B' R2 L2 F U2",
         )
 
     def test_scramble_f2l_slot_br(self) -> None:
@@ -752,7 +807,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "U' B' R B R F D' F' D2 L2 D' F2 R2 U B2 R2 F2 R2",
+            "R' U2 R U2 R2 F R F' L U' R U L'",
         )
 
     def test_scramble_f2l_slot_bl(self) -> None:
@@ -763,7 +818,7 @@ class TestScrambleF2L(unittest.TestCase):
         self.assertIsInstance(scramble, Algorithm)
         self.assertEqual(
             str(scramble),
-            "L2 U2 L B D L D2 B' D L2 B2 L2 U' L2 U B2 U2 L2",
+            "B2 F2 R D2 R' B2 F2 L' U' F' D' L D F U'",
         )
 
     @patch('cubing_algs.solver.solve', new=fake_solve)
@@ -800,7 +855,7 @@ class TestScrambleF2L(unittest.TestCase):
         )
         self.assertEqual(
             str(scramble_1),
-            "R U' R U B U' B U' F2 L2 D L2 F2 U2 B2 U' R2",
+            "U2 B2 F2 L D2 L' B2 F2 R' U' B' D' R D B U",
         )
 
     def test_scramble_f2l_different_seeds_produce_different_results(

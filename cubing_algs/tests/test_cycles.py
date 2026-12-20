@@ -1,12 +1,34 @@
 """Tests for cycle order calculation."""
+import random
 import unittest
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cycles import compute_cycles
 from cubing_algs.cycles import permutation_order
+from cubing_algs.cycles import permutation_power
+from cubing_algs.vcube import VCube
 
 
-class ComputeCyclesTestCase(unittest.TestCase):  # noqa: PLR0904
+def simulate_cycles(algorithm: Algorithm) -> int:
+    """
+    Apply an algorithm on a cube until it is solved.
+
+    Returns:
+        The number of times the algorithm was applied.
+
+    """
+    cube = VCube()
+    cycles = 0
+
+    while not cycles or not cube.is_solved:
+        cube.rotate(algorithm)
+        cycles += 1
+
+    return cycles
+
+
+# ruff: ignore[too-many-public-methods]
+class ComputeCyclesTestCase(unittest.TestCase):
     """Test cases for the compute_cycles function."""
 
     def test_empty_algorithm(self) -> None:
@@ -203,15 +225,108 @@ class ComputeCyclesTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_big_cubes_algorithm_order(self) -> None:
         """Test returned value for algorithm dedicated to big cubes."""
-        algorithm = Algorithm.parse_moves("R2 u' l' 2F'")
+        algorithm = Algorithm.parse_moves("R2 u' l' 4F'")
         result = compute_cycles(algorithm)
         self.assertEqual(result, -1)
+
+    def test_inner_layer_algorithm_order(self) -> None:
+        """Test an inner layer number, 2F being the S slice on 3x3x3."""
+        algorithm = Algorithm.parse_moves("R2 u' l' 2F'")
+        result = compute_cycles(algorithm)
+        self.assertEqual(result, 420)
+        self.assertEqual(
+            result, compute_cycles(Algorithm.parse_moves("R2 u' l' S'")),
+        )
 
     def test_input_with_pauses_and_time(self) -> None:
         """Test that compute_cycles accepts Algorithm objects."""
         algorithm = Algorithm.parse_moves("R@1 .@2 U@3 R'@4 .@5 U'@6")
         result = compute_cycles(algorithm)
         self.assertEqual(result, 6)
+
+    def test_solved_up_to_a_rotation(self) -> None:
+        """
+        Test algorithms whose power is a whole cube rotation.
+
+        The cube is solved, but held differently, before the facelets
+        all come back to their place.
+        """
+        test_cases = [
+            ('U y U', 2),           # Its 2nd power is y2
+            ('x R Rw M', 2),
+            ("L2 x'", 2),
+            ('M2 E2 S2 x y', 2),    # A rotation of order 3
+            ('M2 E2 S2 y', 2),
+            ("M E M' E' x y", 6),   # No power short of the identity
+            ('R U y', 1260),
+        ]
+
+        for moves_str, expected_cycles in test_cases:
+            with self.subTest(moves=moves_str):
+                algorithm = Algorithm.parse_moves(moves_str)
+                self.assertEqual(simulate_cycles(algorithm), expected_cycles)
+                self.assertEqual(compute_cycles(algorithm), expected_cycles)
+
+    def test_solved_up_to_a_quarter_rotation(self) -> None:
+        """Test an algorithm whose 3rd power is a rotation of order 4."""
+        # Twist the two corners of the R and F faces, around the y axis
+        corners = (
+            "R R' D' R D R' D' R D U "
+            "R' D' R D R' D' R D R' D' R D R' D' R D U' R' "
+        )
+        algorithm = Algorithm.parse_moves((corners + 'y ') * 4 + 'y')
+        self.assertEqual(simulate_cycles(algorithm), 3)
+        self.assertEqual(compute_cycles(algorithm), 3)
+
+    def test_pure_rotations(self) -> None:
+        """Test that a pure rotation solves in one, whatever its order."""
+        for moves_str in ('y2', 'y', 'x y', 'x y z', 'R L Rw Lw x2 y'):
+            with self.subTest(moves=moves_str):
+                algorithm = Algorithm.parse_moves(moves_str)
+                self.assertEqual(
+                    compute_cycles(algorithm), simulate_cycles(algorithm),
+                )
+
+    def test_matches_simulation(self) -> None:
+        """Test random algorithms against their simulation on a cube."""
+        bases = (
+            'R', 'U', 'F', 'L', 'D', 'B',
+            'Rw', 'Uw', 'Fw', 'Lw', 'Dw', 'Bw',
+            'M', 'E', 'S', 'x', 'y', 'z',
+        )
+        moves = [base + turn for base in bases for turn in ('', "'", '2')]
+        # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        generator = random.Random(10)
+
+        for length in range(1, 7):
+            for _ in range(100):
+                moves_str = ' '.join(generator.choices(moves, k=length))
+                with self.subTest(moves=moves_str):
+                    algorithm = Algorithm.parse_moves(moves_str)
+                    self.assertEqual(
+                        compute_cycles(algorithm),
+                        simulate_cycles(algorithm),
+                    )
+
+
+class PermutationPowerTestCase(unittest.TestCase):
+    """Test cases for the permutation_power function."""
+
+    def test_first_power(self) -> None:
+        """Test that the first power is the permutation itself."""
+        self.assertEqual(permutation_power([1, 2, 0, 4, 3], 1), [1, 2, 0, 4, 3])
+
+    def test_power(self) -> None:
+        """Test a power that only undoes a part of the cycles."""
+        self.assertEqual(permutation_power([1, 2, 0, 4, 3], 2), [2, 0, 1, 3, 4])
+
+    def test_power_of_order(self) -> None:
+        """Test that the power of the order is the identity."""
+        self.assertEqual(permutation_power([1, 2, 0, 4, 3], 6), [0, 1, 2, 3, 4])
+
+    def test_empty(self) -> None:
+        """Test empty permutation."""
+        self.assertEqual(permutation_power([], 3), [])
 
 
 class PermutationOrderTestCase(unittest.TestCase):

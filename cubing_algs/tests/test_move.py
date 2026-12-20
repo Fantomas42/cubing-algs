@@ -1,10 +1,15 @@
 """Tests for the Move class."""
+import sys
+import threading
 import unittest
+from types import TracebackType
+from unittest.mock import patch
 
+from cubing_algs.move import MOVE_CACHE_SIZE
 from cubing_algs.move import Move
 
 
-class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
+class MoveTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for the Move class and its properties."""
 
     def test_base_move(self) -> None:
@@ -83,6 +88,28 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
         self.assertTrue(Move('2Dw2').is_valid_layer)
         self.assertTrue(Move('3-4Rw').is_valid_layer)
         self.assertTrue(Move('.').is_valid_layer)
+        self.assertTrue(Move('2-2Rw').is_valid_layer)
+        self.assertTrue(Move('01R').is_valid_layer)
+        self.assertFalse(Move('0R').is_valid_layer)
+        self.assertFalse(Move('0Rw').is_valid_layer)
+        self.assertFalse(Move('0-2Rw').is_valid_layer)
+        self.assertFalse(Move('4-3Rw').is_valid_layer)
+        self.assertFalse(Move('2-Rw').is_valid_layer)
+        self.assertFalse(Move('-Rw').is_valid_layer)
+        self.assertFalse(Move('-2Rw').is_valid_layer)
+
+    def test_is_valid_layer_bounded(self) -> None:
+        """Test that a layer is refused beyond the largest cube."""
+        for move in ('20Rw', '20R', '1-20Rw', '19-20r', '020Rw'):
+            with self.subTest(move=move):
+                self.assertTrue(Move(move).is_valid_layer)
+
+        for move in (
+                '21Rw', '21R', '1-21Rw', '21-22Rw', '100Rw',
+                '999999999Rw', '1-999999999Rw', '9' * 5000 + 'Rw',
+        ):
+            with self.subTest(move=move[:20]):
+                self.assertFalse(Move(move).is_valid_layer)
 
     def test_is_double(self) -> None:
         """Test is double."""
@@ -359,30 +386,47 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
 
     def test_layers(self) -> None:
         """Test layers."""
-        self.assertEqual(Move('R').layers, [0])
-        self.assertEqual(Move('2R').layers, [1])
+        self.assertEqual(Move('R').layers, range(1))
+        self.assertEqual(Move('2R').layers, range(1, 2))
 
-        self.assertEqual(Move('Rw').layers, [0, 1])
-        self.assertEqual(Move('r').layers, [0, 1])
+        self.assertEqual(Move('Rw').layers, range(2))
+        self.assertEqual(Move('r').layers, range(2))
 
-        self.assertEqual(Move('2Rw').layers, [0, 1])
-        self.assertEqual(Move('2r').layers, [0, 1])
+        self.assertEqual(Move('2Rw').layers, range(2))
+        self.assertEqual(Move('2r').layers, range(2))
 
-        self.assertEqual(Move('3Rw').layers, [0, 1, 2])
-        self.assertEqual(Move('3r').layers, [0, 1, 2])
+        self.assertEqual(Move('3Rw').layers, range(3))
+        self.assertEqual(Move('3r').layers, range(3))
 
-        self.assertEqual(Move('3-4Rw').layers, [2, 3])
-        self.assertEqual(Move('3-4r').layers, [2, 3])
+        self.assertEqual(Move('3-4Rw').layers, range(2, 4))
+        self.assertEqual(Move('3-4r').layers, range(2, 4))
 
-        self.assertEqual(Move('2-4r').layers, [1, 2, 3])
+        self.assertEqual(Move('2-4r').layers, range(1, 4))
 
-        self.assertEqual(Move('2Dw2').layers, [0, 1])
+        self.assertEqual(Move('2Dw2').layers, range(2))
+
+    def test_layers_of_a_giant_layer(self) -> None:
+        """Test that the layers of a trusted giant layer are never listed."""
+        move = Move('999999999Rw')
+
+        self.assertEqual(move.layers, range(999999999))
+        self.assertFalse(move.is_inner_move)
+        self.assertTrue(Move('2-999999999Rw').is_inner_move)
 
     def test_repr(self) -> None:
         """Test repr returns Move('...') form."""
         self.assertEqual(repr(Move('R')), "Move('R')")
         self.assertEqual(repr(Move('Rw2')), "Move('Rw2')")
         self.assertEqual(repr(Move("R'")), "Move(\"R'\")")
+
+    def test_two_times(self) -> None:
+        """Test that a move with two times is read, as an invalid one."""
+        for text in ('R@1@1', '@1@1', 'R@@1', '3Rw2@1@2'):
+            with self.subTest(text=text):
+                move = Move(text)
+
+                self.assertTrue(move.is_timed)
+                self.assertFalse(move.is_valid)
 
     def test_timed(self) -> None:
         """Test timed."""
@@ -431,6 +475,86 @@ class MoveTestCase(unittest.TestCase):  # noqa: PLR0904
         """Test that doubled.doubled returns the original cached instance."""
         m = Move('R')
         self.assertIs(m.doubled.doubled, m)
+
+    def test_cache_skips_timed_moves(self) -> None:
+        """Test that timed moves, unique by nature, are not cached."""
+        cache = Move._cache  # ruff: ignore[private-member-access]
+        before = len(cache)
+
+        for timestamp in range(10_000):
+            Move(f'R@{ timestamp }')
+
+        self.assertEqual(len(cache), before)
+        self.assertEqual(Move('R@100'), Move('R@100'))
+
+    def test_cache_is_bounded(self) -> None:
+        """Test that the cache keeps a bounded number of moves."""
+        cache = Move._cache  # ruff: ignore[private-member-access]
+        self.addCleanup(cache.update, dict(cache))
+        self.addCleanup(cache.clear)
+
+        for index in range(MOVE_CACHE_SIZE + 1_000):
+            Move(f'Q{ index }Z')
+
+        self.assertEqual(len(cache), MOVE_CACHE_SIZE)
+        self.assertIs(Move('R'), Move('R'))
+
+    def test_cache_eviction_is_thread_safe(self) -> None:
+        """Test that threads filling a full cache never fail to evict."""
+        cache = Move._cache  # ruff: ignore[private-member-access]
+        self.addCleanup(cache.update, dict(cache))
+        self.addCleanup(cache.clear)
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+
+        for index in range(MOVE_CACHE_SIZE):
+            Move(f'P{ index }Z')
+
+        errors: list[Exception] = []
+
+        def create_moves(worker: int) -> None:
+            try:
+                for index in range(5_000):
+                    Move(f'Q{ worker }-{ index }Z')
+            # ruff: ignore[catch-exception-or-base-exception]
+            except Exception as error:
+                errors.append(error)
+
+        sys.setswitchinterval(1e-6)
+        threads = [
+            threading.Thread(target=create_moves, args=(worker,))
+            for worker in range(8)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(cache), MOVE_CACHE_SIZE)
+
+    def test_cache_miss_rechecked_under_lock(self) -> None:
+        """Test that a move cached while waiting for the lock is reused."""
+        cache = Move._cache  # ruff: ignore[private-member-access]
+        self.addCleanup(cache.update, dict(cache))
+        self.addCleanup(cache.clear)
+        cached = Move('R')
+
+        class RacingLock:
+            """Lock under which another thread has just cached the move."""
+
+            def __enter__(self) -> None:
+                cache['Q-race-Z'] = cached
+
+            def __exit__(
+                self,
+                kind: type[BaseException] | None,
+                error: BaseException | None,
+                traceback: TracebackType | None,
+            ) -> None:
+                return None
+
+        with patch.object(Move, '_cache_lock', RacingLock()):
+            self.assertIs(Move('Q-race-Z'), cached)
 
     def test_cache_preserves_cached_properties(self) -> None:
         """Test that cached properties are shared across identical moves."""

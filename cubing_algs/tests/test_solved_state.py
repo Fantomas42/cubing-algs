@@ -14,7 +14,8 @@ from cubing_algs.solved_state import get_solved_facelets
 from cubing_algs.solved_state import get_unique_facelets
 
 
-class GetInitialStateTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class GetInitialStateTestCase(unittest.TestCase):
     """Tests for the get_solved_facelets function."""
 
     def test_default_size_returns_54_characters(self) -> None:
@@ -232,7 +233,8 @@ class GetInitialStateTestCase(unittest.TestCase):  # noqa: PLR0904
             self.assertEqual(state1, state2)
 
 
-class GetSolvedCubiesTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class GetSolvedCubiesTestCase(unittest.TestCase):
     """Tests for the get_solved_cubies function."""
 
     def test_default_size_returns_tuple(self) -> None:
@@ -567,7 +569,8 @@ class GetSolvedCubiesTestCase(unittest.TestCase):  # noqa: PLR0904
         self.assertEqual(len(so), len(set(so)))
 
 
-class GetUniqueFaceletsTestCase(unittest.TestCase):  # noqa: PLR0904
+# ruff: ignore[too-many-public-methods]
+class GetUniqueFaceletsTestCase(unittest.TestCase):
     """Tests for the get_unique_facelets function."""
 
     def test_default_size_returns_54_characters(self) -> None:
