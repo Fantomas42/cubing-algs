@@ -6,17 +6,18 @@ from cubing_algs.constants import RESLICE_MOVES
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
+from cubing_algs.transform import slice as slice_module
 from cubing_algs.transform.slice import reslice
-from cubing_algs.transform.slice import reslice_e_moves
-from cubing_algs.transform.slice import reslice_e_timed_moves
-from cubing_algs.transform.slice import reslice_m_moves
-from cubing_algs.transform.slice import reslice_m_timed_moves
-from cubing_algs.transform.slice import reslice_moves
-from cubing_algs.transform.slice import reslice_s_moves
-from cubing_algs.transform.slice import reslice_s_timed_moves
-from cubing_algs.transform.slice import reslice_timed_moves
-from cubing_algs.transform.slice import unslice_rotation_moves
-from cubing_algs.transform.slice import unslice_wide_moves
+from cubing_algs.transform.slice import reslice_3x3x3_moves
+from cubing_algs.transform.slice import reslice_e_3x3x3_moves
+from cubing_algs.transform.slice import reslice_e_timed_3x3x3_moves
+from cubing_algs.transform.slice import reslice_m_3x3x3_moves
+from cubing_algs.transform.slice import reslice_m_timed_3x3x3_moves
+from cubing_algs.transform.slice import reslice_s_3x3x3_moves
+from cubing_algs.transform.slice import reslice_s_timed_3x3x3_moves
+from cubing_algs.transform.slice import reslice_timed_3x3x3_moves
+from cubing_algs.transform.slice import unslice_rotation_3x3x3_moves
+from cubing_algs.transform.slice import unslice_wide_3x3x3_moves
 from cubing_algs.vcube import VCube
 
 
@@ -48,7 +49,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves('M2 U S E')
         expect = parse_moves("L2 R2 x2 U F' B z D' U y'")
 
-        result = unslice_rotation_moves(provide)
+        result = unslice_rotation_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -63,7 +64,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves('M2 U S E')
         expect = parse_moves("r2 R2 U f F' u' U")
 
-        result = unslice_wide_moves(provide)
+        result = unslice_wide_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -80,7 +81,7 @@ class TransformSliceTestCase(unittest.TestCase):
             "L2@1 R2@1 x2@1 U@2 F'@3 B@3 z@3 D'@4 U@4 y'@4",
         )
 
-        result = unslice_rotation_moves(provide)
+        result = unslice_rotation_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -97,7 +98,7 @@ class TransformSliceTestCase(unittest.TestCase):
             "L2@1 R2@1 x2@1 .@2 U@3 F'@4 B@4 z@4 D'@5 U@5 y'@5",
         )
 
-        result = unslice_rotation_moves(provide)
+        result = unslice_rotation_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -112,7 +113,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("U' D")
         expect = parse_moves("E' y'")
 
-        result = reslice_moves(provide)
+        result = reslice_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -127,7 +128,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("D U'")
         expect = parse_moves("E' y'")
 
-        result = reslice_moves(provide)
+        result = reslice_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -142,7 +143,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("r' R")
         expect = parse_moves('M')
 
-        result = reslice_moves(provide)
+        result = reslice_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -157,7 +158,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("R r'")
         expect = parse_moves('M')
 
-        result = reslice_moves(provide)
+        result = reslice_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -172,7 +173,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("U' D F")
         expect = parse_moves("E' y' F")
 
-        result = reslice_e_moves(provide)
+        result = reslice_e_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -187,7 +188,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves('U2 D2 F')
         expect = parse_moves('E2 y2 F')
 
-        result = reslice_e_moves(provide)
+        result = reslice_e_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -202,7 +203,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("L' R F")
         expect = parse_moves('M x F')
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -217,7 +218,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves('R2 L2 F')
         expect = parse_moves('M2 x2 F')
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -232,7 +233,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("L'@100 R@200 F@300")
         expect = parse_moves('M@100 x@100 F@300')
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -247,7 +248,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("L'@100 R@200 x'@300 F@400")
         expect = parse_moves('M@100 F@400')
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -262,7 +263,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("L' R 2F")
         expect = parse_moves('M x 2F')
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -275,7 +276,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("2L' R 2F")
         expect = parse_moves("2L' R 2F")
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -290,7 +291,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("L' R 2F@200")
         expect = parse_moves('M x 2F@200')
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -303,7 +304,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("2L'@100 R@200 2F@300")
         expect = parse_moves("2L'@100 R@200 2F@300")
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -318,7 +319,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("L' . R 2F@200")
         expect = parse_moves("L' . R 2F@200")
 
-        result = reslice_m_moves(provide)
+        result = reslice_m_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -333,7 +334,7 @@ class TransformSliceTestCase(unittest.TestCase):
         provide = parse_moves("B' F F")
         expect = parse_moves("S' z F")
 
-        result = reslice_s_moves(provide)
+        result = reslice_s_3x3x3_moves(provide)
 
         self.assertEqual(
             result,
@@ -362,7 +363,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("U'@100 D@150")
         expect = parse_moves("E'@100 y'@100")
 
-        result = reslice_timed_moves(50)(provide)
+        result = reslice_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -376,7 +377,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         """Test reslice timed moves failed."""
         provide = parse_moves("U'@100 D@150")
 
-        result = reslice_timed_moves(10)(provide)
+        result = reslice_timed_3x3x3_moves(10)(provide)
 
         self.assertEqual(
             result,
@@ -390,7 +391,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         """Test reslice timed moves failed zero move."""
         provide = parse_moves("U'@0 D@150")
 
-        result = reslice_timed_moves(10)(provide)
+        result = reslice_timed_3x3x3_moves(10)(provide)
 
         self.assertEqual(
             result,
@@ -430,7 +431,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
             "D@27780",
         )
 
-        result = reslice_timed_moves(20)(provide)
+        result = reslice_timed_3x3x3_moves(20)(provide)
         self.assertEqual(
             result,
             expect,
@@ -454,7 +455,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
             "D@27780",
         )
 
-        result = reslice_timed_moves(50)(provide)
+        result = reslice_timed_3x3x3_moves(50)(provide)
         self.assertEqual(
             result,
             expect,
@@ -468,7 +469,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("U' D")
         expect = parse_moves("E'y'")
 
-        result = reslice_timed_moves()(provide)
+        result = reslice_timed_3x3x3_moves()(provide)
 
         self.assertEqual(
             result,
@@ -483,7 +484,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 F@70")
         expect = parse_moves('M@0 x@0 F@70')
 
-        result = reslice_m_timed_moves(50)(provide)
+        result = reslice_m_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -498,7 +499,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves('M@0 F@70')
 
-        result = reslice_m_timed_moves(50)(provide)
+        result = reslice_m_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -510,7 +511,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
 
         provide = parse_moves("L'@0 x'@30 R@60 F@70")
 
-        result = reslice_m_timed_moves(50)(provide)
+        result = reslice_m_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -522,7 +523,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
 
         provide = parse_moves("x'@0 L'@30 R@60 F@70")
 
-        result = reslice_m_timed_moves(50)(provide)
+        result = reslice_m_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -547,7 +548,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         for moves in move_tests:
             provide = parse_moves(moves)
 
-            result = reslice_m_timed_moves(50)(provide)
+            result = reslice_m_timed_3x3x3_moves(50)(provide)
 
             self.assertEqual(
                 result,
@@ -561,7 +562,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         """Test reslice m complete timed moves failed."""
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
 
-        result = reslice_m_timed_moves(10)(provide)
+        result = reslice_m_timed_3x3x3_moves(10)(provide)
 
         self.assertEqual(
             result,
@@ -576,7 +577,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("B'@0 F@30 F@70")
         expect = parse_moves("S'@0 z@0 F@70")
 
-        result = reslice_s_timed_moves(50)(provide)
+        result = reslice_s_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -591,7 +592,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("U'@0 D@30 F@70")
         expect = parse_moves("E'@0 y'@0 F@70")
 
-        result = reslice_e_timed_moves(50)(provide)
+        result = reslice_e_timed_3x3x3_moves(50)(provide)
 
         self.assertEqual(
             result,
@@ -606,7 +607,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves("M@0 x@0 x'@60 F@70")
 
-        result = reslice_m_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_m_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -621,7 +622,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves('M@0 F@70')
 
-        result = reslice_m_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_m_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -638,7 +639,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 F@70")
         expect = parse_moves("L'@0 R@30 F@70")
 
-        result = reslice_m_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_m_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -653,7 +654,9 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 F@70")
         expect = parse_moves('M@0 x@0 F@70')
 
-        result = reslice_m_timed_moves(50, pattern_lengths=(2, 3))(provide)
+        result = reslice_m_timed_3x3x3_moves(
+            50, pattern_lengths=(2, 3),
+        )(provide)
 
         self.assertEqual(
             result,
@@ -670,7 +673,9 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves("M@0 x@0 x'@60 F@70")
 
-        result = reslice_m_timed_moves(50, pattern_lengths=(2, 3))(provide)
+        result = reslice_m_timed_3x3x3_moves(
+            50, pattern_lengths=(2, 3),
+        )(provide)
 
         self.assertEqual(
             result,
@@ -685,7 +690,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("B'@0 F@30 z'@60 U@70")
         expect = parse_moves("S'@0 z@0 z'@60 U@70")
 
-        result = reslice_s_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_s_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -700,7 +705,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("B'@0 F@30 z'@60 U@70")
         expect = parse_moves("S'@0 U@70")
 
-        result = reslice_s_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_s_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -717,7 +722,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("B'@0 F@30 U@70")
         expect = parse_moves("B'@0 F@30 U@70")
 
-        result = reslice_s_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_s_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -732,7 +737,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("D'@0 U@30 y'@60 F@70")
         expect = parse_moves("E@0 y@0 y'@60 F@70")
 
-        result = reslice_e_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_e_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -747,7 +752,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("D'@0 U@30 y'@60 F@70")
         expect = parse_moves('E@0 F@70')
 
-        result = reslice_e_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_e_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -764,7 +769,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("U'@0 D@30 F@70")
         expect = parse_moves("U'@0 D@30 F@70")
 
-        result = reslice_e_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_e_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -779,7 +784,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves("M@0 x@0 x'@60 F@70")
 
-        result = reslice_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -794,7 +799,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves('M@0 F@70')
 
-        result = reslice_timed_moves(50, pattern_lengths=(3,))(provide)
+        result = reslice_timed_3x3x3_moves(50, pattern_lengths=(3,))(provide)
 
         self.assertEqual(
             result,
@@ -809,7 +814,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
         expect = parse_moves("M@0 x@0 x'@60 F@70")
 
-        result = reslice_timed_moves(50, pattern_lengths=(2, 3))(provide)
+        result = reslice_timed_3x3x3_moves(50, pattern_lengths=(2, 3))(provide)
 
         self.assertEqual(
             result,
@@ -836,7 +841,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
             "F@300",
         )
 
-        result = reslice_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -859,7 +864,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
             "F@200",
         )
 
-        result = reslice_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -876,11 +881,13 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@60 F@70")
 
         expect_default = parse_moves('M@0 F@70')
-        result_default = reslice_timed_moves(50)(provide)
+        result_default = reslice_timed_3x3x3_moves(50)(provide)
         self.assertEqual(result_default, expect_default)
 
         expect_two_only = parse_moves("M@0 x@0 x'@60 F@70")
-        result_two_only = reslice_timed_moves(50, pattern_lengths=(2,))(provide)
+        result_two_only = reslice_timed_3x3x3_moves(
+            50, pattern_lengths=(2,),
+        )(provide)
         self.assertEqual(result_two_only, expect_two_only)
 
     def test_reslice_m_timed_moves_pattern_lengths_wide_moves(self) -> None:
@@ -888,7 +895,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("R@0 r'@30 F@70")
         expect = parse_moves('M@0 F@70')
 
-        result = reslice_m_timed_moves(50, pattern_lengths=(2,))(provide)
+        result = reslice_m_timed_3x3x3_moves(50, pattern_lengths=(2,))(provide)
 
         self.assertEqual(
             result,
@@ -903,7 +910,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 F@70")
         expect = parse_moves("L'@0 R@30 F@70")
 
-        result = reslice_timed_moves(50, pattern_lengths=())(provide)
+        result = reslice_timed_3x3x3_moves(50, pattern_lengths=())(provide)
 
         self.assertEqual(
             result,
@@ -918,7 +925,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         provide = parse_moves("L'@0 R@30 x'@50 U'@100 D@130 y@150 F@200")
 
         expect_three_two = parse_moves("M@0 E'@100 F@200")
-        result_three_two = reslice_timed_moves(
+        result_three_two = reslice_timed_3x3x3_moves(
             50, pattern_lengths=(3, 2),
         )(provide)
         self.assertEqual(result_three_two, expect_three_two)
@@ -926,7 +933,7 @@ class TransformSliceTimedTestCase(unittest.TestCase):
         expect_two_three = parse_moves(
             "M@0 x@0 x'@50 E'@100 y'@100 y@150 F@200",
         )
-        result_two_three = reslice_timed_moves(
+        result_two_three = reslice_timed_3x3x3_moves(
             50, pattern_lengths=(2, 3),
         )(provide)
         self.assertEqual(result_two_three, expect_two_three)
@@ -952,27 +959,48 @@ class TransformSliceCubeSizeTestCase(unittest.TestCase):
     """Tests that the slice conversions say they hold on a 3x3x3 only."""
 
     CASES = (
-        (unslice_wide_moves, "M U S'"),
-        (unslice_rotation_moves, "M U S'"),
-        (reslice_m_moves, "R L' x'"),
-        (reslice_s_moves, "F' B z"),
-        (reslice_e_moves, "U D' y'"),
-        (reslice_moves, "R L' x' F' B z U D' y'"),
+        (unslice_wide_3x3x3_moves, "M U S'"),
+        (unslice_rotation_3x3x3_moves, "M U S'"),
+        (reslice_m_3x3x3_moves, "R L' x'"),
+        (reslice_s_3x3x3_moves, "F' B z"),
+        (reslice_e_3x3x3_moves, "U D' y'"),
+        (reslice_3x3x3_moves, "R L' x' F' B z U D' y'"),
     )
+
+    def test_names_say_3x3x3(self) -> None:
+        """Each conversion says 3x3x3 in its name, with no alias."""
+        names = (
+            'unslice_wide_3x3x3_moves',
+            'unslice_rotation_3x3x3_moves',
+            'reslice_m_3x3x3_moves',
+            'reslice_s_3x3x3_moves',
+            'reslice_e_3x3x3_moves',
+            'reslice_3x3x3_moves',
+            'reslice_m_timed_3x3x3_moves',
+            'reslice_s_timed_3x3x3_moves',
+            'reslice_e_timed_3x3x3_moves',
+            'reslice_timed_3x3x3_moves',
+        )
+        for name in names:
+            with self.subTest(name=name):
+                self.assertTrue(hasattr(slice_module, name))
+                self.assertFalse(
+                    hasattr(slice_module, name.replace('_3x3x3', '')),
+                )
 
     def test_docstrings_say_3x3x3_only(self) -> None:
         """Each conversion built on the 3x3x3 tables says so."""
         functions = (
-            unslice_wide_moves,
-            unslice_rotation_moves,
-            reslice_m_moves,
-            reslice_s_moves,
-            reslice_e_moves,
-            reslice_moves,
-            reslice_m_timed_moves,
-            reslice_s_timed_moves,
-            reslice_e_timed_moves,
-            reslice_timed_moves,
+            unslice_wide_3x3x3_moves,
+            unslice_rotation_3x3x3_moves,
+            reslice_m_3x3x3_moves,
+            reslice_s_3x3x3_moves,
+            reslice_e_3x3x3_moves,
+            reslice_3x3x3_moves,
+            reslice_m_timed_3x3x3_moves,
+            reslice_s_timed_3x3x3_moves,
+            reslice_e_timed_3x3x3_moves,
+            reslice_timed_3x3x3_moves,
         )
         for function in functions:
             with self.subTest(function=function.__name__):

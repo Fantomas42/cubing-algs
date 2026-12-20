@@ -42,6 +42,15 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `F2L_FR_MASK`, `LSE_MASK`, `OLL_MASK` and `PLL_MASK` become
   `CMLL_DISPLAY_MASK`, `CROSS_BOTTOM_DISPLAY_MASK` and so on. Their
   values do not change, nor do the names in `cubing_algs.masks`.
+- The fourteen conversions of `cubing_algs.transform.wide` and
+  `cubing_algs.transform.slice`, which hold on a 3x3x3 only, say so in
+  their name, with no alias: `3x3x3` goes before `_moves`.
+  `unwide_slice_moves`, `unwide_rotation_moves`, `rewide_moves`,
+  `rewide_timed_moves`, `unslice_wide_moves`, `unslice_rotation_moves`,
+  `reslice_moves`, `reslice_timed_moves`, and `reslice_m_moves`,
+  `reslice_m_timed_moves` and their `s` and `e` counterparts become
+  `unwide_slice_3x3x3_moves`, `unwide_rotation_3x3x3_moves` and so on.
+  What they do does not change.
 
 ### Added
 

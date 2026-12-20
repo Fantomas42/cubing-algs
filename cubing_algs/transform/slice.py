@@ -15,7 +15,7 @@ from cubing_algs.move import Move
 from cubing_algs.transform.utils import expand_moves
 
 
-def unslice_wide_moves(old_moves: Algorithm) -> Algorithm:
+def unslice_wide_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert slice moves to wide moves.
 
@@ -32,7 +32,7 @@ def unslice_wide_moves(old_moves: Algorithm) -> Algorithm:
     return expand_moves(old_moves, UNSLICE_WIDE_MOVES)
 
 
-def unslice_rotation_moves(old_moves: Algorithm) -> Algorithm:
+def unslice_rotation_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert slice moves to outer face and rotation moves.
 
@@ -208,7 +208,7 @@ def reslice(
     return Algorithm(moves)
 
 
-def reslice_m_moves(old_moves: Algorithm) -> Algorithm:
+def reslice_m_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to M slice moves.
 
@@ -225,7 +225,7 @@ def reslice_m_moves(old_moves: Algorithm) -> Algorithm:
     return reslice(old_moves, RESLICE_M_MOVES)
 
 
-def reslice_s_moves(old_moves: Algorithm) -> Algorithm:
+def reslice_s_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to S slice moves.
 
@@ -242,7 +242,7 @@ def reslice_s_moves(old_moves: Algorithm) -> Algorithm:
     return reslice(old_moves, RESLICE_S_MOVES)
 
 
-def reslice_e_moves(old_moves: Algorithm) -> Algorithm:
+def reslice_e_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to E slice moves.
 
@@ -259,7 +259,7 @@ def reslice_e_moves(old_moves: Algorithm) -> Algorithm:
     return reslice(old_moves, RESLICE_E_MOVES)
 
 
-def reslice_moves(old_moves: Algorithm) -> Algorithm:
+def reslice_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move combinations back to all slice moves.
 
@@ -304,7 +304,7 @@ def timed_reslicer(
     return reslice_timed
 
 
-def reslice_m_timed_moves(
+def reslice_m_timed_3x3x3_moves(
         threshold: int = RESLICE_THRESHOLD,
         pattern_lengths: tuple[int, ...] = (3, 2),
 ) -> Callable[[Algorithm], Algorithm]:
@@ -325,7 +325,7 @@ def reslice_m_timed_moves(
     return timed_reslicer(RESLICE_M_MOVES, threshold, pattern_lengths)
 
 
-def reslice_s_timed_moves(
+def reslice_s_timed_3x3x3_moves(
         threshold: int = RESLICE_THRESHOLD,
         pattern_lengths: tuple[int, ...] = (3, 2),
 ) -> Callable[[Algorithm], Algorithm]:
@@ -346,7 +346,7 @@ def reslice_s_timed_moves(
     return timed_reslicer(RESLICE_S_MOVES, threshold, pattern_lengths)
 
 
-def reslice_e_timed_moves(
+def reslice_e_timed_3x3x3_moves(
         threshold: int = RESLICE_THRESHOLD,
         pattern_lengths: tuple[int, ...] = (3, 2),
 ) -> Callable[[Algorithm], Algorithm]:
@@ -367,7 +367,7 @@ def reslice_e_timed_moves(
     return timed_reslicer(RESLICE_E_MOVES, threshold, pattern_lengths)
 
 
-def reslice_timed_moves(
+def reslice_timed_3x3x3_moves(
         threshold: int = RESLICE_THRESHOLD,
         pattern_lengths: tuple[int, ...] = (3, 2),
 ) -> Callable[[Algorithm], Algorithm]:

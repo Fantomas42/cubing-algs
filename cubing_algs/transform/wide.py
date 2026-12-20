@@ -12,7 +12,7 @@ from cubing_algs.move import Move
 from cubing_algs.transform.utils import expand_moves
 
 
-def unwide_slice_moves(old_moves: Algorithm) -> Algorithm:
+def unwide_slice_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Expand wide moves into outer face and slice moves.
 
@@ -29,7 +29,7 @@ def unwide_slice_moves(old_moves: Algorithm) -> Algorithm:
     return expand_moves(old_moves, UNWIDE_SLICE_MOVES)
 
 
-def unwide_rotation_moves(old_moves: Algorithm) -> Algorithm:
+def unwide_rotation_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Expand wide moves into outer face and rotation moves.
 
@@ -107,7 +107,7 @@ def rewide(
     return Algorithm(moves)
 
 
-def rewide_moves(old_moves: Algorithm) -> Algorithm:
+def rewide_3x3x3_moves(old_moves: Algorithm) -> Algorithm:
     """
     Convert move sequences back into wide moves where possible.
 
@@ -124,7 +124,7 @@ def rewide_moves(old_moves: Algorithm) -> Algorithm:
     return rewide(old_moves, REWIDE_MOVES)
 
 
-def rewide_timed_moves(
+def rewide_timed_3x3x3_moves(
         threshold: int = REWIDE_THRESHOLD,
 ) -> Callable[[Algorithm], Algorithm]:
     """

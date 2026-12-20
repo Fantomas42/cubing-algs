@@ -19,7 +19,7 @@ from cubing_algs.integrity import VCubeIntegrityChecker
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
-from cubing_algs.transform.wide import unwide_rotation_moves
+from cubing_algs.transform.wide import unwide_rotation_3x3x3_moves
 from cubing_algs.vcube import VCube
 
 
@@ -1270,7 +1270,7 @@ class VCubeRotateWideSiGNTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -1322,7 +1322,7 @@ class VCubeRotateWideStandardTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -1374,7 +1374,7 @@ class VCubeRotateWideCancelTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )
@@ -1423,7 +1423,7 @@ class VCubeRotateWideDoubleCancelTestCase(unittest.TestCase):
                 parse_moves(
                     str(move),
                 ).transform(
-                    unwide_rotation_moves,
+                    unwide_rotation_3x3x3_moves,
                 ),
             ),
         )
@@ -1434,7 +1434,7 @@ class VCubeRotateWideDoubleCancelTestCase(unittest.TestCase):
                 parse_moves(
                     str(move),
                 ).transform(
-                    unwide_rotation_moves,
+                    unwide_rotation_3x3x3_moves,
                 ),
             ),
         )
@@ -1491,7 +1491,7 @@ class VCubeRotateWideAdvancedTestCase(unittest.TestCase):
                         parse_moves(
                             str(move),
                         ).transform(
-                            unwide_rotation_moves,
+                            unwide_rotation_3x3x3_moves,
                         ),
                     ),
                 )

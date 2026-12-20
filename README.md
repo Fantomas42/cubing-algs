@@ -190,14 +190,14 @@ clean = messy.transform(compress_moves, to_fixpoint=True)  # U F2
 - `remove_starting_rotations` - Remove leading rotation moves
 - `remove_ending_rotations` - Remove trailing rotation moves
 - `compress_ending_rotations` - Compress rotations at end (x x → x2)
-- `unwide_rotation_moves` - Expand wide moves (r → R M' x)
-- `rewide_moves` - Combine to wide moves (R M' x → r)
+- `unwide_rotation_3x3x3_moves` - Expand wide moves (r → R M' x)
+- `rewide_3x3x3_moves` - Combine to wide moves (R M' x → r)
 
 **Slice moves:**
-- `unslice_wide_moves` - Expand slice moves (M → r' R)
-- `unslice_rotation_moves` - Expand slice to rotation moves
-- `reslice_moves` - Combine to slice moves (L' R → M x)
-- `reslice_m_moves`, `reslice_s_moves`, `reslice_e_moves` - Reslice specific axes
+- `unslice_wide_3x3x3_moves` - Expand slice moves (M → r' R)
+- `unslice_rotation_3x3x3_moves` - Expand slice to rotation moves
+- `reslice_3x3x3_moves` - Combine to slice moves (L' R → M x)
+- `reslice_m_3x3x3_moves`, `reslice_s_3x3x3_moves`, `reslice_e_3x3x3_moves` - Reslice specific axes
 
 **Symmetries:**
 - `symmetry_m_moves` - M-slice symmetry (L ↔ R)
