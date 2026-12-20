@@ -214,6 +214,20 @@ class RepetitionScoreTestCase(unittest.TestCase):
                     expected,
                 )
 
+    def test_pattern_longer_than_half_the_moves_is_not_counted(self) -> None:
+        """Such a pattern could only repeat by overlapping itself."""
+        for moves, expected in (
+                # R U and U R twice, not R U R
+                ('R U R U R', 2),
+                # R U, U R and R U R twice, U R U too, not R U R U
+                ('R U R U R U', 5),
+        ):
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    find_repeated_subsequences(moves.split()),
+                    expected,
+                )
+
     def test_repetition_score_no_repeats(self) -> None:
         """No repeats → score 0 (no help from repetition)."""
         score = compute_repetition_score(0, 10)

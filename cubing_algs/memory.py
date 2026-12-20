@@ -174,7 +174,7 @@ def compute_chunk_score(
         )
         base = 0.6 - ratio * 0.4
     else:
-        base = max(0.0, 0.2 - (effective_chunks - MILLER_HARD_CHUNKS) * 0.05)
+        base = 0.2 - (effective_chunks - MILLER_HARD_CHUNKS) * 0.05
 
     # Variety penalty: more distinct triggers = harder
     variety_penalty = max(0, distinct_triggers - 1) * CHUNK_VARIETY_PENALTY
@@ -224,22 +224,21 @@ def find_repeated_subsequences(
     Count repeated n-gram subsequences in a move list.
 
     Uses sliding window to find repeated patterns of length min_len to
-    max_len. Matches are counted per window position, so overlapping
-    occurrences of the same n-gram (e.g. "R U" in ['R','U','R','U']) are
-    all counted rather than deduplicated.
+    max_len, and of half the move list at most: a longer pattern could only
+    repeat by overlapping itself, so "R U R" is not counted in
+    ['R','U','R','U','R']. Matches are counted per window position, so
+    overlapping occurrences of a pattern within these lengths (e.g. "R R"
+    in ['R','R','R','R']) are all counted rather than deduplicated.
 
     Args:
         moves: List of move strings.
         min_len: Minimum subsequence length.
-        max_len: Maximum subsequence length.
+        max_len: Maximum subsequence length, capped at half the move list.
 
     Returns:
         Number of repeated subsequence occurrences (total - unique).
 
     """
-    if len(moves) < min_len * 2:
-        return 0
-
     total_repeats = 0
     for n in range(min_len, min(max_len + 1, len(moves) // 2 + 1)):
         ngrams: Counter[tuple[str, ...]] = Counter()

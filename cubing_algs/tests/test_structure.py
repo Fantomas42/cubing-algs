@@ -2043,9 +2043,12 @@ class OverlappingStructuresTestCase(unittest.TestCase):
         )
 
         # Compress with overlapping structures - s2 should be filtered out
-        result = compress(algo, structures=[s1, s2, s3])
-
-        self.assertIn('[', result)
+        for structures in ([s1, s2, s3], [s3, s2, s1]):
+            with self.subTest(starts=[s.start for s in structures]):
+                self.assertEqual(
+                    compress(algo, structures=structures),
+                    '[R, U] [F, D]',
+                )
 
 
 class CompressRecursiveCacheHitTestCase(unittest.TestCase):

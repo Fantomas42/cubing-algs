@@ -831,6 +831,9 @@ def compress_recursive(
     """
     Recursively compress an algorithm using detected structures.
 
+    The structures are read from left to right: one that starts inside the
+    previous one is left out.
+
     Args:
         algo: The algorithm to compress
         structures: List of structures detected in the original algorithm
@@ -937,26 +940,9 @@ def compress(
     if structures is None:
         structures = detect_structures(algo, max_setup_len, min_score)
 
-    if structure_cache is None:
-        structure_cache = {}
-
-    # Early return for single structure (no sorting/filtering needed)
-    if len(structures) <= 1:
-        return compress_recursive(algo, structures, 0, structure_cache)
-
-    # Build a non-overlapping set of structures using greedy approach
-    # Sort by start position for efficient overlap detection
-    sorted_structures = sorted(structures, key=lambda s: s.start)
-    non_overlapping: list[Structure] = []
-    last_end = 0
-
-    for struct in sorted_structures:
-        # Structures sorted by start: check against last_end only
-        if struct.start >= last_end:
-            non_overlapping.append(struct)
-            last_end = struct.end
-
-    return compress_recursive(algo, non_overlapping, 0, structure_cache)
+    return compress_recursive(
+        algo, structures, structure_cache=structure_cache,
+    )
 
 
 def count_all_structures(
