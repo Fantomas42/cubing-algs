@@ -1816,22 +1816,8 @@ class ClassificationIntegrationTestCase(unittest.TestCase):
                 self.assertIn(struct.efficiency_rating, expected_ratings)
 
 
-class NestingDepthGuardTestCase(unittest.TestCase):
-    """Test that classify_conjugate has a recursion depth guard."""
-
-    def test_classify_conjugate_respects_max_depth(self) -> None:
-        """At max depth, classify_conjugate skips nested detection."""
-        setup = Algorithm.parse_moves('F')
-        # Action contains a commutator [R, U] - normally classified 'nested'
-        action = Algorithm.parse_moves("R U R' U'")
-
-        # At depth 0, should detect nested structure
-        normal = classify_conjugate(setup, action, nesting_depth=0)
-        self.assertEqual(normal, 'nested')
-
-        # At max depth, should skip nested detection and fall through
-        capped = classify_conjugate(setup, action, nesting_depth=10)
-        self.assertEqual(capped, 'simple')
+class NestedConjugateTestCase(unittest.TestCase):
+    """Test the structures nested in a conjugate."""
 
     def test_classify_conjugate_timed_action(self) -> None:
         """A timed action is untimed before the nested search."""
@@ -1841,11 +1827,10 @@ class NestingDepthGuardTestCase(unittest.TestCase):
         self.assertTrue(action.has_times)
         self.assertEqual(classify_conjugate(setup, action), 'nested')
 
-    def test_classify_conjugate_depth_propagates(self) -> None:
-        """Detection at the default depth finds the nested structure."""
+    def test_nested_conjugate_is_detected(self) -> None:
+        """A conjugate holding a commutator is detected."""
         # F [R [U, D] R'] F' - nested conjugate containing a commutator
         algo = Algorithm.parse_moves("F R U D U' D' R' F'")
-        # Should detect structures at default depth without error
         structures = detect_structures(algo, min_score=0)
         self.assertGreaterEqual(len(structures), 1)
 
@@ -1936,17 +1921,6 @@ class CompressRecursiveDirectTestCase(unittest.TestCase):
 
     def test_compress_recursive_without_cache(self) -> None:
         """Test compress_recursive initializes cache when None."""
-        algo = Algorithm.parse_moves("F R U R' U' F'")
-        structures = detect_structures(algo, min_score=0)
-
-        # Call without structure_cache (default None)
-        result = compress_recursive(algo, structures, 0)
-
-        self.assertIn('[', result)
-        self.assertIn(']', result)
-
-    def test_compress_recursive_without_offset(self) -> None:
-        """Test that the structures are placed in the algorithm itself."""
         algo = Algorithm.parse_moves("F R U R' U' F'")
         structures = detect_structures(algo, min_score=0)
 

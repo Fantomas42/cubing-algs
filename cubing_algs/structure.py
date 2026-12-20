@@ -444,7 +444,6 @@ def contains_commutator(algo: 'Algorithm') -> bool:
 def classify_conjugate(
     setup: 'Algorithm',
     action: 'Algorithm',
-    nesting_depth: int = 0,
 ) -> StructureClassification:
     """
     Classify a conjugate based on structure and efficiency.
@@ -457,15 +456,12 @@ def classify_conjugate(
     Args:
         setup: The setup (A) part of the conjugate.
         action: The action (B) part of the conjugate.
-        nesting_depth: The nesting depth; at DEFAULT_MAX_NESTING_DEPTH
-            and beyond, the action is no longer searched.
 
     Returns:
         Classification string (simple, nested or multi-setup).
 
     """
-    if (nesting_depth < DEFAULT_MAX_NESTING_DEPTH and
-            contains_commutator(action)):
+    if contains_commutator(action):
         return 'nested'
 
     if len(setup) >= MULTI_SETUP_MIN_LENGTH:
@@ -739,7 +735,6 @@ def select_candidates(
 def build_structure(
     algo: 'Algorithm',
     candidate: Candidate,
-    nesting_depth: int = 0,
 ) -> Structure:
     """
     Build and classify the structure of a selected candidate.
@@ -747,7 +742,6 @@ def build_structure(
     Args:
         algo: The algorithm the candidate was found in
         candidate: The selected candidate
-        nesting_depth: The nesting depth
 
     Returns:
         The structure, with its setup and action algorithms.
@@ -758,7 +752,7 @@ def build_structure(
     action = algo[action_start:action_start + candidate.action_len]
 
     if candidate.type == 'conjugate':
-        classification = classify_conjugate(setup, action, nesting_depth)
+        classification = classify_conjugate(setup, action)
         has_cancel = detect_move_cancellations(setup, action)
     else:
         classification = classify_commutator(setup, action)
@@ -782,7 +776,6 @@ def detect_structures(
     algo: 'Algorithm',
     max_setup_len: int | None = None,
     min_score: float | None = None,
-    nesting_depth: int = 0,
 ) -> list[Structure]:
     """
     Detect all meaningful conjugate and commutator structures in an algorithm.
@@ -794,7 +787,6 @@ def detect_structures(
         algo: The algorithm to analyze
         max_setup_len: Maximum setup sequence length (auto-calculated)
         min_score: Minimum structure score (auto-calculated)
-        nesting_depth: The nesting depth
 
     Returns:
         List of detected structures, sorted by position
@@ -816,16 +808,12 @@ def detect_structures(
         build_move_index(algo), max_setup_len, min_score,
     )
 
-    return [
-        build_structure(algo, candidate, nesting_depth)
-        for candidate in candidates
-    ]
+    return [build_structure(algo, candidate) for candidate in candidates]
 
 
 def compress_recursive(
     algo: 'Algorithm',
     structures: list[Structure],
-    offset: int = 0,
     structure_cache: StructureCache | None = None,
 ) -> str:
     """
@@ -836,8 +824,7 @@ def compress_recursive(
 
     Args:
         algo: The algorithm to compress
-        structures: List of structures detected in the original algorithm
-        offset: Offset to map positions from algo to original algorithm
+        structures: List of structures detected in the algorithm
         structure_cache: Cache for detected structures (key: str(algo))
 
     Returns:
@@ -854,8 +841,7 @@ def compress_recursive(
     i = 0
 
     while i < len(algo):
-        # Find structure at current position (accounting for offset)
-        found = by_start.get(offset + i)
+        found = by_start.get(i)
 
         if found:
             # Recursively compress nested structures in setup and action
@@ -873,14 +859,14 @@ def compress_recursive(
             # Recursively compress if nested structures found
             if setup_structures:
                 setup_str = compress_recursive(
-                    found.setup, setup_structures, 0, structure_cache,
+                    found.setup, setup_structures, structure_cache,
                 )
             else:
                 setup_str = setup_key
 
             if action_structures:
                 action_str = compress_recursive(
-                    found.action, action_structures, 0, structure_cache,
+                    found.action, action_structures, structure_cache,
                 )
             else:
                 action_str = action_key
@@ -940,9 +926,7 @@ def compress(
     if structures is None:
         structures = detect_structures(algo, max_setup_len, min_score)
 
-    return compress_recursive(
-        algo, structures, structure_cache=structure_cache,
-    )
+    return compress_recursive(algo, structures, structure_cache)
 
 
 def count_all_structures(

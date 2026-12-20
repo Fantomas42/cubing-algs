@@ -35,6 +35,9 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `FACE_CORNERS_INDEX` of `cubing_algs.constants` and
   `SOLVED_CUBIES_3x3x3` of `cubing_algs.solved_state`
   (`get_solved_cubies(3)` gives its value).
+- Two parameters of `cubing_algs.structure` that nothing used are removed:
+  `nesting_depth` of `detect_structures` and `classify_conjugate`, and
+  `offset` of `compress_recursive`.
 - Eleven masks of `cubing_algs.display.masks` shared their name with a
   mask of `cubing_algs.masks`, of another meaning, and are renamed, with
   no alias: `CMLL_MASK`, `CROSS_BOTTOM_MASK`, `CROSS_TOP_MASK`,
