@@ -5,7 +5,9 @@ is described in [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
-Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
+## 1.0.21 - 2026-12-20
+
+[All the commits since 1.0.20](https://github.com/Fantomas42/cubing-algs/compare/v1.0.20...v1.0.21)
 
 ### Changed (may break callers)
 
