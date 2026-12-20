@@ -12,7 +12,17 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - `parse_moves_cfop` is renamed `parse_moves_last_layer`.
 - The memory analysis scores from 0.0 to 1.0, higher meaning easier to
   memorize (it was 0 to 100, lower meaning easier);
-  `face_diversity_score` is renamed `face_familiarity_score`.
+  `face_diversity_score` is renamed `face_familiarity_score`, and
+  `compute_face_diversity_score` `compute_face_familiarity_score`.
+- The ergonomic analysis is recalibrated: its scores, its ratings and its
+  estimated times and TPS differ from those of 1.0.20.
+  `ErgonomicsData.fingertrick_difficulty` (0.0 the easiest) is replaced by
+  `fingertrick_comfort`, which reads the other way round (higher is
+  easier), and `hand_balance_ratio` goes from 0.0 to 1.0, no longer to
+  0.5. `compute_fingertrick_difficulty`, `estimate_tps_potential` and
+  `calculate_trigger_bonus` are removed, `calculate_ergonomic_score` takes
+  a single `ErgonomicScoreInputs`, and `TriggerMatch.variation_index`
+  becomes `variation`, a `TriggerVariation` or `None`.
 - The C extension is one module, `cubing_algs.extensions.rotate`, for
   every cube size, in place of `rotate_2x2x2`, `rotate_3x3x3` and
   `rotate_dynamic`.
@@ -38,6 +48,12 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
 - Two parameters of `cubing_algs.structure` that nothing used are removed:
   `nesting_depth` of `detect_structures` and `classify_conjugate`, and
   `offset` of `compress_recursive`.
+- The structure search is rewritten: `detect_commutator`,
+  `detect_conjugate`, `is_inverse_at` and `BoundedCache` of
+  `cubing_algs.structure` are removed (`detect_structures` stays the way
+  in), `classify_commutator` no longer takes an `inverse_cache`, and
+  `score_structure` takes the lengths of the setup and of the action, not
+  the algorithms.
 - Eleven masks of `cubing_algs.display.masks` shared their name with a
   mask of `cubing_algs.masks`, of another meaning, and are renamed, with
   no alias: `CMLL_MASK`, `CROSS_BOTTOM_MASK`, `CROSS_TOP_MASK`,
@@ -45,6 +61,10 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   `F2L_FR_MASK`, `LSE_MASK`, `OLL_MASK` and `PLL_MASK` become
   `CMLL_DISPLAY_MASK`, `CROSS_BOTTOM_DISPLAY_MASK` and so on. Their
   values do not change, nor do the names in `cubing_algs.masks`.
+- Six other masks leave `cubing_algs.display.masks`. `EMPTY_MASK`,
+  `FULL_MASK`, `L3_MASK` and `F2L_LL_MASK` are in `cubing_algs.masks`
+  with the same value; `F2L_CLL_MASK` and `F2L_ELL_MASK` are there too,
+  but with another value than the display masks had.
 - The fourteen conversions of `cubing_algs.transform.wide` and
   `cubing_algs.transform.slice`, which hold on a 3x3x3 only, say so in
   their name, with no alias: `3x3x3` goes before `_moves`.
@@ -94,7 +114,7 @@ Changes on `develop` since `v1.0.20` (`git log v1.0.20..develop`).
   whole F2L, the two phases take over, which `is_fallback` tells next to
   the algorithm. `PartialFaceletsError` tells that no cube shows the
   known facelets.
-- Python 3.13 and 3.14 are supported and tested.
+- Python 3.13, 3.14 and 3.15 are supported and tested.
 
 ### Improved
 
