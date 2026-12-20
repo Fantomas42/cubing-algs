@@ -17,6 +17,11 @@ from typing import Any
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.structure import EFFICIENCY_EXCELLENT_AVG_MOVES
+from cubing_algs.structure import EFFICIENCY_EXCELLENT_RATIO
+from cubing_algs.structure import EFFICIENCY_FAIR_AVG_MOVES
+from cubing_algs.structure import EFFICIENCY_GOOD_AVG_MOVES
+from cubing_algs.structure import EFFICIENCY_GOOD_RATIO
 from cubing_algs.structure import LONG_ALGO_MIN_SCORE
 from cubing_algs.structure import MAX_ACTION_LENGTH
 from cubing_algs.structure import MAX_SETUP_LENGTH
@@ -33,6 +38,7 @@ from cubing_algs.structure import classify_conjugate
 from cubing_algs.structure import compress
 from cubing_algs.structure import compress_recursive
 from cubing_algs.structure import compute_structure
+from cubing_algs.structure import compute_structure_stats
 from cubing_algs.structure import count_all_structures
 from cubing_algs.structure import detect_move_cancellations
 from cubing_algs.structure import detect_structures
@@ -359,6 +365,22 @@ class CompressTestCase(unittest.TestCase):
 
 class StructureDataclassTestCase(unittest.TestCase):
     """Tests for structure data class."""
+
+    def test_structure_optional_fields(self) -> None:
+        """What is not told of a structure claims nothing."""
+        struct = Structure(
+            type='conjugate',
+            setup=Algorithm.parse_moves('R'),
+            action=Algorithm.parse_moves('U'),
+            start=0,
+            end=3,
+            score=10.0,
+            classification='simple',
+        )
+
+        self.assertFalse(struct.has_cancellations)
+        self.assertEqual(struct.move_count, 0)
+        self.assertFalse(struct.is_pure)
 
     def test_structure_str_conjugate(self) -> None:
         """Test structure str conjugate."""
@@ -1099,6 +1121,10 @@ class ScoreStructureTestCase(unittest.TestCase):
 
         score = score_structure(len(setup), len(action))
         self.assertEqual(score, 0.0)
+        # [, U] = U U' would compress, to nothing meaningful
+        self.assertEqual(
+            score_structure(len(setup), len(action), is_commutator=True), 0.0,
+        )
 
     def test_score_structure_zero_action(self) -> None:
         """Test score with zero-length action."""
@@ -1291,9 +1317,35 @@ class EfficiencyRatingTestCase(unittest.TestCase):
         rating = calculate_efficiency_rating(0, 0, 15.0, 4)
         self.assertEqual(rating, 'Poor')
 
+    def test_efficiency_rating_on_the_thresholds(self) -> None:
+        """Test that each rating includes its thresholds."""
+        excellent = round(EFFICIENCY_EXCELLENT_RATIO * 100)
+        good = round(EFFICIENCY_GOOD_RATIO * 100)
+        poor_avg = EFFICIENCY_FAIR_AVG_MOVES + 1
+        for efficient, avg_moves, expected in (
+                (excellent, EFFICIENCY_EXCELLENT_AVG_MOVES, 'Excellent'),
+                (excellent - 1, EFFICIENCY_EXCELLENT_AVG_MOVES, 'Good'),
+                (good, poor_avg, 'Good'),
+                (good - 1, poor_avg, 'Poor'),
+                (0, EFFICIENCY_GOOD_AVG_MOVES, 'Good'),
+                (0, EFFICIENCY_FAIR_AVG_MOVES, 'Fair'),
+                (0, poor_avg, 'Poor'),
+        ):
+            with self.subTest(efficient=efficient, avg_moves=avg_moves):
+                self.assertEqual(
+                    calculate_efficiency_rating(efficient, 0, avg_moves, 100),
+                    expected,
+                )
+
 
 class DetectConjugateEdgeCasesTestCase(unittest.TestCase):
     """Test edge cases in conjugate detection."""
+
+    def test_nothing_between_is_no_structure(self) -> None:
+        """Test that a move and its inverse hold no action."""
+        algo = Algorithm.parse_moves("R R'")
+
+        self.assertEqual(detect_structures(algo, min_score=0), [])
 
     def test_detect_conjugate_early_termination(self) -> None:
         """Test early termination with very high score."""
@@ -1319,6 +1371,42 @@ class DetectConjugateEdgeCasesTestCase(unittest.TestCase):
 class DetectCommutatorEdgeCasesTestCase(unittest.TestCase):
     """Test edge cases in commutator detection."""
 
+    def test_nothing_between_is_no_commutator(self) -> None:
+        """Test that a move and its inverse hold no B part."""
+        for moves in ("R R'", "R R' U R'"):
+            with self.subTest(moves=moves):
+                index = build_move_index(Algorithm.parse_moves(moves))
+
+                self.assertIsNone(find_commutator(index, 0, 2))
+
+    def test_max_part_length_excluded_above(self) -> None:
+        """Test that a commutator [R U, F D] needs two moves allowed."""
+        index = build_move_index(Algorithm.parse_moves("R U F D U' R' D' F'"))
+
+        self.assertIsNone(find_commutator(index, 0, 1))
+        self.assertIsNotNone(find_commutator(index, 0, 2))
+
+    def test_first_part_longer_than_the_second(self) -> None:
+        """Test that [R U F, D] is found, with less than three times A."""
+        index = build_move_index(Algorithm.parse_moves("R U F D F' U' R' D'"))
+
+        found = find_commutator(index, 0, 3)
+
+        if found is None:
+            self.fail('The commutator should be found')
+        self.assertEqual((found.setup_len, found.action_len), (3, 1))
+
+    def test_shortest_parts_win_on_equal_scores(self) -> None:
+        """Test that B weighs fully from 10 moves, whatever the A part."""
+        # Half turns: every A and every B give a commutator
+        index = build_move_index(Algorithm.parse_moves('(R2)60'))
+
+        found = find_commutator(index, 0, 5)
+
+        if found is None:
+            self.fail('A commutator should be found')
+        self.assertEqual((found.setup_len, found.action_len), (1, 10))
+
     def test_detect_commutator_max_part_length(self) -> None:
         """Test commutator detection with max part length constraint."""
         algo = Algorithm.parse_moves("R U F R' U' F'")
@@ -1337,6 +1425,75 @@ class DetectCommutatorEdgeCasesTestCase(unittest.TestCase):
 
         # Should find both commutators efficiently
         self.assertGreaterEqual(len(structures), 1)
+
+
+class NestedLevelsTestCase(unittest.TestCase):
+    """Test the count and the depth of nested structures, level by level."""
+
+    # [D: [F: [R, U]] L], three levels of one structure each
+    CHAIN = "D F R U R' U' F' L D'"
+
+    def nested_structures(self) -> dict[str, list[Structure]]:
+        """
+        Nest the three levels of CHAIN in the setup, or in the action.
+
+        Returns:
+            The structure holding them, by the part which does.
+
+        """
+        chain = Algorithm.parse_moves(self.CHAIN)
+        move = Algorithm.parse_moves('B')
+        return {
+            part: [
+                Structure(
+                    type='conjugate',
+                    setup=setup,
+                    action=action,
+                    start=0,
+                    end=len(setup) * 2 + len(action),
+                    score=10.0,
+                    classification='nested',
+                ),
+            ]
+            for part, setup, action in (
+                ('setup', chain, move), ('action', move, chain),
+            )
+        }
+
+    def test_count_stops_at_the_depth_asked(self) -> None:
+        """Each level allowed adds its structure, with its type."""
+        for part, structures in self.nested_structures().items():
+            for max_depth, expected in (
+                    (0, (1, 1, 0)),
+                    (1, (2, 2, 0)),
+                    (2, (3, 3, 0)),
+                    (3, (4, 3, 1)),
+                    (10, (4, 3, 1)),
+            ):
+                with self.subTest(part=part, max_depth=max_depth):
+                    self.assertEqual(
+                        count_all_structures(structures, max_depth),
+                        expected,
+                    )
+
+    def test_depth_stops_at_the_depth_asked(self) -> None:
+        """Each level allowed adds one to the depth."""
+        for part, structures in self.nested_structures().items():
+            for max_depth, expected in (
+                    (0, (1, 0)), (1, (2, 1)), (2, (3, 1)),
+                    (3, (4, 1)), (10, (4, 1)),
+            ):
+                with self.subTest(part=part, max_depth=max_depth):
+                    self.assertEqual(
+                        calculate_nesting_depth(
+                            structures, max_depth=max_depth,
+                        ),
+                        expected,
+                    )
+
+    def test_no_structure_has_no_depth(self) -> None:
+        """Nothing to search, even where the search stops."""
+        self.assertEqual(calculate_nesting_depth([], max_depth=0), (0, 0))
 
 
 class CountAllStructuresTestCase(unittest.TestCase):
@@ -1555,6 +1712,32 @@ class ComputeStructureAdditionalTestCase(unittest.TestCase):
         self.assertEqual(struct.compressed_notation_char_length, 26)
         self.assertAlmostEqual(struct.compression_ratio, 1 - 26 / 38)
 
+    def test_simple_conjugates_counted(self) -> None:
+        """Test that two conjugates of short setup are both counted."""
+        algo = Algorithm.parse_moves("D F U D2 B F' R2 L F2 D B2 L' U'")
+
+        struct = compute_structure(algo)
+
+        self.assertEqual(
+            struct.compressed, "D [F: U D2 B] R2 [L: F2 D B2] U'",
+        )
+        self.assertEqual(struct.simple_conjugate_count, 2)
+        self.assertEqual(struct.nested_conjugate_count, 0)
+
+    def test_no_structure_has_no_statistics(self) -> None:
+        """Test that every statistic of no structure is 0, unrated."""
+        stats = compute_structure_stats([])
+
+        self.assertEqual(set(stats[:-1]), {0})
+        self.assertEqual(stats.efficiency_rating, 'N/A')
+
+    def test_empty_algorithm_is_not_covered(self) -> None:
+        """Test that nothing is covered of an algorithm without moves."""
+        struct = compute_structure(Algorithm.parse_moves(''))
+
+        self.assertEqual(struct.coverage_ratio, 0.0)
+        self.assertEqual(struct.compression_ratio, 0.0)
+
     def test_compute_structure_multiple_structures_stats(self) -> None:
         """Test statistics with multiple structures."""
         algo = Algorithm.parse_moves("R U R' U' F D F' D'")
@@ -1761,6 +1944,13 @@ class CompressRecursiveDirectTestCase(unittest.TestCase):
 
         self.assertIn('[', result)
         self.assertIn(']', result)
+
+    def test_compress_recursive_without_offset(self) -> None:
+        """Test that the structures are placed in the algorithm itself."""
+        algo = Algorithm.parse_moves("F R U R' U' F'")
+        structures = detect_structures(algo, min_score=0)
+
+        self.assertEqual(compress_recursive(algo, structures), '[F: [R, U]]')
 
 
 class SetupSubStructureTestCase(unittest.TestCase):

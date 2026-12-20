@@ -5,11 +5,19 @@ from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.ergonomics import AWKWARD_THRESHOLD
+from cubing_algs.ergonomics import BALANCE_THRESHOLD
 from cubing_algs.ergonomics import BASE_MOVE_TIME
+from cubing_algs.ergonomics import FLOW_THRESHOLD
 from cubing_algs.ergonomics import MOVE_DATA
 from cubing_algs.ergonomics import PAUSE_TIME
+from cubing_algs.ergonomics import REGRIP_RATIO_THRESHOLD
 from cubing_algs.ergonomics import REGRIP_TIME_PENALTY
+from cubing_algs.ergonomics import ROTATION_RATIO_THRESHOLD
+from cubing_algs.ergonomics import SCORE_WEIGHT_BALANCE
+from cubing_algs.ergonomics import SCORE_WEIGHT_FLOW
+from cubing_algs.ergonomics import SCORE_WEIGHT_MOVES
 from cubing_algs.ergonomics import SCORE_WEIGHT_REGRIPS
+from cubing_algs.ergonomics import SCORE_WEIGHT_TRIGGERS
 from cubing_algs.ergonomics import TRANSITION_PENALTIES
 from cubing_algs.ergonomics import VARIATION_FACTORS
 from cubing_algs.ergonomics import WEIGHT_THRESHOLD
@@ -42,6 +50,7 @@ from cubing_algs.move import Move
 from cubing_algs.transform.timing import time_moves
 from cubing_algs.triggers import TRIGGER_PATTERNS
 from cubing_algs.triggers import TriggerMatch
+from cubing_algs.triggers import TriggerVariation
 from cubing_algs.triggers import VariationKind
 
 
@@ -330,6 +339,17 @@ class TestMirrorMoveKey(unittest.TestCase):
         self.assertEqual(mirror_move_key('.'), '.')
 
 
+class TestMoveDataScale(unittest.TestCase):
+    """Test the scale of the move weights, whatever their calibration."""
+
+    def test_weights_in_range(self) -> None:
+        """Test that every weight stands between 0 and 1."""
+        for key, properties in MOVE_DATA.items():
+            with self.subTest(move=key):
+                self.assertGreaterEqual(properties.weight, 0.0)
+                self.assertLessEqual(properties.weight, 1.0)
+
+
 class TestMoveDataCalibration(unittest.TestCase):
     """Test the calibration of the MOVE_DATA weight table."""
 
@@ -438,6 +458,16 @@ class TestGetTransitionPenalty(unittest.TestCase):
         """Test that same-face transitions have no penalty."""
         penalty = get_transition_penalty(Move('R'), Move("R'"))
         self.assertEqual(penalty, TRANSITION_PENALTIES['same_face'])
+        self.assertEqual(penalty, 0.0)
+
+    def test_harder_transitions_cost_more(self) -> None:
+        """Test the order of the penalties, from the easiest transition."""
+        # Same face, same hand, other hand, opposite face, rotation
+        penalties = [
+            get_transition_penalty(Move('R'), Move(move))
+            for move in ("R'", 'F', "F'", 'L', 'y')
+        ]
+        self.assertEqual(penalties, sorted(set(penalties)))
 
     def test_opposite_face_penalty(self) -> None:
         """Test that opposite faces get high penalty."""
@@ -506,6 +536,16 @@ class TestCalculateFlowScore(unittest.TestCase):
         """Test flow score for single move."""
         alg = Algorithm.parse_moves('R')
         self.assertEqual(calculate_flow_score(alg), 1.0)
+
+    def test_single_transition(self) -> None:
+        """Test that two moves are enough to break the flow."""
+        alg = Algorithm.parse_moves('R L')
+        self.assertEqual(calculate_flow_score(alg), 0.0)
+
+    def test_rotations_bottom_out_at_zero(self) -> None:
+        """Test that penalties over the opposite one do not go below 0."""
+        alg = Algorithm.parse_moves('x y x')
+        self.assertEqual(calculate_flow_score(alg), 0.0)
 
     def test_smooth_algorithm(self) -> None:
         """Test flow score for smooth algorithm with adjacent moves."""
@@ -710,6 +750,34 @@ class TestTriggerSearchOrder(unittest.TestCase):
         ]
         self.assertEqual(lengths, sorted(lengths, reverse=True))
 
+    def test_lefty_bonus_for_left_handed_only(self) -> None:
+        """On equal lengths, the bonus decides, and lefty forms for a lefty."""
+        sexy = TRIGGER_PATTERNS[0]
+        back = [TriggerVariation("R B' R' B", VariationKind.BACK)]
+        lefty = [TriggerVariation("L' U' L U", VariationKind.LEFTY)]
+        patterns = [
+            sexy._replace(name=name, ergonomic_bonus=bonus, variations=forms)
+            for name, bonus, forms in (
+                ('lefty low', 0.095, lefty),
+                ('back', 0.100, back),
+                ('lefty high', 0.105, lefty),
+            )
+        ]
+        for hand, expected in (
+                (HandDominance.RIGHT, ['lefty high', 'back', 'lefty low']),
+                (HandDominance.LEFT, ['lefty high', 'lefty low', 'back']),
+        ):
+            with (
+                    self.subTest(hand=hand),
+                    patch('cubing_algs.ergonomics.TRIGGER_PATTERNS', patterns),
+            ):
+                # Past the cache, which holds the real catalogue
+                forms = trigger_search_order.__wrapped__(hand)
+                self.assertEqual(
+                    [f.pattern.name for f in forms if f.variation is None],
+                    expected,
+                )
+
     def test_moves_are_normalized(self) -> None:
         """Form moves are in the normalized notation the search uses."""
         for form in trigger_search_order(HandDominance.LEFT):
@@ -739,6 +807,8 @@ class TestCalculateTriggerScore(unittest.TestCase):
     def test_no_moves(self) -> None:
         """Test score with no moves."""
         self.assertEqual(calculate_trigger_score([], 0), 0.0)
+        matches = find_trigger_patterns(Algorithm.parse_moves("R U R' U'"))
+        self.assertEqual(calculate_trigger_score(matches, 0), 0.0)
 
     def test_full_coverage_best_trigger(self) -> None:
         """Test that full coverage by the best trigger scores 1.0."""
@@ -839,6 +909,16 @@ class TestCalculateTriggerScore(unittest.TestCase):
 class TestTriggerSpeedFactor(unittest.TestCase):
     """Test the trigger_speed_factor function."""
 
+    def test_back_variations_are_the_slowest(self) -> None:
+        """Test the order of the factors, none over the canonical 1.0."""
+        for kind in (VariationKind.LEFTY, VariationKind.INVERSE):
+            with self.subTest(kind=kind):
+                self.assertLess(
+                    VARIATION_FACTORS[VariationKind.BACK],
+                    VARIATION_FACTORS[kind],
+                )
+                self.assertLessEqual(VARIATION_FACTORS[kind], 1.0)
+
     def test_canonical_match_uses_pattern_multiplier(self) -> None:
         """Test that a canonical match keeps the pattern multiplier."""
         alg = Algorithm.parse_moves("R U R' U'")
@@ -919,6 +999,41 @@ class TestCalculateErgonomicScore(unittest.TestCase):
         score = calculate_ergonomic_score(score_inputs(alg))
         self.assertGreaterEqual(score, 0.0)
         self.assertLessEqual(score, 1.0)
+
+    def test_each_component_adds_its_weight(self) -> None:
+        """Test the score from 0, all regrips, to 1, all at their best."""
+        worst = ErgonomicScoreInputs(
+            total_moves=4,
+            fingertrick_comfort=0.0,
+            flow=0.0,
+            balance_ratio=0.0,
+            regrip_count=4,
+            trigger_score=0.0,
+        )
+        for inputs, expected in (
+                (worst, 0.0),
+                (worst._replace(fingertrick_comfort=1.0), SCORE_WEIGHT_MOVES),
+                (worst._replace(flow=1.0), SCORE_WEIGHT_FLOW),
+                (worst._replace(trigger_score=1.0), SCORE_WEIGHT_TRIGGERS),
+                (worst._replace(balance_ratio=1.0), SCORE_WEIGHT_BALANCE),
+                (worst._replace(regrip_count=0), SCORE_WEIGHT_REGRIPS),
+                (ErgonomicScoreInputs(4, 1.0, 1.0, 1.0, 0, 1.0), 1.0),
+        ):
+            with self.subTest(inputs=inputs):
+                self.assertAlmostEqual(
+                    calculate_ergonomic_score(inputs), expected,
+                )
+
+    def test_weights_sum_to_one(self) -> None:
+        """Test that the score is a mean: its weights sum to 1.0."""
+        self.assertAlmostEqual(
+            SCORE_WEIGHT_MOVES
+            + SCORE_WEIGHT_FLOW
+            + SCORE_WEIGHT_TRIGGERS
+            + SCORE_WEIGHT_BALANCE
+            + SCORE_WEIGHT_REGRIPS,
+            1.0,
+        )
 
     def test_regrips_lower_the_score(self) -> None:
         """Test that regrips cost their share of the moves."""
@@ -1142,6 +1257,66 @@ class TestSuggestErgonomicImprovements(unittest.TestCase):
             ),
             [],
         )
+
+    def check_suggestion(
+        self,
+        moves: str,
+        inputs: SuggestionInputs,
+        expected: str | None,
+    ) -> None:
+        """Check the only suggestion made, by its first words, or none."""
+        suggestions = suggest_ergonomic_improvements(
+            Algorithm.parse_moves(moves), **inputs,
+        )
+        self.assertEqual(len(suggestions), 0 if expected is None else 1)
+        if expected is not None:
+            self.assertTrue(suggestions[0].startswith(expected))
+
+    def test_suggestions_past_their_threshold_only(self) -> None:
+        """Test each suggestion on both sides of its threshold."""
+        at_best = SuggestionInputs(
+            flow=1.0, balance_ratio=1.0, regrip_count=0,
+            fingertrick_comfort=1.0,
+        )
+        # 20 moves, pauses left out
+        moves = "R U R' U' . " * 5
+        regrips = round(20 * REGRIP_RATIO_THRESHOLD)
+        regrip = 'Consider reducing rotations'
+        balance = 'Try to balance moves'
+        flow = 'Look for alternatives'
+        comfort = 'Consider alternatives to D, B'
+        cases: tuple[tuple[SuggestionInputs, str | None], ...] = (
+            (at_best, None),
+            ({**at_best, 'regrip_count': regrips}, None),
+            ({**at_best, 'regrip_count': regrips + 1}, regrip),
+            ({**at_best, 'balance_ratio': BALANCE_THRESHOLD}, None),
+            ({**at_best, 'balance_ratio': BALANCE_THRESHOLD - 0.01}, balance),
+            ({**at_best, 'flow': FLOW_THRESHOLD}, None),
+            ({**at_best, 'flow': FLOW_THRESHOLD - 0.01}, flow),
+            ({**at_best, 'fingertrick_comfort': WEIGHT_THRESHOLD}, None),
+            (
+                {**at_best, 'fingertrick_comfort': WEIGHT_THRESHOLD - 0.01},
+                comfort,
+            ),
+        )
+        for inputs, expected in cases:
+            with self.subTest(inputs=inputs):
+                self.check_suggestion(moves, inputs, expected)
+
+        rotations = round(20 * ROTATION_RATIO_THRESHOLD)
+        for count, expected in (
+                (rotations, None),
+                (rotations + 1, 'Try to find rotation-free'),
+        ):
+            with self.subTest(rotations=count):
+                self.check_suggestion(
+                    'y ' * count + 'R ' * (20 - count), at_best, expected,
+                )
+
+        with self.subTest('A single move is enough'):
+            self.check_suggestion(
+                'B2', {**at_best, 'fingertrick_comfort': 0.0}, comfort,
+            )
 
     def test_returns_list_of_strings(self) -> None:
         """Test that suggestions are strings."""
@@ -1754,6 +1929,7 @@ class TestComputeEstimatedExecutionTime(unittest.TestCase):
             + 2 * REGRIP_TIME_PENALTY
         )
         self.assertAlmostEqual(time, expected)
+        self.assertGreater(time, compute_estimated_execution_time(alg, 0))
 
     def test_with_pauses(self) -> None:
         """Test that each pause adds PAUSE_TIME to the execution time."""
@@ -1895,6 +2071,18 @@ class TestGetErgonomicRating(unittest.TestCase):
         """Test very poor rating threshold."""
         self.assertEqual(get_ergonomic_rating(0.34), 'Very Poor')
         self.assertEqual(get_ergonomic_rating(0.0), 'Very Poor')
+
+
+class TestAwkwardMoves(unittest.TestCase):
+    """Test the count of the awkward moves."""
+
+    def test_weight_on_the_threshold_is_not_awkward(self) -> None:
+        """Test that only the weights below the threshold count."""
+        alg = Algorithm.parse_moves('R D B')
+        # B is under D, R over
+        weight = MOVE_DATA['D'].weight
+        with patch('cubing_algs.ergonomics.AWKWARD_THRESHOLD', weight):
+            self.assertEqual(compute_ergonomics(alg).awkward_moves, 1)
 
 
 class TestComputeErgonomics(unittest.TestCase):

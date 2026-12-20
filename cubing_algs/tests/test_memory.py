@@ -4,6 +4,8 @@ from typing import ClassVar
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.memory import CHUNK_VARIETY_PENALTY
+from cubing_algs.memory import FACE_FAMILIARITY
 from cubing_algs.memory import MILLER_HARD_CHUNKS
 from cubing_algs.memory import WEIGHT_CHUNK
 from cubing_algs.memory import WEIGHT_FACE_FAMILIARITY
@@ -103,6 +105,24 @@ class ChunkScoreTestCase(unittest.TestCase):
         score_3 = compute_chunk_score(5, 3)
         self.assertLess(score_3, score_1)
 
+    def test_each_trigger_beyond_one_costs_the_penalty(self) -> None:
+        """No trigger and one trigger cost nothing, each other the same."""
+        without_penalty = compute_chunk_score(1, 1)
+        for distinct_triggers, penalties in ((0, 0), (1, 0), (2, 1), (4, 3)):
+            with self.subTest(distinct_triggers=distinct_triggers):
+                self.assertAlmostEqual(
+                    without_penalty - compute_chunk_score(
+                        1, distinct_triggers,
+                    ),
+                    penalties * CHUNK_VARIETY_PENALTY,
+                )
+
+    def test_ends_of_the_scale(self) -> None:
+        """Nothing to remember scores 1, far too many chunks score 0."""
+        self.assertEqual(compute_chunk_score(0, 0), 1.0)
+        self.assertEqual(compute_chunk_score(20, 1), 0.0)
+        self.assertEqual(compute_chunk_score(20, 5), 0.0)
+
     def test_floored_at_0(self) -> None:
         """Score should not go below 0."""
         score = compute_chunk_score(20, 5)
@@ -126,6 +146,21 @@ class StructureScoreTestCase(unittest.TestCase):
         """Full coverage + high compression → maximum score."""
         score = compute_structure_score(1.0, 1.0, has_structure=True)
         self.assertEqual(score, 1.0)
+
+    def test_coverage_and_compression_share_the_scale(self) -> None:
+        """Coverage alone and compression alone add up to the maximum."""
+        self.assertAlmostEqual(
+            compute_structure_score(1.0, 0.0, has_structure=True)
+            + compute_structure_score(0.0, 1.0, has_structure=True),
+            1.0,
+        )
+
+    def test_expanded_notation_costs_nothing(self) -> None:
+        """A notation longer than the algorithm counts as no compression."""
+        self.assertEqual(
+            compute_structure_score(0.5, -1.0, has_structure=True),
+            compute_structure_score(0.5, 0.0, has_structure=True),
+        )
 
     def test_partial_coverage(self) -> None:
         """Partial coverage → moderate score."""
@@ -157,6 +192,27 @@ class RepetitionScoreTestCase(unittest.TestCase):
         """Too few moves for any repeat."""
         repeats = find_repeated_subsequences(['R', 'U'])
         self.assertEqual(repeats, 0)
+
+    def test_shortest_repeat(self) -> None:
+        """Four moves are enough to play a pair of moves twice."""
+        self.assertEqual(find_repeated_subsequences(['R', 'U', 'R', 'U']), 1)
+
+    def test_repeats_counted_for_every_length(self) -> None:
+        """
+        Both lengths are included, up to the last moves of the list.
+
+        In R U F L R U F L, three pairs, two triplets and the whole half
+        are played twice.
+        """
+        moves = ['R', 'U', 'F', 'L'] * 2
+        for min_len, max_len, expected in (
+                (2, 2, 3), (3, 3, 2), (4, 4, 1), (2, 3, 5), (2, 4, 6),
+        ):
+            with self.subTest(min_len=min_len, max_len=max_len):
+                self.assertEqual(
+                    find_repeated_subsequences(moves, min_len, max_len),
+                    expected,
+                )
 
     def test_repetition_score_no_repeats(self) -> None:
         """No repeats → score 0 (no help from repetition)."""
@@ -199,6 +255,25 @@ class FaceFamiliarityScoreTestCase(unittest.TestCase):
         moves = [m for m in algo if not m.is_pause]
         score = compute_face_familiarity_score(moves)
         self.assertEqual(score, 0.0)
+
+    def test_familiarity_in_range(self) -> None:
+        """No face is so familiar that using it lowers the cost."""
+        for face, familiarity in FACE_FAMILIARITY.items():
+            with self.subTest(face=face):
+                self.assertGreaterEqual(familiarity, 0.0)
+                self.assertLessEqual(familiarity, 1.0)
+
+    def test_faces_share_the_whole_scale(self) -> None:
+        """The costs of the six faces add up to 1: all of them score 0."""
+        self.assertAlmostEqual(
+            sum(
+                1.0 - compute_face_familiarity_score(
+                    list(Algorithm.parse_moves(face)),
+                )
+                for face in FACE_FAMILIARITY
+            ),
+            1.0,
+        )
 
     def test_empty(self) -> None:
         """No face moves → score 1."""
@@ -356,6 +431,19 @@ class MemoryRatingTestCase(unittest.TestCase):
 class ComputeMemoryIntegrationTestCase(unittest.TestCase):
     """Integration tests for compute_memory with real algorithms."""
 
+    def test_weights_sum_to_one(self) -> None:
+        """The score is a mean: its weights must sum to 1.0."""
+        self.assertAlmostEqual(
+            WEIGHT_LENGTH
+            + WEIGHT_CHUNK
+            + WEIGHT_STRUCTURE
+            + WEIGHT_REPETITION
+            + WEIGHT_FACE_FAMILIARITY
+            + WEIGHT_FLOW
+            + WEIGHT_MOVE_FAMILIARITY,
+            1.0,
+        )
+
     def test_sexy_move(self) -> None:
         """R U R' U' → Trivial (1 trigger, RU only)."""
         algo = Algorithm.parse_moves("R U R' U'")
@@ -445,21 +533,26 @@ class ComputeMemoryIntegrationTestCase(unittest.TestCase):
         self.assertAlmostEqual(mem.repetition_score, 5 / 14)
 
     def test_memory_score_is_the_weighted_mean(self) -> None:
-        """Every sub-score adds its weight to the score."""
-        mem = Algorithm.parse_moves(
-            "R U R' U' R' F R2 U' R' U' R U R' F'",
-        ).memory
+        """Every sub-score adds its weight to the score, at both ends."""
+        for moves in (
+                "R U R' U' R' F R2 U' R' U' R U R' F'",
+                # Over 0.9, then under 0.1
+                "x y x' y'",
+                "U2 D' L R' B F' D2 U' L2 R' B2 F' D' U' R' L U' D'",
+        ):
+            with self.subTest(moves=moves):
+                mem = Algorithm.parse_moves(moves).memory
 
-        self.assertAlmostEqual(
-            mem.memory_score,
-            mem.length_score * WEIGHT_LENGTH
-            + mem.chunk_score * WEIGHT_CHUNK
-            + mem.structure_score * WEIGHT_STRUCTURE
-            + mem.repetition_score * WEIGHT_REPETITION
-            + mem.face_familiarity_score * WEIGHT_FACE_FAMILIARITY
-            + mem.flow_score * WEIGHT_FLOW
-            + mem.move_familiarity_score * WEIGHT_MOVE_FAMILIARITY,
-        )
+                self.assertAlmostEqual(
+                    mem.memory_score,
+                    mem.length_score * WEIGHT_LENGTH
+                    + mem.chunk_score * WEIGHT_CHUNK
+                    + mem.structure_score * WEIGHT_STRUCTURE
+                    + mem.repetition_score * WEIGHT_REPETITION
+                    + mem.face_familiarity_score * WEIGHT_FACE_FAMILIARITY
+                    + mem.flow_score * WEIGHT_FLOW
+                    + mem.move_familiarity_score * WEIGHT_MOVE_FAMILIARITY,
+                )
 
     def test_no_structure(self) -> None:
         """Nothing repeated nor undone → no structure, score 0."""
@@ -481,6 +574,12 @@ class ComputeMemoryIntegrationTestCase(unittest.TestCase):
             'flow_score', 'move_familiarity_score',
         ):
             self.assertEqual(getattr(mem, field), 1.0, msg=field)
+        for field in (
+            'distinct_triggers', 'trigger_coverage_percent',
+            'distinct_faces', 'has_structure', 'repeated_patterns',
+            'unfamiliar_move_percent',
+        ):
+            self.assertEqual(getattr(mem, field), 0, msg=field)
 
     def test_single_move(self) -> None:
         """Single move → easy."""
@@ -502,6 +601,9 @@ class ComputeMemoryIntegrationTestCase(unittest.TestCase):
         mem = algo.memory
         self.assertEqual(mem.move_familiarity_score, 0.0)
         self.assertEqual(mem.distinct_faces, 0)
+        # A rotation is no slice turn: nothing to group, nothing to cover
+        self.assertEqual(mem.effective_chunks, 0)
+        self.assertEqual(mem.trigger_coverage_percent, 0.0)
 
 
 # --- Comparison Tests ---
