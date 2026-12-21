@@ -27,6 +27,10 @@ is described in [RELEASING.md](RELEASING.md).
 
 ### Fixed
 
+- For a left hand (`HandDominance.LEFT`), `M` and `M'` keep the weights
+  they have for a right hand, `M` being its own mirror: they were
+  swapped, so the mirror of an algorithm with an M slice, played by a
+  left hand, did not have the comfort of the original.
 - `Algorithm.memory`, `to_dict()` and the command `info` no longer raise
   `OverflowError` from 2 040 moves: the length score is then 0.
 - `min_cube_size` of a move on the twentieth layer (`20R`, `20Rw`,

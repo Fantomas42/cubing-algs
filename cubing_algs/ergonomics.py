@@ -256,8 +256,9 @@ TRANSITION_PENALTIES: dict[str, float] = {
     'rotation': 0.5,
 }
 
-# Cube rotations are hand-neutral: the left-handed mirror keeps them as-is.
-MIRROR_IGNORE_MOVES = {'x', 'y', 'z'}
+# Kept as-is by the left-handed mirror: cube rotations are hand-neutral,
+# and M lies in the mirror plane, so it is its own mirror.
+MIRROR_IGNORE_MOVES = {'x', 'y', 'z', 'M'}
 
 # Temporal model calibration (decision D2): seconds for a weight-1.0 move,
 # chosen so a clean R/U algorithm like Sune lands around 4.5 effective TPS.
@@ -306,8 +307,8 @@ def mirror_move_key(move_key: str) -> str:
     Mirror a move key across the M slice.
 
     R and L layers are swapped and the turn direction is inverted
-    (R becomes L', M becomes M'), while cube rotations and pauses
-    are left unchanged.
+    (R becomes L', S becomes S'), while M, which lies in the mirror
+    plane, cube rotations and pauses are left unchanged.
 
     Args:
         move_key: Move key to mirror, as returned by get_move_key.

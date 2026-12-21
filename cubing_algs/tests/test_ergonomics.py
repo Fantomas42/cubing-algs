@@ -47,6 +47,8 @@ from cubing_algs.ergonomics import suggest_ergonomic_improvements
 from cubing_algs.ergonomics import trigger_search_order
 from cubing_algs.ergonomics import trigger_speed_factor
 from cubing_algs.move import Move
+from cubing_algs.parsing import parse_moves
+from cubing_algs.transform.symmetry import symmetry_m_moves
 from cubing_algs.transform.timing import time_moves
 from cubing_algs.triggers import TRIGGER_PATTERNS
 from cubing_algs.triggers import TriggerMatch
@@ -286,7 +288,8 @@ class TestGetMoveErgonomicWeight(unittest.TestCase):
             ("U'", 'U'),
             ('Rw', "Lw'"),
             ('Lw2', 'Rw2'),
-            ('M', "M'"),
+            ('M', 'M'),
+            ("M'", "M'"),
             ('E2', 'E2'),
             ('S', "S'"),
             ('x', 'x'),
@@ -313,6 +316,20 @@ class TestGetMoveErgonomicWeight(unittest.TestCase):
                     ),
                     get_move_ergonomic_weight(
                         Move(mirrored_key), HandDominance.RIGHT,
+                    ),
+                )
+
+    def test_left_weight_follows_m_symmetry(self) -> None:
+        """Test that a LEFT hand plays the M mirror as a RIGHT hand plays m."""
+        for move_key in MOVE_DATA:
+            mirrored = symmetry_m_moves(parse_moves(move_key))
+            with self.subTest(move=move_key, mirror=str(mirrored)):
+                self.assertEqual(
+                    get_move_ergonomic_weight(
+                        mirrored[0], HandDominance.LEFT,
+                    ),
+                    get_move_ergonomic_weight(
+                        Move(move_key), HandDominance.RIGHT,
                     ),
                 )
 
