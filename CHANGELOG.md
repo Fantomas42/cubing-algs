@@ -13,6 +13,31 @@ is described in [RELEASING.md](RELEASING.md).
   fails when it does. A project that installs `cubing-algs` from
   `develop` and pins `cubing_algs==1.0.21` sees pip replace it by the
   version of PyPI: pin a floor, `cubing_algs>=1.0.21`.
+- `scramble`, `scramble_edges_oriented` and `random_moves` raise
+  `ValueError` for `iterations` of zero or below, where they returned
+  one move; `None` still picks the length. The moves drawn with a seed
+  are unchanged.
+- A move whose time is not 1 to 19 digits (`R@` followed by 20 digits or
+  more, or by anything else than digits) is invalid: `parse_moves`
+  raises `InvalidMoveError` and `Viewer.push` returns `False`, where
+  `Move.timed`, `pause_moves` or the viewer loop failed later on.
+- `image()` raises `ValueError` for an `image_size` or a `distance` that
+  is not a finite number (too large for a float, infinite or NaN), where
+  it raised `OverflowError` or drew an SVG of `nan`.
+
+### Fixed
+
+- `Algorithm.memory`, `to_dict()` and the command `info` no longer raise
+  `OverflowError` from 2 040 moves: the length score is then 0.
+- `min_cube_size` of a move on the twentieth layer (`20R`, `20Rw`,
+  `2-20Rw`) is 20, no longer 21, a size `VCube` and `impacts()` refuse.
+- An angle of more than nine digits in a rotation (`y` followed by 309
+  nines) no longer raises from `image()` or `render()`: it names no
+  rotation, so the default framing is drawn, and the command line
+  refuses it.
+- A timestamp that is not finite (`NaN`, infinite) no longer freezes the
+  animation of a `Viewer`: `Viewer.push` reads such an age as zero, and
+  `MoveClock.age` as no stamp, without measuring it.
 
 ## 1.0.21 - 2026-12-20
 

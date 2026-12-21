@@ -1,4 +1,5 @@
 """Tests for the clock reading how old an arriving move already is."""
+import math
 import unittest
 
 from cubing_algs.display.gl.clock import MoveClock
@@ -142,3 +143,17 @@ class TestMoveClockCeiling(unittest.TestCase):
         clock.age(1000.0, 1.0)
 
         self.assertAlmostEqual(clock.age(0.0, 40.0), 0.075, places=PLACES)
+
+    def test_a_stamp_that_is_not_finite_is_worth_the_lead(self) -> None:
+        """Test that a stamp no clock could show is never measured."""
+        for stamp in (math.nan, math.inf, -math.inf):
+            with self.subTest(stamp=stamp):
+                clock = MoveClock(lead=0.05)
+
+                self.assertAlmostEqual(
+                    clock.age(stamp, 1.0), 0.05, places=PLACES,
+                )
+                self.assertEqual(len(clock.delays), 0)
+                self.assertAlmostEqual(
+                    clock.age(1000.0, 2.0), 0.05, places=PLACES,
+                )

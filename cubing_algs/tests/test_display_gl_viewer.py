@@ -293,6 +293,15 @@ class TestViewer(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
         self.assertFalse(self.viewer.push('(R)999999999'))
         self.assertEqual(len(self.viewer.pending), 0)
 
+    def test_push_a_time_too_long_to_read(self) -> None:
+        """Test that a stamp the animation cannot read is dropped."""
+        for digits in (309, 5000):
+            with self.subTest(digits=digits):
+                self.assertFalse(self.viewer.push('R@' + '9' * digits))
+                self.assertEqual(len(self.viewer.pending), 0)
+
+        self.viewer.advance(1 / 60)
+
     def test_advance_plays_the_move(self) -> None:
         """Test that a queued move lands on the cube."""
         expected = self.cube.copy()
@@ -492,6 +501,22 @@ class TestViewerAgedMoves(unittest.TestCase):
         self.viewer.advance(0.0)
 
         self.assertEqual(self.viewer.cube.state, expected.state)
+
+    def test_an_age_that_is_not_finite_never_freezes(self) -> None:
+        """Test that an age no clock could tell is read as none."""
+        expected = self.cube.copy()
+        expected.rotate('R U')
+
+        for age in (math.nan, math.inf):
+            with self.subTest(age=age):
+                viewer = Viewer(self.cube, window_size=WINDOW_SIZE)
+
+                viewer.push('R', age=age)
+                viewer.push('U')
+                play(viewer, moves=2)
+
+                self.assertEqual(len(viewer.pending), 0)
+                self.assertEqual(viewer.cube.state, expected.state)
 
 
 class TestViewerFraming(unittest.TestCase):

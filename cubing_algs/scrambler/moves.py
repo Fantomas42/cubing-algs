@@ -165,7 +165,14 @@ def random_moves(cube_size: int,
     Returns:
         Algorithm containing the random move sequence.
 
+    Raises:
+        ValueError: If iterations is zero or negative.
+
     """
+    if iterations is not None and iterations < 1:
+        msg = f'iterations must be at least 1, got { iterations }'
+        raise ValueError(msg)
+
     if rng is None:
         rng = DEFAULT_RNG
 

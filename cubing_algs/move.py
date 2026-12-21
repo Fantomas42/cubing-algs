@@ -29,6 +29,11 @@ CLOCKWISE_EXCLUDED = frozenset({DOUBLE_CHAR, INVERT_CHAR})
 
 MOVE_CACHE_SIZE = 4096
 
+# Enough for nanoseconds since 1970, and short enough for every reader
+# of a time: int() refuses more than sys.get_int_max_str_digits() digits,
+# and a float overflows past 308.
+MAX_TIME_DIGITS = 19
+
 
 def layer_number(digits: str) -> int:
     """
@@ -308,16 +313,37 @@ class Move(UserString):  # ruff: ignore[too-many-public-methods]
         return self.is_double or self.is_counter_clockwise
 
     @cached_property
+    def is_valid_time(self) -> bool:
+        """
+        Check if the time specification is valid.
+
+        A time is an ``@`` followed by 1 to MAX_TIME_DIGITS decimal
+        digits, measured without being converted.
+        """
+        if not self.time:
+            return True
+
+        digits = self.time[1:]
+
+        return (
+            0 < len(digits) <= MAX_TIME_DIGITS
+            and digits.isascii()
+            and digits.isdigit()
+        )
+
+    @cached_property
     def is_valid(self) -> bool:
         """
         Check if the entire move is valid.
 
-        A move is valid if both its base move and modifier are valid.
+        A move is valid if its layer, base move, modifier and time
+        are valid.
         """
         return (
             self.is_valid_layer
             and self.is_valid_move
             and self.is_valid_modifier
+            and self.is_valid_time
         )
 
     # Move

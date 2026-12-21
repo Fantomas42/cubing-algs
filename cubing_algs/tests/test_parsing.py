@@ -96,6 +96,11 @@ class CheckMovesTestCase(unittest.TestCase):
         moves = [Move('T2'), Move('R')]
         self.assertFalse(check_moves(moves))
 
+    def test_check_moves_invalid_time(self) -> None:
+        """Test check moves refuses a time too long to be read."""
+        moves = [Move('R@0'), Move('U@' + '9' * 20)]
+        self.assertFalse(check_moves(moves))
+
     def test_check_moves_invalid_wide_standard_move(self) -> None:
         """Test check moves invalid wide standard move."""
         moves = [Move('Rw')]
@@ -253,6 +258,21 @@ class ParseMovesTestCase(unittest.TestCase):
                     parse_moves, moves,
                     trust_input=False,
                 )
+
+    def test_parse_moves_invalid_time_too_long(self) -> None:
+        """Test parse moves refuses a time no reader could convert."""
+        for digits in (20, 309, 5000):
+            with self.subTest(digits=digits):
+                self.assertRaises(
+                    InvalidMoveError,
+                    parse_moves, 'R@0 U@' + '9' * digits,
+                    trust_input=False,
+                )
+
+        self.assertEqual(
+            parse_moves('R@' + '9' * 19, trust_input=False)[0].timed,
+            int('9' * 19),
+        )
 
     def test_parse_moves_invalid_giant_layer(self) -> None:
         """Test parse moves refuses a layer beyond the largest cube."""

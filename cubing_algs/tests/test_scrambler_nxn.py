@@ -11,6 +11,7 @@ from cubing_algs.constants import FACE_ORDER
 from cubing_algs.constants import OPPOSITE_FACES
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.scrambler.nxn import scramble
+from cubing_algs.scrambler.steps import scramble_edges_oriented
 from cubing_algs.vcube import VCube
 
 
@@ -677,3 +678,24 @@ class TestRNGParameter(unittest.TestCase):
             1,
             'Default RNG should produce different results across calls',
         )
+
+
+class TestScrambleIterations(unittest.TestCase):
+    """Tests for the number of moves a scramble is asked for."""
+
+    def test_no_moves_asked_is_refused(self) -> None:
+        """Test a scramble of zero moves or below is refused."""
+        for iterations in (0, -3):
+            with self.subTest(iterations=iterations):
+                with self.assertRaises(ValueError):
+                    scramble(3, iterations)
+
+                with self.assertRaises(ValueError):
+                    scramble_edges_oriented(iterations)
+
+    def test_seeded_draws_are_unchanged(self) -> None:
+        """Test a seeded scramble draws the moves it always drew."""
+        # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        rng = Random(42)
+
+        self.assertEqual(str(scramble(3, 5, rng=rng)), "F R D2 F' U")

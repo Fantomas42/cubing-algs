@@ -137,13 +137,19 @@ def compute_length_score(stm: int) -> float:
     Args:
         stm: Slice Turn Metric count.
 
+    Past about 2 000 moves the exponential exceeds what a float holds,
+    and the score, already below the smallest float, is read as zero.
+
     Returns:
         Score from 0.0 to 1.0, higher = shorter = easier.
 
     """
-    return 1.0 / (1.0 + math.exp(
-        LENGTH_SIGMOID_STEEPNESS * (stm - LENGTH_SIGMOID_CENTER),
-    ))
+    try:
+        return 1.0 / (1.0 + math.exp(
+            LENGTH_SIGMOID_STEEPNESS * (stm - LENGTH_SIGMOID_CENTER),
+        ))
+    except OverflowError:
+        return 0.0
 
 
 def compute_chunk_score(

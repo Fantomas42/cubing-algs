@@ -707,6 +707,20 @@ class TestRandomMoves(unittest.TestCase):
             len(moves), 5,
         )
 
+    def test_random_moves_no_iterations(self) -> None:
+        """Test random moves refuse a count of zero or below."""
+        # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        rng = Random(42)
+        state = rng.getstate()
+
+        for iterations in (0, -3):
+            with self.subTest(iterations=iterations):
+                with self.assertRaises(ValueError):
+                    random_moves(3, ['F', 'R', 'U'], iterations, rng)
+
+                # Nothing drawn before refusing
+                self.assertEqual(rng.getstate(), state)
+
     def test_random_moves_numbered_layers(self) -> None:
         """Test random moves keep numbered layer moves as drawn."""
         move_set = ['L', '2B']

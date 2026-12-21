@@ -11,6 +11,7 @@ whole of what is asked of them here.
 
 Pure arithmetic: nothing of a cube, of a socket or of a window.
 """
+import math
 from collections import deque
 
 from cubing_algs.display.gl.constants import CLOCK_SPAN
@@ -86,7 +87,8 @@ class MoveClock:
             stamp: The clock of the producer when it reported the move,
                 in milliseconds. None when it reported none, which is
                 what a producer saying nothing of its own time looks
-                like.
+                like; a stamp that is not finite is read the same way,
+                and never measured.
             now: The moment the move arrived, on the clock of the
                 consumer, in seconds.
 
@@ -95,7 +97,7 @@ class MoveClock:
             past the ceiling.
 
         """
-        if stamp is None:
+        if stamp is None or not math.isfinite(stamp):
             return self.capped(self.lead)
 
         delay = now - stamp / MILLISECONDS

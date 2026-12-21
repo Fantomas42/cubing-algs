@@ -412,6 +412,25 @@ class RenderCubeDistanceValidationTestCase(unittest.TestCase):
             ImageDisplay(VCube()).render(distance=0.1),
         )
 
+    def test_a_number_too_large_for_a_float(self) -> None:
+        """Test a size or a distance no float holds is refused."""
+        with self.assertRaises(ValueError):
+            VCube().image(image_size=10**400)
+
+        for value in (10**400, float('inf'), float('nan')):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                VCube().image(distance=value)
+
+    def test_a_rotation_too_long_draws_the_default(self) -> None:
+        """Test an angle no float holds draws the default framing."""
+        default = VCube().image()
+
+        for digits in (309, 4301):
+            with self.subTest(digits=digits):
+                self.assertEqual(
+                    VCube().image(rotation='y' + '9' * digits), default,
+                )
+
 
 class RenderCubeCustomParametersTestCase(unittest.TestCase):
     """Tests for render_cube with custom parameters."""

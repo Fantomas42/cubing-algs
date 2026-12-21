@@ -464,7 +464,9 @@ class Viewer:
 
         The move is validated undressed of its timestamps, and queued
         dressed: a producer stamping what it sends - a bluetooth cube, a
-        replay - has its cadence read from those very stamps.
+        replay - has its cadence read from those very stamps. Those are
+        checked first, so that a stamp too long to be read is refused
+        here too.
 
         ``age`` is what a producer knows and the viewer cannot: **the
         move already happened, and it happened that long ago**. A
@@ -485,7 +487,8 @@ class Viewer:
             age: How long ago the move truly happened, in seconds. Zero
                 for a move happening now, which is what a key press is.
                 A negative one is read as zero: nothing is played before
-                it is pushed.
+                it is pushed. So is one that is not finite, which no
+                turn could ever be timed on.
 
         Returns:
             True when the move was queued.
@@ -495,11 +498,18 @@ class Viewer:
             return False
 
         try:
-            self.origin.copy().rotate(
-                parse_moves(notation).transform(untime_moves),
-            )
+            moves = parse_moves(notation)
+            # The cube never reads a time: one the animation could not
+            # read is refused here, before the times are taken off
+            if not all(move.is_valid_time for move in moves):
+                return False
+
+            self.origin.copy().rotate(moves.transform(untime_moves))
         except InvalidMoveError:
             return False
+
+        if not math.isfinite(age):
+            age = 0.0
 
         self.pending.append((notation, time.perf_counter() - max(age, 0.0)))
 

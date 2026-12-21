@@ -96,6 +96,25 @@ FACE_DEFS: list[tuple[Facelet, Point3D, list[int], int]] = [
 ]
 
 
+def is_finite_number(value: float) -> bool:
+    """
+    Tell whether a number can be drawn with, as a float.
+
+    An integer too long for a float overflows instead of saying so.
+
+    Args:
+        value: The number to check.
+
+    Returns:
+        True when the number is a finite float, or converts to one.
+
+    """
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
     """
     Handle image representation and generation.
@@ -208,7 +227,16 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
         Returns:
             SVG string of the cube.
 
+        Raises:
+            ValueError: If image_size or distance is not a finite number.
+
         """
+        for name, value in (('image_size', image_size),
+                            ('distance', distance)):
+            if not is_finite_number(value):
+                msg = f'{ name } must be a finite number'
+                raise ValueError(msg)
+
         mode_mask, mode_layout, mode_orientation = self.resolve_mode(
             mode.lower(),
         )

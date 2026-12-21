@@ -15,6 +15,7 @@ from typing import SupportsIndex
 from cubing_algs.annotations import CubeMask
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
+from cubing_algs.constants import MAX_CUBE_SIZE
 from cubing_algs.constants import MAX_ITERATIONS
 from cubing_algs.cycles import compute_cycles
 from cubing_algs.ergonomics import ErgonomicsData
@@ -483,6 +484,9 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
                 max_layers = m.layers[-1]
                 if max_layers > 1:
                     cube = max_layers + 2
+                    # The last layer of the largest cube is played on it
+                    if m.is_valid_layer:
+                        cube = min(cube, MAX_CUBE_SIZE)
 
                 min_cube = max(cube, min_cube)
 

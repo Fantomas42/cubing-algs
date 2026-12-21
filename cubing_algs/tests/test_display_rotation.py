@@ -72,6 +72,19 @@ class ParseRotationTestCase(unittest.TestCase):
         result = parse_rotation('y45garbage')
         self.assertEqual(result, [('y', 45), ('x', -34)])
 
+    def test_an_angle_too_long_is_the_default(self) -> None:
+        """Test that an angle no float could hold names no rotation."""
+        self.assertEqual(parse_rotation('y' + '9' * 9), [('y', 999999999)])
+
+        for digits in (10, 309, 4301):
+            with self.subTest(digits=digits):
+                rotation = 'y' + '9' * digits
+
+                self.assertFalse(valid_rotation(rotation))
+                self.assertEqual(
+                    parse_rotation(rotation), parse_rotation(ROTATION),
+                )
+
 
 class FoldRotationTestCase(unittest.TestCase):
     """Tests for adding the parts of a framing up."""

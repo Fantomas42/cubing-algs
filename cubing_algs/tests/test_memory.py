@@ -65,6 +65,20 @@ class LengthScoreTestCase(unittest.TestCase):
         for i in range(1, len(scores)):
             self.assertLess(scores[i], scores[i - 1])
 
+    def test_past_what_a_float_holds(self) -> None:
+        """An exponential past a float is a score of zero, not an error."""
+        for stm in (2039, 2040, 10_000):
+            with self.subTest(stm=stm):
+                self.assertLess(compute_length_score(stm), 1e-300)
+                self.assertGreaterEqual(compute_length_score(stm), 0.0)
+
+    def test_analysis_of_a_long_algorithm(self) -> None:
+        """The whole analysis of 2 040 moves goes through."""
+        algorithm = Algorithm.parse_moves('(R U)1020')
+
+        self.assertEqual(algorithm.memory.length_score, 0.0)
+        self.assertIn('memory', algorithm.to_dict())
+
 
 class ChunkScoreTestCase(unittest.TestCase):
     """Tests for compute_chunk_score."""

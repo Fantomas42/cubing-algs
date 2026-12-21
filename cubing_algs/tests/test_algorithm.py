@@ -727,6 +727,19 @@ class AlgorithmTestCase(unittest.TestCase):
 
         self.assertEqual(min_cube_size, 1000000000)
 
+    def test_min_cube_size_of_the_last_layer(self) -> None:
+        """Test the last layer of the largest cube is played on it."""
+        for notation in ('20R', '20Rw', '2-20Rw'):
+            with self.subTest(notation=notation):
+                algo = parse_moves(notation)
+
+                self.assertEqual(algo.min_cube_size, 20)
+                self.assertIsInstance(algo.impacts(20), ImpactData)
+
+        for notation, expected in (('19R', 20), ('3R', 4)):
+            with self.subTest(notation=notation):
+                self.assertEqual(parse_moves(notation).min_cube_size, expected)
+
     def test_is_standard(self) -> None:
         """Test is standard."""
         algo = parse_moves("B' R2 U 2-4Fw2")

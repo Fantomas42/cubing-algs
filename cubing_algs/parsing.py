@@ -109,7 +109,8 @@ def check_moves(moves: list[Move]) -> bool:
     """
     Validate a list of Move objects.
 
-    Checks that each move has a valid base move, layer, and modifier.
+    Checks that each move has a valid base move, layer, modifier and
+    time.
     Logs detailed error messages for any invalid moves found.
 
     Args:
@@ -120,9 +121,7 @@ def check_moves(moves: list[Move]) -> bool:
 
     """
     for move in moves:
-        if not (move.is_valid_move
-                and move.is_valid_modifier
-                and move.is_valid_layer):
+        if not move.is_valid:
             if logger.isEnabledFor(logging.ERROR):  # pragma: no cover
                 move_string = ' '.join(str(m) for m in moves)
                 if not move.is_valid_move:
@@ -135,9 +134,14 @@ def check_moves(moves: list[Move]) -> bool:
                         '%r -> %r has an invalid modifier',
                         move_string, str(move),
                     )
-                else:
+                elif not move.is_valid_layer:
                     logger.error(
                         '%r -> %r has an invalid layer',
+                        move_string, str(move),
+                    )
+                else:
+                    logger.error(
+                        '%r -> %r has an invalid time',
                         move_string, str(move),
                     )
             return False

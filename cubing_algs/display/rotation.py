@@ -19,8 +19,9 @@ from cubing_algs.display.constants import ROTATION
 
 # The grammar of a framing: axis parts, each an axis letter and a signed
 # angle in degrees, repeated and in any order. The pattern anchors the
-# whole string, so nothing is ever read out of a partial match.
-ROTATION_PATTERN: RegexPattern = re.compile(r'^([xyz]-?[0-9]+)+$')
+# whole string, so nothing is ever read out of a partial match. An angle
+# has at most nine digits: a longer one no float could turn into radians.
+ROTATION_PATTERN: RegexPattern = re.compile(r'^([xyz]-?[0-9]{1,9})+$')
 ROTATION_PARTS: RegexPattern = re.compile(r'([xyz])(-?[0-9]+)')
 
 # The axes a framing is written with, in the order a camera composes

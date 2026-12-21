@@ -428,6 +428,18 @@ class MoveTestCase(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
                 self.assertTrue(move.is_timed)
                 self.assertFalse(move.is_valid)
 
+    def test_is_valid_time(self) -> None:
+        """Test that a time is valid only as a short run of digits."""
+        for text in ('R', '.', 'R@0', 'R@1500', '.@100', 'R@' + '9' * 19):
+            with self.subTest(text=text):
+                self.assertTrue(Move(text).is_valid_time)
+                self.assertTrue(Move(text).is_valid)
+
+        for text in ('R@', 'R@12a', 'R@١٢', 'R@' + '9' * 20, 'R@' + '9' * 5000):
+            with self.subTest(text=text):
+                self.assertFalse(Move(text).is_valid_time)
+                self.assertFalse(Move(text).is_valid)
+
     def test_timed(self) -> None:
         """Test timed."""
         self.assertEqual(Move('R').time, '')
