@@ -42,6 +42,10 @@ is described in [RELEASING.md](RELEASING.md).
 - A timestamp that is not finite (`NaN`, infinite) no longer freezes the
   animation of a `Viewer`: `Viewer.push` reads such an age as zero, and
   `MoveClock.age` as no stamp, without measuring it.
+- The scramblers no longer draw the same scrambles in every process
+  forked from one parent (a `multiprocessing` pool under Linux): the
+  default generator is reseeded in each child. A `rng` passed by the
+  caller is left alone.
 
 ## 1.0.21 - 2026-12-20
 

@@ -1,4 +1,5 @@
 """Constants for scramble generation."""
+import os
 from random import Random
 from typing import Final
 
@@ -20,3 +21,9 @@ EXCLUDE_ODD_FACES_LH: Final[set[str]] = {'D', 'R', 'B'}
 
 # ruff: ignore[suspicious-non-cryptographic-random-usage]
 DEFAULT_RNG: Final[Random] = Random()
+
+# A forked child would otherwise draw the same scrambles as its parent:
+# Python reseeds the generator of the module random after a fork,
+# not the instances created elsewhere. Windows has no fork.
+if hasattr(os, 'register_at_fork'):  # pragma: no branch
+    os.register_at_fork(after_in_child=DEFAULT_RNG.seed)
