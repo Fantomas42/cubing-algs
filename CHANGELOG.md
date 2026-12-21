@@ -5,6 +5,15 @@ is described in [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
+### Changed (may break callers)
+
+- Between two releases, `develop` carries a development number
+  (`1.0.22.dev0` now): `cubing_algs.__version__` no longer gives the
+  number of the last release to code that differs from it, and the CI
+  fails when it does. A project that installs `cubing-algs` from
+  `develop` and pins `cubing_algs==1.0.21` sees pip replace it by the
+  version of PyPI: pin a floor, `cubing_algs>=1.0.21`.
+
 ## 1.0.21 - 2026-12-20
 
 [All the commits since 1.0.20](https://github.com/Fantomas42/cubing-algs/compare/v1.0.20...v1.0.21)

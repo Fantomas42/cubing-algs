@@ -1,8 +1,12 @@
 """Tests for the GitHub workflows guarding the repository."""
+import os
 import re
 import shlex
+import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
+import tempfile
+import textwrap
 import tomllib
 import unittest
 from pathlib import Path
@@ -29,6 +33,20 @@ SUITE = re.compile(r'^\s*(pytest cubing_algs.*)$', re.MULTILINE)
 WHEEL_TRIAL = re.compile(
     r'^( +)CIBW_TEST_COMMAND: >-\n((?:\1  \S.*\n)+)', re.MULTILINE,
 )
+
+VERSION_STEP = 'Checking the version against the tags'
+
+GIT = shutil.which('git')
+
+BASH = shutil.which('bash')
+
+# Author and committer of the commits of the throwaway repository
+GIT_IDENTITY = {
+    'GIT_AUTHOR_NAME': 'CI',
+    'GIT_AUTHOR_EMAIL': 'ci@example.invalid',
+    'GIT_COMMITTER_NAME': 'CI',
+    'GIT_COMMITTER_EMAIL': 'ci@example.invalid',
+}
 
 EXTENSION_CALLS = {
     'cubing_algs.extensions.partial': '.to_partial_algorithm(',
@@ -112,6 +130,35 @@ def read_wheel_trial() -> str:
     trials = WHEEL_TRIAL.findall(read_workflow('release.yml'))
 
     return ' '.join(trials[0][1].split())
+
+
+def read_step_run(workflow: str, name: str) -> str:
+    """
+    Read the shell script of a step of a workflow.
+
+    Args:
+        workflow: The content of the workflow.
+        name: The name of the step.
+
+    Returns:
+        The script of its `run: |` block, dedented.
+
+    Raises:
+        ValueError: When the step has other keys before its run block,
+            where another step's script could be read in its place.
+
+    """
+    lines = workflow.split(f'\n    - name: {name}\n', 1)[1].splitlines()
+    if lines[0] != '      run: |':
+        message = f'The step {name!r} does not start with its run block'
+        raise ValueError(message)
+    script = []
+    for line in lines[1:]:
+        if line.strip() and not line.startswith(' ' * 8):
+            break
+        script.append(line)
+
+    return textwrap.dedent('\n'.join(script))
 
 
 def split_jobs(workflow: str) -> dict[str, str]:
@@ -327,3 +374,149 @@ class TestCoverageThreshold(unittest.TestCase):
             "--omit='cubing_algs/display/gl/*'",
             checks[0],
         )
+
+
+@unittest.skipUnless(
+    WORKFLOWS.is_dir(), 'The workflows are only in the repository',
+)
+@unittest.skipUnless(
+    os.name == 'posix' and GIT and BASH, 'The check runs on bash and git',
+)
+class TestVersionTag(unittest.TestCase):
+    """
+    The CI has to refuse a number already given to other code (OPS-003).
+
+    The check of the workflow runs on a throwaway repository, tagged
+    `v1.0.21` as the release was: the step is read from kwalitee.yml
+    and run as the runner does, by bash with `-eo pipefail`.
+    """
+
+    def setUp(self) -> None:
+        """Create an empty repository, cut off from the user's config."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.repository = Path(directory.name)
+        self.environment = {
+            'PATH': os.environ.get('PATH', ''),
+            'HOME': directory.name,
+            'GIT_CONFIG_GLOBAL': os.devnull,
+            'GIT_CONFIG_NOSYSTEM': '1',
+            **GIT_IDENTITY,
+        }
+        self.git('init', '--quiet')
+
+    def git(self, *arguments: str) -> None:
+        """
+        Run git in the throwaway repository.
+
+        Args:
+            *arguments: The arguments of git.
+
+        """
+        subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            [str(GIT), *arguments],
+            cwd=self.repository,
+            env=self.environment,
+            capture_output=True,
+            timeout=30,
+            check=True,
+        )
+
+    def commit(self, version: str, body: str = '') -> None:
+        """
+        Commit a package of that version.
+
+        Args:
+            version: The number written in `__version__`.
+            body: The code following it, to change the tree.
+
+        """
+        package = self.repository / 'cubing_algs'
+        package.mkdir(exist_ok=True)
+        (package / '__init__.py').write_text(
+            f"__version__ = '{version}'\n{body}", encoding='utf-8',
+        )
+        self.git('add', '.')
+        self.git('commit', '--quiet', '--message', f'Version {version}')
+
+    def check(self) -> subprocess.CompletedProcess[str]:
+        """
+        Run the step of the CI in the throwaway repository.
+
+        Returns:
+            The finished process of the step.
+
+        """
+        script = read_step_run(read_workflow('kwalitee.yml'), VERSION_STEP)
+        self.assertIn('refs/tags/', script)
+
+        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            [str(BASH), '--noprofile', '--norc', '-eo', 'pipefail',
+             '-c', script],
+            cwd=self.repository,
+            env=self.environment,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+    def release(self) -> None:
+        """Commit and tag the version 1.0.21, as its release did."""
+        self.commit('1.0.21')
+        self.git('tag', '--annotate', 'v1.0.21', '--message', '1.0.21')
+
+    def test_checkout_fetches_the_tags(self) -> None:
+        """Test that the job of the check sees the tags of the history."""
+        jobs = split_jobs(read_workflow('kwalitee.yml'))
+        job = next(text for text in jobs.values() if VERSION_STEP in text)
+
+        self.assertIn('fetch-depth: 0', job)
+
+    def test_tagged_tree_passes(self) -> None:
+        """Test that the code of the tag itself may carry its number."""
+        self.release()
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_changed_tree_under_tagged_number_fails(self) -> None:
+        """Test that other code under the number of a tag is refused."""
+        self.release()
+        self.commit('1.0.21', 'CHANGED = True\n')
+
+        result = self.check()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('v1.0.21', result.stdout)
+
+    def test_development_number_passes(self) -> None:
+        """Test that the next .dev0 number frees develop from the tag."""
+        self.release()
+        self.commit('1.0.22.dev0', 'CHANGED = True\n')
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_untagged_number_passes(self) -> None:
+        """Test that a number no tag holds yet passes, before its release."""
+        self.commit('1.0.22')
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_unreadable_version_fails(self) -> None:
+        """Test that a version the step cannot read is refused."""
+        package = self.repository / 'cubing_algs'
+        package.mkdir()
+        (package / '__init__.py').write_text(
+            '__version__ = "1.0.21"\n', encoding='utf-8',
+        )
+
+        result = self.check()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('__version__', result.stdout)

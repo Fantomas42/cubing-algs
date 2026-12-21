@@ -22,6 +22,10 @@ wheel for them. This is a decision, not an oversight.
    `develop` must never ship code under a number already on PyPI
    (OPS-003). A renamed or removed public name means a minor version at
    least; see the "Changed (may break callers)" part of the changelog.
+   Between two releases `develop` carries a development number,
+   `X.Y.Z.dev0`: the job **Version** of the Kwalitee workflow fails
+   when `v` + `__version__` is a tag whose tree differs from the
+   commit's, so a number cannot stay behind on other code.
 
 ## Release
 
@@ -73,17 +77,32 @@ wheel for them. This is a decision, not an oversight.
    source archive and one wheel per supported CPython and Linux libc.
 2. In a fresh virtualenv: `pip install cubing-algs==X.Y.Z`, then
    `python -m cubing_algs apply "R U R' U'" --state`.
-3. Consumers, only now that the version is on PyPI: **term-timer** pins
-   `cubing_algs==` an exact version in its `pyproject.toml`; bump the
-   pin, run its tests, and release it in turn. **term-timer-clients**
-   only sets a floor, `cubing_algs[opengl]>=`: a fresh install takes
-   the new version by itself, so run its tests against it, and raise
-   the floor when the clients need what the version brings.
+3. Consumers, only now that the version is on PyPI: **term-timer**
+   sets a floor, `cubing_algs>=`, in its `pyproject.toml` (see below);
+   raise it to `X.Y.Z` when term-timer uses what the version brings,
+   run its tests, and release it in turn. **term-timer-clients** also
+   sets a floor, `cubing_algs[opengl]>=`: a fresh install takes the
+   new version by itself, so run its tests against it, and raise the
+   floor when the clients need what the version brings.
+4. Move `develop` past the version: set `__version__` to
+   `X.Y.(Z+1).dev0` (after `1.0.21`, `1.0.22.dev0`), commit
+   `Start the development of X.Y.(Z+1)` and push. Until then the
+   Kwalitee workflow fails on any commit that changes the code. The
+   number of the next release is still picked at its start (Before,
+   2): a minor version replaces this guess when the changes call for
+   it.
+
+A consumer developed together with `develop` (term-timer, whose
+workstation and CI install `cubing-algs` from `develop`) pins a floor,
+`cubing_algs>=X.Y.Z`, never `==`: `X.Y.(Z+1).dev0` does not satisfy
+`==X.Y.Z`, and pip silently replaces the `develop` it was given by the
+version of PyPI when it installs the consumer.
 
 ## Withdrawing a version
 
 A broken version is **yanked**, never deleted: on PyPI,
 *Manage → Releases → X.Y.Z → Options → Yank*, with the reason.
-`pip install cubing-algs` no longer picks it, but an exact pin such as
-term-timer's still installs it: release a fixed `X.Y.Z+1` and bump the
-pin. A number, yanked or deleted, can never be uploaded again.
+`pip install cubing-algs` no longer picks it, but an exact pin
+`==X.Y.Z` still installs it: release a fixed `X.Y.Z+1` and raise the
+floors of the consumers above the yanked version. A number, yanked or
+deleted, can never be uploaded again.
