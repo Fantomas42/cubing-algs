@@ -41,7 +41,8 @@ is described in [RELEASING.md](RELEASING.md).
   refuses it.
 - A timestamp that is not finite (`NaN`, infinite) no longer freezes the
   animation of a `Viewer`: `Viewer.push` reads such an age as zero, and
-  `MoveClock.age` as no stamp, without measuring it.
+  `MoveClock.age` as no stamp, without measuring it. An integer too
+  large for a float is read the same way.
 - The scramblers no longer draw the same scrambles in every process
   forked from one parent (a `multiprocessing` pool under Linux): the
   default generator is reseeded in each child. A `rng` passed by the
@@ -49,6 +50,10 @@ is described in [RELEASING.md](RELEASING.md).
 - Two screenshots of a `Viewer` taken within the same second (`F12`, or
   `Viewer.screenshot()` without a path) no longer overwrite one another:
   the second is numbered (`cubing-algs-20261222-101500-2.png`).
+- `OrientationTracker.update` ignores a quaternion that is no rotation (a
+  component `NaN` or infinite, a null norm) and returns the target it
+  had: the next frame of the `Viewer` raised `ZeroDivisionError`, or the
+  cube was shown turned until `reset()`.
 
 ## 1.0.21 - 2026-12-20
 

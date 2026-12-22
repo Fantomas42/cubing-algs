@@ -11,12 +11,12 @@ whole of what is asked of them here.
 
 Pure arithmetic: nothing of a cube, of a socket or of a window.
 """
-import math
 from collections import deque
 
 from cubing_algs.display.gl.constants import CLOCK_SPAN
 from cubing_algs.display.gl.constants import MILLISECONDS
 from cubing_algs.display.gl.constants import MOVE_LEAD
+from cubing_algs.display.numeric import is_finite_number
 
 
 class MoveClock:
@@ -97,7 +97,7 @@ class MoveClock:
             past the ceiling.
 
         """
-        if stamp is None or not math.isfinite(stamp):
+        if stamp is None or not is_finite_number(stamp):
             return self.capped(self.lead)
 
         delay = now - stamp / MILLISECONDS

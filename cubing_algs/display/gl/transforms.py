@@ -26,6 +26,7 @@ from cubing_algs.display.gl.constants import ORIENTATION_SETTLE_SPEED
 from cubing_algs.display.gl.constants import ORIENTATION_SETTLED
 from cubing_algs.display.gl.constants import QUARTER_TURN
 from cubing_algs.display.gl.constants import lerp
+from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.parsing import parse_moves
 
 # Below this length a vector is considered null and cannot be
@@ -854,6 +855,10 @@ class OrientationTracker:
         ``advance()``, called at the cadence of the render loop rather
         than at the one of the sensor.
 
+        A reading that is no rotation - a component that is not finite,
+        a norm too small or too large to divide by - is ignored: kept
+        as the reference, it would skew every sane one behind it.
+
         Args:
             w: Scalar component of the raw quaternion.
             x: X component of the raw quaternion.
@@ -861,10 +866,19 @@ class OrientationTracker:
             z: Z component of the raw quaternion.
 
         Returns:
-            The pose the sensor just reported, in the renderer frame.
+            The pose the sensor just reported, in the renderer frame,
+            or the one before it when the reading is ignored.
 
         """
-        raw = Quat(w, x, y, z).normalized()
+        if not all(is_finite_number(value) for value in (w, x, y, z)):
+            return self.target
+
+        # As floats: the square of a long integer overflows by raising
+        raw = Quat(float(w), float(x), float(y), float(z))
+        if not EPSILON <= raw.norm() < math.inf:
+            return self.target
+
+        raw = raw.normalized()
 
         if self.reference is None:
             self.reference = raw

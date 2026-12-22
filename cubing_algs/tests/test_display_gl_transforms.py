@@ -577,6 +577,36 @@ class TestOrientationTracker(VectorTestCase):
         self.assertAlmostEqual(orientation.norm(), 1.0, places=PLACES)
         self.assert_quat(orientation, Quat(0.0, 0.0, 1.0, 0.0))
 
+    def test_a_reading_that_is_no_rotation_is_ignored(self) -> None:
+        """Test that a tracker ends up as if it had never been told."""
+        reference = Quat.from_axis_angle(AXIS_Y, 1.2)
+        quarter = Quat.from_axis_angle(AXIS_Y, math.pi / 2)
+
+        for unreadable in (
+                (math.nan, 0.0, 0.0, 0.0),
+                (1.0, math.inf, 0.0, 0.0),
+                (1.0, 0.0, -math.inf, 0.0),
+                (1.0, 0.0, 0.0, 10**400),
+                (0.0, 0.0, 0.0, 0.0),
+                (0.0, 1e-11, 0.0, 0.0),
+                (1e200, 0.0, 0.0, 0.0),
+                (10**200, 0, 0, 0),
+        ):
+            with self.subTest(unreadable=unreadable):
+                tracker = OrientationTracker()
+
+                self.assertEqual(
+                    tracker.update(*unreadable), Quat.identity(),
+                )
+                self.assertIsNone(tracker.reference)
+
+                tracker.update(*reference)
+                target = tracker.update(*(reference * quarter))
+
+                self.assertEqual(tracker.update(*unreadable), target)
+                self.assert_quat(tracker.target, quarter)
+                self.assert_quat(tracker.advance(1.0), quarter)
+
     def test_basis_swaps_the_sensor_axes(self) -> None:
         """
         Test the axis convention of the current term-timer module.

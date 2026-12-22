@@ -31,6 +31,7 @@ from cubing_algs.display.constants import VISIBILITY_EPSILON
 from cubing_algs.display.effects import hls_to_rgb
 from cubing_algs.display.effects import rgb_to_hls
 from cubing_algs.display.mode import ModeDisplay
+from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.display.palettes import DEFAULT_ARROW_COLOR
 from cubing_algs.display.palettes import DEFAULT_CUBE_COLOR
 from cubing_algs.display.palettes import DEFAULT_HIDDEN_BACKGROUND
@@ -94,25 +95,6 @@ FACE_DEFS: list[tuple[Facelet, Point3D, list[int], int]] = [
     ('F', (0, 0, 1), [7, 6, 5, 4], 2),
     ('B', (0, 0, -1), [2, 3, 0, 1], 5),
 ]
-
-
-def is_finite_number(value: float) -> bool:
-    """
-    Tell whether a number can be drawn with, as a float.
-
-    An integer too long for a float overflows instead of saying so.
-
-    Args:
-        value: The number to check.
-
-    Returns:
-        True when the number is a finite float, or converts to one.
-
-    """
-    try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
 
 
 class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]

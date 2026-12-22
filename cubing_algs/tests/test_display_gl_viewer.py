@@ -523,16 +523,40 @@ class TestViewerAgedMoves(unittest.TestCase):
         expected = self.cube.copy()
         expected.rotate('R U')
 
-        for age in (math.nan, math.inf):
+        for age in (math.nan, math.inf, 10**400, -10**400):
             with self.subTest(age=age):
                 viewer = Viewer(self.cube, window_size=WINDOW_SIZE)
 
-                viewer.push('R', age=age)
+                self.assertTrue(viewer.push('R', age=age))
                 viewer.push('U')
                 play(viewer, moves=2)
 
                 self.assertEqual(len(viewer.pending), 0)
                 self.assertEqual(viewer.cube.state, expected.state)
+
+
+class TestViewerUnreadableOrientation(unittest.TestCase):
+    """Tests for a viewer held by a sensor that reports nonsense."""
+
+    def test_a_reading_that_is_no_rotation_never_breaks_a_frame(self) -> None:
+        """Test that the frames go on, before and after a sane reading."""
+        tracker = OrientationTracker()
+        viewer = Viewer(VCube(), orientation=tracker)
+
+        for sane in (Quat.identity(), Quat.from_axis_angle(AXIS_Y, 1.0)):
+            for w in (math.nan, math.inf, -math.inf, 10**400, 0.0):
+                with self.subTest(sane=sane, w=w):
+                    tracker.update(w, 0.0, 0.0, 0.0)
+                    viewer.advance(1 / 60)
+
+            tracker.update(*sane)
+
+        viewer.advance(10.0)
+
+        self.assertAlmostEqual(
+            tracker.orientation.dot(Quat.from_axis_angle(AXIS_Y, 1.0)),
+            1.0,
+        )
 
 
 class TestViewerFraming(unittest.TestCase):

@@ -65,6 +65,7 @@ from cubing_algs.display.gl.scene import resolve_display
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
+from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.timing import untime_moves
@@ -517,7 +518,7 @@ class Viewer:
         except InvalidMoveError:
             return False
 
-        if not math.isfinite(age):
+        if not is_finite_number(age):
             age = 0.0
 
         self.pending.append((notation, time.perf_counter() - max(age, 0.0)))

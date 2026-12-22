@@ -146,7 +146,7 @@ class TestMoveClockCeiling(unittest.TestCase):
 
     def test_a_stamp_that_is_not_finite_is_worth_the_lead(self) -> None:
         """Test that a stamp no clock could show is never measured."""
-        for stamp in (math.nan, math.inf, -math.inf):
+        for stamp in (math.nan, math.inf, -math.inf, 10**400, -10**400):
             with self.subTest(stamp=stamp):
                 clock = MoveClock(lead=0.05)
 
