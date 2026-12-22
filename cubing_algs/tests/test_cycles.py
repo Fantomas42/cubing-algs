@@ -4,8 +4,10 @@ import unittest
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cycles import compute_cycles
+from cubing_algs.cycles import permutation_cycles
 from cubing_algs.cycles import permutation_order
 from cubing_algs.cycles import permutation_power
+from cubing_algs.integrity import find_permutation_cycles
 from cubing_algs.vcube import VCube
 
 
@@ -355,3 +357,11 @@ class PermutationOrderTestCase(unittest.TestCase):
     def test_empty(self) -> None:
         """Test empty permutation."""
         self.assertEqual(permutation_order([]), 1)
+
+
+class TestPermutationCycles(unittest.TestCase):
+    """Test cases for the published name permutation_cycles."""
+
+    def test_same_function_as_integrity(self) -> None:
+        """Test that the cycles are decomposed in a single place."""
+        self.assertIs(permutation_cycles, find_permutation_cycles)

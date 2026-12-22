@@ -49,26 +49,10 @@ def compute_parity(permutation: Permutation) -> int:
         0 for even parity, 1 for odd parity.
 
     """
-    n = len(permutation)
-    visited = [False] * n
-    parity = 0
-
-    for i in range(n):
-        if visited[i] or permutation[i] == i:
-            continue
-
-        # Count cycle length
-        cycle_len = 0
-        j = i
-        while not visited[j]:
-            visited[j] = True
-            j = permutation[j]
-            cycle_len += 1
-
-        # Cycle of length k contributes (k-1) swaps
-        parity ^= (cycle_len - 1) % 2
-
-    return parity
+    return sum(
+        len(cycle) - 1
+        for cycle in find_permutation_cycles(permutation)
+    ) % 2
 
 
 def find_permutation_cycles(permutation: Permutation) -> list[list[int]]:
@@ -98,7 +82,8 @@ def find_permutation_cycles(permutation: Permutation) -> list[list[int]]:
                 visited[current] = True
                 cycle.append(current)
                 current = permutation[current]
-            if len(cycle) > 1:  # pragma: no branch
+            # A list that is no permutation may leave an element alone
+            if len(cycle) > 1:
                 cycles.append(cycle)
 
     return cycles

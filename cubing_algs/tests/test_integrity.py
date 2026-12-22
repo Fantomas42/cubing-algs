@@ -121,6 +121,10 @@ class TestFindPermutationCycles(unittest.TestCase):
         """Test that empty permutation has no cycles."""
         self.assertEqual(find_permutation_cycles([]), [])
 
+    def test_not_a_permutation(self) -> None:
+        """Test that an element left alone by a duplicate is no cycle."""
+        self.assertEqual(find_permutation_cycles([1, 0, 0]), [[0, 1]])
+
     def test_fixed_points_excluded(self) -> None:
         """Test that fixed points are not included in cycles."""
         # Only 0,1 swap, 2,3,4 are fixed

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from cubing_algs.annotations import Permutation
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.integrity import find_permutation_cycles
 from cubing_algs.solved_state import UNIQUE_FACELETS_3x3x3
 
 if TYPE_CHECKING:
@@ -16,37 +17,8 @@ FACE_SIZE = 9
 # Orders of the whole cube rotations, highest first.
 ROTATION_ORDERS = (4, 3, 2)
 
-
-def permutation_cycles(permutation: Permutation) -> list[list[int]]:
-    """
-    Split a permutation into its cycles.
-
-    Args:
-        permutation: Permutation array where permutation[i] is the
-            destination of element i.
-
-    Returns:
-        The cycles of two elements or more, each one listing its
-        elements in the order they follow each other.
-
-    """
-    visited = [False] * len(permutation)
-    cycles = []
-
-    for i in range(len(permutation)):
-        if visited[i] or permutation[i] == i:
-            continue
-
-        cycle = []
-        current = i
-        while not visited[current]:
-            visited[current] = True
-            cycle.append(current)
-            current = permutation[current]
-
-        cycles.append(cycle)
-
-    return cycles
+# Name published in 1.0.21, kept for the callers of the library.
+permutation_cycles = find_permutation_cycles
 
 
 def permutation_order(permutation: Permutation) -> int:
@@ -61,7 +33,7 @@ def permutation_order(permutation: Permutation) -> int:
         The order of the permutation. Returns 1 for the identity.
 
     """
-    return lcm(*map(len, permutation_cycles(permutation)))
+    return lcm(*map(len, find_permutation_cycles(permutation)))
 
 
 def permutation_power(permutation: Permutation, exponent: int) -> Permutation:
@@ -80,7 +52,7 @@ def permutation_power(permutation: Permutation, exponent: int) -> Permutation:
     """
     power = list(range(len(permutation)))
 
-    for cycle in permutation_cycles(permutation):
+    for cycle in find_permutation_cycles(permutation):
         for i, element in enumerate(cycle):
             power[element] = cycle[(i + exponent) % len(cycle)]
 
