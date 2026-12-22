@@ -57,6 +57,15 @@ is described in [RELEASING.md](RELEASING.md).
 - The GPU backend draws the cube from any distance: `render()`,
   `animate()`, `view()` and `--distance` gave an empty image past about
   100, without an error. The images up to a distance of 96 are unchanged.
+- A parameter an effect cannot use (`h-stripes(frequency=0)`,
+  `dim(factor=abc)`, `set-font(color=red)`) is ignored and the default of
+  the effect kept, as an unknown effect already is: displaying the cube
+  raised `ZeroDivisionError`, `TypeError` or `ValueError`. So is a mode or
+  a direction that does not exist (`shine(facelet_mode=middle)`), which
+  was drawn as another one.
+- The parameters of an effect read the scientific notation
+  (`dim(factor=1e-1)`), and `vintage` and `shade-font` no longer write
+  color components out of 0-255.
 
 ## 1.0.21 - 2026-12-20
 

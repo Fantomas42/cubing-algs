@@ -8,6 +8,7 @@ from typing import TypedDict
 from typing import Unpack
 from typing import cast
 
+from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.exceptions import EffectAlreadyExistsError
 
 FACE_POSITIONS = {
@@ -22,9 +23,19 @@ FACE_POSITIONS = {
 # Shine above which a facelet turns to a bright metallic highlight
 METALLIC_HIGHLIGHT_THRESHOLD = 0.5
 
+# Number in decimal or scientific notation
+NUMBER_PATTERN = re.compile(
+    r'[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?', re.IGNORECASE,
+)
+
+# Largest parameter the effects can multiply together without an overflow
+MAX_PARAMETER = 1e100
+
 type RGB = tuple[int, int, int]
 
 type EffectFunction = Callable[[RGB, RGB, int, int], tuple[RGB, RGB]]
+
+type ParameterValue = float | int | str | bool
 
 
 class EffectParams(TypedDict, total=False):
@@ -1040,9 +1051,9 @@ def vintage(
     b = int(b * (1 - desaturation) + gray * desaturation)
 
     # Apply sepia tint
-    sepia_r = min(255, int(r + sepia_strength * 40))
-    sepia_g = min(255, int(g + sepia_strength * 20))
-    sepia_b = max(0, int(b - sepia_strength * 30))
+    sepia_r = min(255, max(0, int(r + sepia_strength * 40)))
+    sepia_g = min(255, max(0, int(g + sepia_strength * 20)))
+    sepia_b = min(255, max(0, int(b - sepia_strength * 30)))
 
     return (sepia_r, sepia_g, sepia_b), foreground_rgb
 
@@ -1221,14 +1232,14 @@ def shade_font(
 
     if bg_lum < LUMINANCE_FLIP_POINT:
         # Dark background: lighten toward white
-        fr = min(255, int(r + (255 - r) * factor))
-        fg = min(255, int(g + (255 - g) * factor))
-        fb = min(255, int(b + (255 - b) * factor))
+        fr = min(255, max(0, int(r + (255 - r) * factor)))
+        fg = min(255, max(0, int(g + (255 - g) * factor)))
+        fb = min(255, max(0, int(b + (255 - b) * factor)))
     else:
         # Light background: darken toward black
-        fr = max(0, int(r * (1 - factor)))
-        fg = max(0, int(g * (1 - factor)))
-        fb = max(0, int(b * (1 - factor)))
+        fr = min(255, max(0, int(r * (1 - factor))))
+        fg = min(255, max(0, int(g * (1 - factor))))
+        fb = min(255, max(0, int(b * (1 - factor))))
 
     return background_rgb, (fr, fg, fb)
 
@@ -1822,11 +1833,115 @@ def register_effect(name: str, config: EffectConfig) -> None:
     EFFECTS[name] = config
 
 
+def is_number(value: ParameterValue) -> bool:
+    """
+    Tell whether a parameter is a number the effects can compute with.
+
+    Returns:
+        True for a finite number of a reasonable magnitude.
+
+    """
+    return (
+        not isinstance(value, str)
+        and is_finite_number(value)
+        and abs(value) <= MAX_PARAMETER
+    )
+
+
+def is_frequency(value: ParameterValue) -> bool:
+    """
+    Tell whether a parameter is a number of facelets to repeat over.
+
+    Returns:
+        True for a number of at least 1.
+
+    """
+    return is_number(value) and float(value) >= 1
+
+
+def is_color(value: ParameterValue) -> bool:
+    """
+    Tell whether a parameter is a color, written "red;green;blue".
+
+    Returns:
+        True when the text starts with three components, all its
+        components being integers between 0 and 255.
+
+    """
+    if not isinstance(value, str):
+        return False
+
+    try:
+        components = [int(component) for component in value.split(';')]
+    except ValueError:
+        return False
+
+    return len(components) >= 3 and all(
+        0 <= component <= 255 for component in components
+    )
+
+
+# What the effects of this module accept, for each of their parameters
+PARAMETER_CHECKS: dict[str, Callable[[ParameterValue], bool]] = {
+    'intensity': is_number,
+    'facelet_mode': {'local', 'global'}.__contains__,
+    'position_mode': {'numeral', 'light'}.__contains__,
+    'saturation': is_number,
+    'metallic': is_number,
+    'warmth': is_number,
+    'reduction': is_number,
+    'direction': {'horizontal', 'vertical', 'diagonal'}.__contains__,
+    'frequency': is_frequency,
+    'sepia': is_number,
+    'desaturation': is_number,
+    'factor': is_number,
+    'lighten': is_number,
+    'darken': is_number,
+    'color': is_color,
+}
+
+
+def is_valid_parameter(
+        effect_function: Callable[..., tuple[RGB, RGB]],
+        name: str,
+        value: ParameterValue,
+        defaults: dict[str, ParameterValue],
+) -> bool:
+    """
+    Tell whether an effect can use the value given to a parameter.
+
+    An effect defined outside this module gives its own meaning to its
+    parameters: a value is only compared with the kind of its default,
+    text or number.
+
+    Args:
+        effect_function: Function of the effect.
+        name: Name of the parameter.
+        value: Value given to the parameter.
+        defaults: Default values of the parameters of the effect.
+
+    Returns:
+        True when the value can be handed to the effect.
+
+    """
+    if effect_function.__module__ == __name__:
+        return name in PARAMETER_CHECKS and PARAMETER_CHECKS[name](value)
+
+    if name not in defaults:
+        return True
+
+    if isinstance(defaults[name], str):
+        return isinstance(value, str)
+
+    return is_number(value)
+
+
 def parse_effect_parameters(param_string: str) -> dict[
         str, float | int | str | bool]:
     """
     Parse parameter string in format "param1=value1,param2=value2".
-    Supports int, float, and string values.
+    Supports int, float (scientific notation included), boolean and
+    string values.
 
     Args:
         param_string: String containing comma-separated parameter assignments.
@@ -1851,11 +1966,11 @@ def parse_effect_parameters(param_string: str) -> dict[
         # Try to convert to appropriate type
         if value.lower() in {'true', 'false'}:
             parameters[key] = value.lower() == 'true'
-        elif value.replace('.', '', 1).replace('-', '', 1).isdigit():
-            if '.' in value:
-                parameters[key] = float(value)
-            else:
+        elif NUMBER_PATTERN.fullmatch(value):
+            try:
                 parameters[key] = int(value)
+            except ValueError:  # Not an integer, or one of too many digits
+                parameters[key] = float(value)
         else:
             # Remove quotes if present
             if (value.startswith('"') and value.endswith('"')) or (
@@ -1899,6 +2014,9 @@ def load_single_effect(
     """
     Load and configure a single effect function with its parameters.
 
+    A custom parameter the effect cannot use is ignored, as an unknown
+    effect is: its default value is kept.
+
     Args:
         effect_name: Name of the effect to load.
         custom_params: Custom parameter overrides for the effect.
@@ -1934,7 +2052,11 @@ def load_single_effect(
                 ),
             )
 
-    effect_parameters.update(custom_params)
+    effect_parameters.update({
+        name: value
+        for name, value in custom_params.items()
+        if is_valid_parameter(effect_function, name, value, effect_parameters)
+    })
 
     def effect(background_rgb: RGB,
                foreground_rgb: RGB,

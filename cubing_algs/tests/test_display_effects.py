@@ -6,6 +6,7 @@ from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.display.effects import EFFECTS
 from cubing_algs.display.effects import FACE_POSITIONS
 from cubing_algs.display.effects import EffectConfig
+from cubing_algs.display.effects import EffectParams
 from cubing_algs.display.effects import b_w_font
 from cubing_algs.display.effects import brighten
 from cubing_algs.display.effects import checkerboard
@@ -55,6 +56,7 @@ from cubing_algs.display.effects import vintage
 from cubing_algs.display.effects import vivid_font
 from cubing_algs.display.effects import warm_font
 from cubing_algs.exceptions import EffectAlreadyExistsError
+from cubing_algs.vcube import VCube
 
 
 class TestPositioningFunctions(unittest.TestCase):
@@ -1100,6 +1102,30 @@ class TestParameterParsing(unittest.TestCase):
         expected = {'offset': -5, 'factor': -0.3}
         self.assertEqual(result, expected)
 
+    def test_parse_effect_parameters_number_notations(self) -> None:
+        """Test every notation of a number is read, and nothing else."""
+        for text, expected in (
+                ('1e-1', 0.1),
+                ('1E2', 100.0),
+                ('-2.5e+1', -25.0),
+                ('+0.5', 0.5),
+                ('.5', 0.5),
+                ('5.', 5.0),
+                ('9' * 5000, float('inf')),
+                ('5-', '5-'),
+                ('1-2', '1-2'),
+                ('\u00b2', '\u00b2'),
+                ('1_0', '1_0'),
+                ('nan', 'nan'),
+                ('inf', 'inf'),
+                ('e1', 'e1'),
+                ('"1e5"', '1e5'),
+        ):
+            with self.subTest(text=text[:10]):
+                value = parse_effect_parameters(f'factor={ text }')['factor']
+                self.assertEqual(value, expected)
+                self.assertIs(type(value), type(expected))
+
     def test_parse_effect_parameters_whitespace(self) -> None:
         """Test parsing with extra whitespace."""
         result = parse_effect_parameters('  intensity = 0.8 , factor = 1.5  ')
@@ -1359,6 +1385,151 @@ class TestEnhancedLoadEffect(unittest.TestCase):
                     self.assertLessEqual(component, 255)
 
 
+class TestMalformedParameters(unittest.TestCase):
+    """Test the values an effect cannot use leave its defaults in place."""
+
+    @staticmethod
+    def render(effect_name: str) -> list[tuple[int, ...]]:
+        """
+        Apply an effect to a few colors, on every facelet of a cube.
+
+        Returns:
+            The background and foreground of each facelet, side by side.
+
+        """
+        effect_func = load_effect(effect_name, 'default')
+        assert effect_func is not None  # ruff: ignore[assert]
+
+        rendered: list[tuple[int, ...]] = []
+        for color in ((0, 0, 0), (200, 100, 30), (255, 255, 255)):
+            for facelet_index in range(54):
+                background, foreground = effect_func(
+                    color, (50, 60, 70), facelet_index, 3,
+                )
+                rendered.append(background + foreground)
+        return rendered
+
+    def test_malformed_values_keep_the_defaults(self) -> None:
+        """Test no effect is changed by a value it cannot use."""
+        names = [*EffectParams.__annotations__, 'background_rgb', 'cube_size']
+        values = [
+            'abc', '5-', '', 'nan', 'inf', '-inf', '1e400', '1e300', '-1e300',
+            '9' * 5000, '1;2', 'red', '300;0;0', '-1;0;0',
+        ]
+        for effect_name in list(EFFECTS):
+            expected = self.render(effect_name)
+            for name in names:
+                for value in values:
+                    with self.subTest(
+                            effect=effect_name, name=name, value=value[:10],
+                    ):
+                        self.assertEqual(
+                            self.render(f'{ effect_name }({ name }={ value })'),
+                            expected,
+                        )
+
+    def test_malformed_mode_keeps_the_default(self) -> None:
+        """Test an unknown mode, or a number, is no mode."""
+        for name in ('facelet_mode', 'position_mode'):
+            for value in ('middle', '5', 'true'):
+                with self.subTest(name=name, value=value):
+                    self.assertEqual(
+                        self.render(f'shine({ name }={ value })'),
+                        self.render('shine'),
+                    )
+        for value in ('middle', '5', 'true'):
+            with self.subTest(name='direction', value=value):
+                self.assertEqual(
+                    self.render(f'h-stripes(direction={ value })'),
+                    self.render('h-stripes'),
+                )
+
+    def test_frequency_is_at_least_one(self) -> None:
+        """Test a frequency below one keeps the default."""
+        for value in ('0', '0.0', '0.5', '-1'):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    self.render(f'h-stripes(frequency={ value })'),
+                    self.render('h-stripes'),
+                )
+        self.assertNotEqual(
+            self.render('h-stripes(frequency=1)'), self.render('h-stripes'),
+        )
+
+    def test_malformed_value_leaves_the_others(self) -> None:
+        """Test only the malformed value is ignored."""
+        self.assertEqual(
+            self.render('h-stripes(frequency=0,intensity=0.9)'),
+            self.render('h-stripes(intensity=0.9)'),
+        )
+
+    def test_scientific_notation(self) -> None:
+        """Test a number reads the same in both notations."""
+        self.assertEqual(
+            self.render('dim(factor=1e-1)'), self.render('dim(factor=0.1)'),
+        )
+        self.assertNotEqual(
+            self.render('dim(factor=1e-1)'), self.render('dim'),
+        )
+
+    def test_valid_values_are_applied(self) -> None:
+        """Test the values the effects can use still change them."""
+        for effect_name in (
+                'dim(factor=0)',
+                'dim(factor=2)',
+                'dim(factor=true)',
+                'shine(facelet_mode=global)',
+                'shine(position_mode=numeral)',
+                'h-stripes(direction=vertical)',
+                'h-stripes(direction=diagonal)',
+                'h-stripes(frequency=2.5)',
+                'set-font(color=255;0;0)',
+        ):
+            with self.subTest(effect=effect_name):
+                self.assertNotEqual(
+                    self.render(effect_name),
+                    self.render(effect_name.split('(', maxsplit=1)[0]),
+                )
+
+    def test_components_stay_in_range(self) -> None:
+        """Test no accepted number writes a component out of 0-255."""
+        for effect_name in list(EFFECTS):
+            for name in EffectParams.__annotations__:
+                for value in ('-20', '20', '-1e100', '1e100'):
+                    with self.subTest(
+                            effect=effect_name, name=name, value=value,
+                    ):
+                        components = [
+                            component
+                            for colors in self.render(
+                                f'{ effect_name }({ name }={ value })',
+                            )
+                            for component in colors
+                        ]
+                        self.assertGreaterEqual(min(components), 0)
+                        self.assertLessEqual(max(components), 255)
+
+    def test_cube_is_displayed(self) -> None:
+        """Test the cube is displayed as with the defaults of the effect."""
+        for effect_name in (
+                'h-stripes(frequency=0)',
+                'h-stripes(frequency=abc)',
+                'dim(factor=abc)',
+                'shine(intensity=abc)',
+                'set-font(color=red)',
+        ):
+            with (
+                    self.subTest(effect=effect_name),
+                    patch('cubing_algs.display.vcube.USE_COLORS', new=True),
+            ):
+                self.assertEqual(
+                    VCube().display(effect=effect_name),
+                    VCube().display(
+                        effect=effect_name.split('(', maxsplit=1)[0],
+                    ),
+                )
+
+
 class TestRegisterEffect(unittest.TestCase):
     """Test the register_effect function."""
 
@@ -1407,6 +1578,62 @@ class TestRegisterEffect(unittest.TestCase):
         test_rgb = (100, 100, 100)
         result = effect_func(test_rgb, test_rgb, 0, 3)
         self.assertEqual(result, ((50, 50, 50), test_rgb))
+
+    def test_register_effect_own_parameters(self) -> None:
+        """Test a custom effect gives its own meaning to its parameters."""
+        received: dict[str, object] = {}
+
+        def custom(
+                background_rgb: tuple[int, int, int],
+                foreground_rgb: tuple[int, int, int],
+                _facelet_index: int,
+                _cube_size: int,
+                **kw: object,
+        ) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+            received.clear()
+            received.update(kw)
+            return background_rgb, foreground_rgb
+
+        register_effect('custom_test_own', {
+            'function': custom,
+            'parameters': {
+                'color': 'red', 'frequency': 1.5, 'speed': 1, 'glow': False,
+            },
+        })
+        defaults = {
+            'color': 'red', 'frequency': 1.5, 'speed': 1, 'glow': False,
+        }
+
+        for param_string, expected in (
+                ('color=blue', {'color': 'blue'}),
+                ('frequency=0.5', {'frequency': 0.5}),
+                ('speed=0.5', {'speed': 0.5}),
+                ('glow=true', {'glow': True}),
+                ('extra=abc', {'extra': 'abc'}),
+                ('color=5', {}),
+                ('speed=abc', {}),
+                ('speed=1e400', {}),
+        ):
+            with self.subTest(parameters=param_string):
+                effect_func = load_effect(
+                    f'custom_test_own({ param_string })', 'default',
+                )
+                assert effect_func is not None  # ruff: ignore[assert]
+                effect_func((1, 2, 3), (1, 2, 3), 0, 3)
+                self.assertEqual(received, defaults | expected)
+
+    def test_register_effect_without_defaults(self) -> None:
+        """Test an effect of the library checks what has no default."""
+        register_effect('custom_test_bare', {'function': stripes})
+
+        effect_func = load_effect(
+            'custom_test_bare(frequency=0,intensity=abc)', 'default',
+        )
+        assert effect_func is not None  # ruff: ignore[assert]
+        self.assertEqual(
+            effect_func((100, 100, 100), (0, 0, 0), 0, 3),
+            stripes((100, 100, 100), (0, 0, 0), 0, 3),
+        )
 
     def test_register_effect_raises_on_duplicate_name(self) -> None:
         """Test that registering with an existing name raises exception."""
