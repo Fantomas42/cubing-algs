@@ -238,6 +238,22 @@ class TestScreenshotPath(unittest.TestCase):
         self.assertEqual(path.suffix, '.png')
         self.assertTrue(path.name.startswith(SCREENSHOT_NAME[:12]))
 
+    def test_a_taken_name_is_numbered(self) -> None:
+        """Test that the names of one second follow one another."""
+        with (
+                TemporaryDirectory() as folder,
+                mock.patch('tempfile.tempdir', folder),
+                mock.patch('time.strftime', return_value='shot.png'),
+        ):
+            names = []
+
+            for _ in range(3):
+                path = screenshot_path()
+                path.touch()
+                names.append(path.name)
+
+        self.assertEqual(names, ['shot.png', 'shot-2.png', 'shot-3.png'])
+
 
 class TestViewer(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for the state a viewer keeps, without any window."""
@@ -997,6 +1013,25 @@ class TestViewerDrawing(AttachedViewerTestCase):
             self.assertTrue(
                 path.read_bytes().startswith(PNG_SIGNATURE),
             )
+
+    def test_screenshots_of_one_second_are_all_kept(self) -> None:
+        """Test that a screenshot never replaces the one before it."""
+        self.attach()
+
+        with (
+                TemporaryDirectory() as folder,
+                mock.patch('tempfile.tempdir', folder),
+                mock.patch('time.strftime', return_value='shot.png'),
+        ):
+            first = self.viewer.screenshot()
+            image = first.read_bytes()
+
+            self.viewer.show_axes = True
+            second = self.viewer.screenshot()
+
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.read_bytes(), image)
+            self.assertNotEqual(second.read_bytes(), image)
 
     def test_axes_are_drawn_only_when_asked(self) -> None:
         """Test that the axes reach a frame once they are turned on."""

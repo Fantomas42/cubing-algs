@@ -640,8 +640,8 @@ ORIENTATION_SETTLE_SPEED = 25.0
 # of which side of the double cover either one is written on.
 ORIENTATION_SETTLED = 1e-5
 
-# Name of a screenshot, stamped with the moment it was taken so that
-# two of them never overwrite one another.
+# Name of a screenshot, stamped with the second it was taken in.
+# ``screenshot_path()`` numbers the ones sharing that second.
 SCREENSHOT_NAME = 'cubing-algs-%Y%m%d-%H%M%S.png'
 
 # What a shortcut belongs to: the gestures of the mouse, the keys

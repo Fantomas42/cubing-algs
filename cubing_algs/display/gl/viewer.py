@@ -186,10 +186,19 @@ def screenshot_path() -> Path:
 
     Returns:
         A path in the temporary directory, stamped with the current
-        time so that two screenshots never overwrite one another.
+        time, and numbered from 2 when that name is already taken, so
+        that two screenshots never overwrite one another.
 
     """
-    return Path(tempfile.gettempdir()) / time.strftime(SCREENSHOT_NAME)
+    stamped = Path(tempfile.gettempdir()) / time.strftime(SCREENSHOT_NAME)
+    path = stamped
+    number = 2
+
+    while path.exists():
+        path = stamped.with_stem(f'{ stamped.stem }-{ number }')
+        number += 1
+
+    return path
 
 
 @dataclass(slots=True)

@@ -46,6 +46,9 @@ is described in [RELEASING.md](RELEASING.md).
   forked from one parent (a `multiprocessing` pool under Linux): the
   default generator is reseeded in each child. A `rng` passed by the
   caller is left alone.
+- Two screenshots of a `Viewer` taken within the same second (`F12`, or
+  `Viewer.screenshot()` without a path) no longer overwrite one another:
+  the second is numbered (`cubing-algs-20261222-101500-2.png`).
 
 ## 1.0.21 - 2026-12-20
 
