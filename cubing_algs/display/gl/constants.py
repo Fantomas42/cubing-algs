@@ -491,8 +491,9 @@ class Look:
 # The look every rendering uses unless told otherwise.
 DEFAULT_LOOK = Look()
 
-# Clipping planes of the camera, wide enough for any framing of a cube
-# without wasting depth precision.
+# Clipping planes of the camera, wide enough for any usual framing of a
+# cube without wasting depth precision. A camera standing further away
+# moves them along, see ``OrbitCamera.clipping_planes()``.
 CAMERA_NEAR = 0.1
 CAMERA_FAR = 100.0
 

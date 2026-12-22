@@ -54,6 +54,9 @@ is described in [RELEASING.md](RELEASING.md).
   component `NaN` or infinite, a null norm) and returns the target it
   had: the next frame of the `Viewer` raised `ZeroDivisionError`, or the
   cube was shown turned until `reset()`.
+- The GPU backend draws the cube from any distance: `render()`,
+  `animate()`, `view()` and `--distance` gave an empty image past about
+  100, without an error. The images up to a distance of 96 are unchanged.
 
 ## 1.0.21 - 2026-12-20
 

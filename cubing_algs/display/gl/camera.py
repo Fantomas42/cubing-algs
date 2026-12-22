@@ -221,6 +221,28 @@ class OrbitCamera:
 
         return Mat4.rotation_z(-self.roll) @ look_at
 
+    def clipping_planes(self) -> tuple[float, float]:
+        """
+        Tell between which distances the camera sees.
+
+        These are ``near`` and ``far`` as long as the cube stands before
+        the far one. A camera further away takes both along, two radii
+        on each side of its target: moving the far one alone would leave
+        too little depth precision to tell a sticker from the plastic
+        under it. Read on every frame rather than settled once, a zoom
+        changing the distance of a camera already built.
+
+        Returns:
+            The distances of the near and of the far clipping planes.
+
+        """
+        reach = 2 * BOUNDING_RADIUS
+
+        if self.distance + reach <= self.far:
+            return self.near, self.far
+
+        return self.distance - reach, self.distance + reach
+
     def projection(self) -> Mat4:
         """
         Build the projection matrix of the camera.
@@ -232,8 +254,7 @@ class OrbitCamera:
         return Mat4.perspective(
             self.fov,
             self.aspect,
-            self.near,
-            self.far,
+            *self.clipping_planes(),
         )
 
     def view_projection(self) -> Mat4:

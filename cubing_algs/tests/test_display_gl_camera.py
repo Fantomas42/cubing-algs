@@ -8,9 +8,12 @@ from cubing_algs.display.gl.camera import fit_aspect
 from cubing_algs.display.gl.camera import fit_fov
 from cubing_algs.display.gl.camera import parse_rotation
 from cubing_algs.display.gl.constants import BOUNDING_RADIUS
+from cubing_algs.display.gl.constants import CAMERA_FAR
 from cubing_algs.display.gl.constants import CAMERA_MAX_DISTANCE
 from cubing_algs.display.gl.constants import CAMERA_MIN_DISTANCE
+from cubing_algs.display.gl.constants import CAMERA_NEAR
 from cubing_algs.display.gl.constants import PITCH_LIMIT
+from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.image import CUBE_VERTICES
 from cubing_algs.display.image import FACE_DEFS
@@ -274,6 +277,48 @@ class TestOrbitCamera(unittest.TestCase):
             1.0,
             places=PLACES,
         )
+
+    def assert_sphere_in_depth(self, camera: OrbitCamera) -> None:
+        """Assert that no clipping plane cuts the bounding sphere."""
+        ahead = camera.position.normalized().scaled(BOUNDING_RADIUS)
+        projection = camera.view_projection()
+
+        nearest = projection.transform_point(ahead).z
+        farthest = projection.transform_point(ahead.scaled(-1.0)).z
+
+        self.assertGreater(nearest, -1.0)
+        self.assertLess(nearest, farthest)
+        self.assertLess(farthest, 1.0)
+
+    def test_projection_holds_the_cube_at_any_distance(self) -> None:
+        """Test that a far camera does not leave the cube out of depth."""
+        for distance in (2.5, DISTANCE, 96.0, 99.0, 101.0, 150.0, 1e3, 1e6):
+            with self.subTest(distance=distance):
+                self.assert_sphere_in_depth(
+                    OrbitCamera.from_rotation(distance=distance),
+                )
+
+    def test_projection_keeps_its_planes_at_usual_distances(self) -> None:
+        """Test that the planes only move once the far one is reached."""
+        for distance in (2.5, DISTANCE, CAMERA_MAX_DISTANCE, 96.0):
+            with self.subTest(distance=distance):
+                camera = OrbitCamera.from_rotation(distance=distance)
+
+                self.assertEqual(
+                    camera.projection(),
+                    Mat4.perspective(
+                        camera.fov, camera.aspect, CAMERA_NEAR, CAMERA_FAR,
+                    ),
+                )
+
+    def test_projection_follows_a_zoom_from_far_away(self) -> None:
+        """Test that a far camera brought closer still sees the cube."""
+        camera = OrbitCamera.from_rotation(distance=150.0)
+
+        camera.zoom(0.9)
+
+        self.assertEqual(camera.distance, CAMERA_MAX_DISTANCE)
+        self.assert_sphere_in_depth(camera)
 
     def test_orbit(self) -> None:
         """Test that orbiting adds to the angles of the camera."""

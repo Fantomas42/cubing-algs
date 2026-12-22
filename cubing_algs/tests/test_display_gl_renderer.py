@@ -340,6 +340,24 @@ class TestRenderScene(unittest.TestCase):
                         delta=COLOR_TOLERANCE,
                     )
 
+    def test_a_far_camera_still_draws_the_cube(self) -> None:
+        """Test that the cube keeps its size on the image from far away."""
+        near, far = (
+            silhouette(
+                render_scene(
+                    build_scene(VCube()),
+                    OrbitCamera.from_rotation(distance=distance),
+                    FLAT,
+                    context=self.context,
+                ),
+                FLAT.image_size,
+            )
+            for distance in (90.0, 150.0)
+        )
+
+        for near_side, far_side in zip(near, far, strict=True):
+            self.assertAlmostEqual(near_side, far_side, delta=1)
+
     def test_without_antialiasing(self) -> None:
         """Test that a render with no multisampling gives the same shape."""
         pixels = render_scene(
