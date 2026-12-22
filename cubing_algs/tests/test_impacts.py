@@ -494,6 +494,30 @@ class TestComputeManhattanDistance(unittest.TestCase):
             distance = compute_manhattan_distance(face_end, face_end, self.cube)
             self.assertEqual(distance, 0)
 
+    def test_distances_of_an_algorithm(self) -> None:
+        """
+        Test the distance of each edge facelet moved by R U R' U'.
+
+        The three edges cycled show two facelets each. From the back of U
+        to the right of F, and from the top of B to the left of R, the way
+        is 5: 3 to cross to the next face, then 2 within it.
+        """
+        distance = compute_impacts(
+            parse_moves("R U R' U'"),
+        ).facelets_manhattan_distance
+
+        self.assertIsNotNone(distance)
+        distances = cast('DistanceMetrics', distance).distances
+        self.assertEqual(
+            {
+                position: value
+                for position, value in distances.items()
+                if position % 9 in {1, 3, 5, 7}
+            },
+            {1: 5, 5: 2, 10: 3, 12: 2, 23: 3, 46: 5},
+        )
+        self.assertEqual(cast('DistanceMetrics', distance).sum, 52)
+
     def test_edge_cases_positions(self) -> None:
         """Test edge cases with extreme positions."""
         # First position to last position
@@ -2785,6 +2809,29 @@ class TestComputeImpactsEdgeCases(unittest.TestCase):
                     msg=f'{move} should have 0 edges flipped in place',
                 )
 
+    def test_pieces_misoriented_in_place_are_counted_once(self) -> None:
+        """Test the exact counts of pieces twisted or flipped at home."""
+        # Name, algorithm, corners twisted, edges flipped
+        cases = [
+            (
+                'two corners twisted',
+                "(R' D' R D)2 U (D' R' D R)2 U'",
+                2, 0,
+            ),
+            (
+                'two edges flipped',
+                "M' U M' U M' U2 M U M U M U2",
+                0, 2,
+            ),
+        ]
+        for name, moves, twisted, flipped in cases:
+            with self.subTest(name=name):
+                result = compute_impacts(parse_moves(moves))
+                self.assertEqual(result.cubies_corners_moved, 0)
+                self.assertEqual(result.cubies_edges_moved, 0)
+                self.assertEqual(result.cubies_corners_twisted, twisted)
+                self.assertEqual(result.cubies_edges_flipped, flipped)
+
     def test_trailing_rotation_does_not_affect_cubie_analysis(self) -> None:
         """Test that trailing rotations are normalized for cubie analysis."""
         result_r = compute_impacts(Algorithm.parse_moves('R'))
@@ -3486,6 +3533,30 @@ class TestClassifyPattern(unittest.TestCase):
         patterns = classify_pattern(cp, co, ep, eo)
         self.assertIn('FIRST_LAYER_COMPLETE', patterns.first_layer)
 
+    def test_first_layer_incomplete(self) -> None:
+        """Test that half a first layer is not a complete one."""
+        # Name, algorithm, first layer labels
+        cases = [
+            (
+                'cross without corners',
+                "R U R' U'",
+                ['FIRST_LAYER_EDGES_SOLVED', 'CROSS_SOLVED'],
+            ),
+            (
+                'corners without cross',
+                'M2 U2 M2 U2',
+                ['FIRST_LAYER_CORNERS_SOLVED'],
+            ),
+        ]
+        for name, moves, expected in cases:
+            with self.subTest(name=name):
+                patterns = compute_impacts(parse_moves(moves)).cubies_patterns
+                self.assertIsNotNone(patterns)
+                self.assertEqual(
+                    cast('PatternClassification', patterns).first_layer,
+                    expected,
+                )
+
     def test_cross_solved(self) -> None:
         """Test cross solved."""
         cp = [1, 0, 2, 3, 4, 5, 6, 7]
@@ -3582,6 +3653,20 @@ class TestClassifyPattern(unittest.TestCase):
         eo = SOLVED_EO
         patterns = classify_pattern(cp, co, ep, eo)
         self.assertIn('HIGHLY_SCRAMBLED', patterns.scramble)
+
+    def test_highly_scrambled_corner_threshold(self) -> None:
+        """Test that six displaced corners are needed, and enough."""
+        # Corners displaced, corner permutation, scramble labels
+        cases = [
+            (5, [1, 2, 3, 4, 0, 5, 6, 7], []),
+            (6, [1, 2, 3, 4, 5, 0, 6, 7], ['HIGHLY_SCRAMBLED']),
+        ]
+        for displaced, cp, expected in cases:
+            with self.subTest(displaced=displaced):
+                patterns = classify_pattern(
+                    cp, SOLVED_CO, SOLVED_EP, SOLVED_EO,
+                )
+                self.assertEqual(patterns.scramble, expected)
 
     def test_minimally_scrambled(self) -> None:
         """Test minimally scrambled pattern."""
@@ -4009,6 +4094,37 @@ class TestClassifyParitySignature(unittest.TestCase):
         self.assertTrue(result.is_valid)
         self.assertIsInstance(result.implications, list)
 
+    def test_parity_of_known_algorithms(self) -> None:
+        """An odd and an even PLL should each get their own explanation."""
+        # Name, algorithm, parity, signature, start of the explanation
+        cases = [
+            (
+                'T perm',
+                "R U R' U' R' F R2 U' R' U' R U R' F'",
+                1, 'odd-odd', 'Odd permutation:',
+            ),
+            (
+                'Ua perm',
+                "R U' R U R U R U' R' U' R2",
+                0, 'even-even', 'Even permutation:',
+            ),
+        ]
+        for name, moves, parity, signature, explanation in cases:
+            with self.subTest(name=name):
+                impact = compute_impacts(parse_moves(moves))
+                self.assertEqual(impact.cubies_corner_parity, parity)
+                self.assertEqual(impact.cubies_edge_parity, parity)
+                self.assertTrue(impact.cubies_parity_valid)
+                self.assertIsNotNone(impact.cubies_parity_signature)
+                result = cast(
+                    'ParitySignature', impact.cubies_parity_signature,
+                )
+                self.assertEqual(result.signature, signature)
+                self.assertTrue(result.is_valid)
+                self.assertTrue(
+                    result.implications[0].startswith(explanation),
+                )
+
     def test_compute_impacts_populates_parity_signature(self) -> None:
         """compute_impacts should populate cubies_parity_signature."""
         algo = parse_moves("R U R' U'")
@@ -4406,6 +4522,15 @@ class TestPositionsOnAdjacentCorners(unittest.TestCase):
         # URF [8, 9, 20] and DFR [29, 26, 15] share edge FR
         result = positions_on_adjacent_corners(9, 29, self.cube)
         self.assertTrue(result)
+
+    def test_edge_facelets_return_false(self) -> None:
+        """Test that a facelet of an edge is on no corner."""
+        # Two edges, an edge and a corner, a corner and an edge
+        for pos1, pos2 in ((1, 23), (1, 8), (8, 1)):
+            with self.subTest(pos1=pos1, pos2=pos2):
+                self.assertFalse(
+                    positions_on_adjacent_corners(pos1, pos2, self.cube),
+                )
 
     def test_non_adjacent_corners_return_false(self) -> None:
         """Test that positions on non-adjacent corners return False."""
