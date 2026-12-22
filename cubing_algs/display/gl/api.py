@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cubing_algs.display.gl.animation import Animation
+from cubing_algs.display.gl.encode import check_gif_frame_rate
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.encode import has_pillow
 from cubing_algs.display.gl.encode import write_frames
@@ -88,7 +89,10 @@ def animate(
     encoder can assemble. A series of frames carries no timing, so the
     pace of the playback, the holds on the first and the last frame
     included, only reaches the GIF: what a PNG frame lasts is for the
-    encoder assembling them to say.
+    encoder assembling them to say. A GIF holds at most 100 frames per
+    second, and a frame for 655.35 seconds at most: a higher rate
+    raises ``ValueError`` before anything is drawn, a longer hold is
+    brought down to that.
 
     The frames are encoded as they are drawn, a couple of them being held
     at once. A GIF draws the animation twice, once to pick the colors it
@@ -115,6 +119,11 @@ def animate(
         The paths written to: the GIF alone, or one per frame.
 
     """
+    as_gif = has_pillow()
+
+    if as_gif:
+        check_gif_frame_rate(playback)
+
     animation = Animation(
         cube, moves, presentation, duration=playback.duration,
     )
@@ -124,7 +133,7 @@ def animate(
             presentation.camera(animation.geometry.radius),
             presentation,
     ) as frames:
-        if not has_pillow():
+        if not as_gif:
             return write_frames(path, frames(), presentation.size)
 
         return [

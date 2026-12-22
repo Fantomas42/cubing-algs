@@ -1603,6 +1603,46 @@ class TestAnimate(unittest.TestCase):
         self.assertEqual(delays[-1], 1200)
         self.assertEqual(set(delays[1:-1]), {100})
 
+    def test_a_frame_rate_no_gif_holds_is_refused_undrawn(self) -> None:
+        """Test that nothing is drawn nor written past a hundred a second."""
+        with (
+                tempfile.TemporaryDirectory() as directory,
+                mock.patch(
+                    'cubing_algs.display.gl.api.has_pillow',
+                    return_value=True,
+                ),
+                mock.patch(
+                    'cubing_algs.display.gl.api.render_frames',
+                ) as drawn,
+        ):
+            with self.assertRaises(ValueError) as context:
+                animate(
+                    VCube(), 'R', Path(directory) / 'out.gif',
+                    Presentation(image_size=32),
+                    replace(QUICK, frame_rate=120.0),
+                )
+
+            self.assertIn('100 frames per second', str(context.exception))
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            drawn.assert_not_called()
+
+    def test_a_series_of_frames_takes_any_frame_rate(self) -> None:
+        """Test that PNG files, which carry no timing, are not refused."""
+        with (
+                tempfile.TemporaryDirectory() as directory,
+                mock.patch(
+                    'cubing_algs.display.gl.api.has_pillow',
+                    return_value=False,
+                ),
+        ):
+            written = animate(
+                VCube(), 'R', Path(directory) / 'out.gif',
+                Presentation(image_size=32),
+                replace(QUICK, frame_rate=120.0),
+            )
+
+            self.assertGreater(len(written), 20)
+
     def test_frames_come_out_without_pillow(self) -> None:
         """Test that a missing Pillow costs frames, not a failure."""
         with (

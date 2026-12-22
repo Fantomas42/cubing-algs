@@ -62,6 +62,17 @@ def frames_of(data: bytes) -> list['Image.Image']:
         ]
 
 
+def delays_of(data: bytes) -> list[int]:
+    """
+    Read how long every frame of an animated GIF is shown.
+
+    Returns:
+        The delay of each frame, in milliseconds, in order.
+
+    """
+    return [frame.info['duration'] for frame in frames_of(data)]
+
+
 def pixel_of(
         frame: 'Image.Image',
         mode: str,
@@ -284,6 +295,100 @@ class TestEncodeGif(unittest.TestCase):
             [frame.info['duration'] for frame in frames_of(data)],
             [800, 40, 1200],
         )
+
+    def test_the_total_time_follows_the_frame_rate(self) -> None:
+        """Test that rounding a frame to a hundredth never adds up."""
+        count = 200
+        frames = [RED_FRAME, BLUE_FRAME] * (count // 2)
+
+        for rate in (7.0, 24.0, 29.97, 30.0, 60.0, 66.7, 99.99, 100.0):
+            with self.subTest(rate=rate):
+                delays = delays_of(
+                    encode_gif(
+                        lambda: frames,
+                        FRAME_SIZE,
+                        playback=Playback(
+                            frame_rate=rate, hold_start=0.0, hold_end=0.0,
+                        ),
+                    ),
+                )
+
+                self.assertEqual(len(delays), count)
+                self.assertGreaterEqual(min(delays), 10)
+                self.assertLessEqual(max(delays) - min(delays), 10)
+                self.assertLessEqual(
+                    abs(sum(delays) - 1000 * count / rate), 10,
+                )
+
+    def test_no_frame_loses_its_delay_to_the_rounding(self) -> None:
+        """Test that instants halfway between two hundredths stay apart."""
+        frames = [RED_FRAME, BLUE_FRAME] * 100
+
+        for hold in (0.015, 0.025, 0.105):
+            with self.subTest(hold=hold):
+                delays = delays_of(
+                    encode_gif(
+                        lambda: frames,
+                        FRAME_SIZE,
+                        playback=Playback(
+                            frame_rate=100.0, hold_start=hold, hold_end=0.0,
+                        ),
+                    ),
+                )
+
+                self.assertGreaterEqual(min(delays), 10)
+                self.assertLessEqual(
+                    abs(sum(delays) - 1000 * (hold + 1.99)), 10,
+                )
+
+    def test_a_frame_rate_a_gif_cannot_hold_is_refused(self) -> None:
+        """Test that no frame is read past a hundred per second."""
+        for rate in (100.01, 120.0, 240.0, float('inf')):
+            with self.subTest(rate=rate):
+                frames = mock.Mock(return_value=[RED_FRAME, BLUE_FRAME])
+
+                with self.assertRaises(ValueError) as context:
+                    encode_gif(
+                        frames, FRAME_SIZE, playback=Playback(frame_rate=rate),
+                    )
+
+                self.assertIn('100 frames per second', str(context.exception))
+                frames.assert_not_called()
+
+    def test_a_frame_is_held_as_long_as_the_format_can_say(self) -> None:
+        """Test that a hold past 655.35 seconds is brought down to it."""
+        for hold in (655.35, 655.36, 700.0, 1e9, float('inf')):
+            with self.subTest(hold=hold):
+                data = encode_gif(
+                    lambda: [RED_FRAME, BLUE_FRAME, RED_FRAME],
+                    FRAME_SIZE,
+                    playback=Playback(
+                        frame_rate=25.0, hold_start=hold, hold_end=hold,
+                    ),
+                )
+
+                self.assertEqual(delays_of(data), [655350, 40, 655350])
+
+    def test_a_long_rest_is_held_as_long_as_the_format_can_say(self) -> None:
+        """Test that frames folded into one are bounded together."""
+        # The same picture as another object, as a turn changing nothing
+        # to what is seen gives it.
+        twin = bytes(bytearray(RED_FRAME))
+
+        for name, frames, expected in (
+                ('rest', [RED_FRAME] * 700 + [BLUE_FRAME], [655350, 1000]),
+                ('twins', [RED_FRAME, twin] * 350, [655350]),
+        ):
+            with self.subTest(name=name):
+                data = encode_gif(
+                    mock.Mock(return_value=frames),
+                    FRAME_SIZE,
+                    playback=Playback(
+                        frame_rate=1.0, hold_start=0.0, hold_end=0.0,
+                    ),
+                )
+
+                self.assertEqual(delays_of(data), expected)
 
     def test_a_rest_is_folded_into_one_frame_lasting_as_long(self) -> None:
         """Test that the frames of a cube standing still keep their time."""

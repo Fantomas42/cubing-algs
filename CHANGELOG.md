@@ -24,6 +24,10 @@ is described in [RELEASING.md](RELEASING.md).
 - `image()` raises `ValueError` for an `image_size` or a `distance` that
   is not a finite number (too large for a float, infinite or NaN), where
   it raised `OverflowError` or drew an SVG of `nan`.
+- A GIF at more than 100 frames per second (`Playback(frame_rate=120)`)
+  raises `ValueError` before anything is drawn: the format cannot hold
+  it, and every frame was written with no delay at all. The PNG frames
+  written without Pillow take any rate.
 
 ### Fixed
 
@@ -66,6 +70,11 @@ is described in [RELEASING.md](RELEASING.md).
 - The parameters of an effect read the scientific notation
   (`dim(factor=1e-1)`), and `vintage` and `shade-font` no longer write
   color components out of 0-255.
+- A GIF lasts what its frame rate says, to a hundredth of a second: it
+  played 10 % too fast at 30 frames per second and 40 % at 60. Those at
+  10, 25 (the default), 50 and 100 are unchanged. A frame held longer
+  than 655.35 seconds, the longest a GIF can say, is brought down to
+  that, where `OverflowError` was raised.
 
 ## 1.0.21 - 2026-12-20
 

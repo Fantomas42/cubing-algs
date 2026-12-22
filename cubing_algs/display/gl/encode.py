@@ -15,13 +15,14 @@ import struct
 import zlib
 from collections.abc import Callable
 from collections.abc import Iterable
+from collections.abc import Iterator
 from collections.abc import Sequence
 from importlib.util import find_spec
+from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
-from cubing_algs.display.gl.constants import MILLISECONDS
 from cubing_algs.display.gl.constants import PILLOW_MISSING
 from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
@@ -57,6 +58,15 @@ GIF_ALPHA_THRESHOLD = 127
 # Disposal method 2, restore to background: without it every frame is
 # painted over the last one and the cube leaves a trail behind it.
 GIF_DISPOSAL_BACKGROUND = 2
+
+# A GIF counts the delay of a frame in hundredths of a second, on two
+# bytes: one is the shortest a frame can last, hence the highest frame
+# rate, and 655.35 seconds the longest.
+GIF_FRAME_RATE_LIMIT = 100
+GIF_DELAY_LIMIT = 0xFFFF
+
+# Pillow is told a delay in milliseconds, whatever the format holds.
+GIF_DELAY_MILLISECONDS = 10
 
 
 def png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -271,6 +281,86 @@ def gif_frame(
     return frame
 
 
+def check_gif_frame_rate(playback: Playback) -> None:
+    """
+    Refuse a frame rate no GIF can hold.
+
+    Args:
+        playback: How the animation runs.
+
+    Raises:
+        ValueError: When a frame would last less than a hundredth of a
+            second, the shortest delay of the format.
+
+    """
+    if playback.frame_rate > GIF_FRAME_RATE_LIMIT:
+        msg = (
+            f'A GIF holds at most { GIF_FRAME_RATE_LIMIT } frames per second, '
+            f'got { playback.frame_rate }'
+        )
+        raise ValueError(msg)
+
+
+def gif_delays(durations: Iterable[float]) -> Iterator[int]:
+    """
+    Round the time each frame is shown for to what a GIF counts in.
+
+    What is rounded is the instant a frame ends at, not how long it
+    lasts: the error of a frame is made up for by the next one, where
+    rounding each on its own would add them all up.
+
+    Args:
+        durations: The time each frame is shown for, in seconds.
+
+    Yields:
+        The delay of each frame, in hundredths of a second, never null.
+
+    """
+    instant = 0.0
+    elapsed = 0
+
+    for seconds in durations:
+        instant += min(seconds * GIF_FRAME_RATE_LIMIT, GIF_DELAY_LIMIT)
+        delay = max(1, round(instant) - elapsed)
+        elapsed += delay
+
+        yield delay
+
+
+def gif_timed(
+        images: Iterable['Image.Image'],
+        delays: Iterable[int],
+) -> Iterator['Image.Image']:
+    """
+    Merge the images that do not differ, and write on each its delay.
+
+    Pillow merges them as well and sums their delays, but past the
+    longest one the format holds it fails: merged here, they are held
+    for that long at most.
+
+    Args:
+        images: The paletted frames, in order.
+        delays: The delay of each, in hundredths of a second.
+
+    Yields:
+        The images that differ from the one before, their delay in the
+        ``info`` Pillow reads it from.
+
+    """
+    for _, run in groupby(
+            zip(images, delays, strict=True),
+            key=lambda timed: timed[0].tobytes(),
+    ):
+        alike = list(run)
+        image = alike[0][0]
+        delay = sum(delay for _, delay in alike)
+        image.info['duration'] = (
+            min(delay, GIF_DELAY_LIMIT) * GIF_DELAY_MILLISECONDS
+        )
+
+        yield image
+
+
 def encode_gif(
         frames: Callable[[], Iterable[bytes]],
         size: tuple[int, int],
@@ -283,6 +373,10 @@ def encode_gif(
     A GIF holds a duration per image, so holding the state the animation
     starts from and the one it ends on costs no frame at all: the two of
     them are simply shown longer than the rest.
+
+    The format counts in hundredths of a second: the frames last one more
+    or one less so that the whole keeps its pace, and one held longer
+    than 655.35 seconds is brought down to that.
 
     The frames are read twice, once to pick the palette they share and
     once to be converted to it, so that none of them has to be kept with
@@ -304,11 +398,14 @@ def encode_gif(
 
     Raises:
         ImportError: When Pillow is not installed.
-        ValueError: When there is no frame to encode.
+        ValueError: When there is no frame to encode, or more than 100
+            of them per second.
 
     """
     if not has_pillow():
         raise ImportError(PILLOW_MISSING)
+
+    check_gif_frame_rate(playback)
 
     samples = list(convert_runs(
         lambda frame: gif_sample(gif_image(frame, size)), frames(),
@@ -319,8 +416,12 @@ def encode_gif(
         raise ValueError(msg)
 
     palette = gif_palette(samples)
-    images = convert_runs(
-        lambda frame: gif_frame(gif_image(frame, size), palette), frames(),
+    images = gif_timed(
+        convert_runs(
+            lambda frame: gif_frame(gif_image(frame, size), palette),
+            frames(),
+        ),
+        gif_delays(playback.durations(len(samples))),
     )
 
     buffer = io.BytesIO()
@@ -330,10 +431,6 @@ def encode_gif(
         format='GIF',
         save_all=True,
         append_images=images,
-        duration=[
-            round(seconds * MILLISECONDS)
-            for seconds in playback.durations(len(samples))
-        ],
         loop=playback.loop,
         disposal=GIF_DISPOSAL_BACKGROUND,
         transparency=GIF_TRANSPARENT_INDEX,
