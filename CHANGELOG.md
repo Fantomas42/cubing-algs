@@ -75,6 +75,10 @@ is described in [RELEASING.md](RELEASING.md).
   10, 25 (the default), 50 and 100 are unchanged. A frame held longer
   than 655.35 seconds, the longest a GIF can say, is brought down to
   that, where `OverflowError` was raised.
+- The keys of the viewer are the letters written on the keyboard, not
+  their place on an American one: on an AZERTY keyboard `A` closed the
+  window, `Q` did not, and `M` and `Z` played nothing. A keyboard of
+  another alphabet is still read at the American place of its keys.
 
 ## 1.0.21 - 2026-12-20
 

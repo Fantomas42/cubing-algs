@@ -49,6 +49,17 @@ from cubing_algs.vcube import VCube
 
 SCRAMBLE = "R U R' U' F' L F R"
 
+# What a French keyboard writes on the keys whose place an American one
+# gives to another letter, by the code glfw numbers them on.
+AZERTY = {
+    ord('A'): 'q',
+    ord('M'): ',',
+    ord('Q'): 'a',
+    ord('W'): 'z',
+    ord('Z'): 'w',
+    ord(';'): 'm',
+}
+
 WINDOW_SIZE = (128, 128)
 
 # A window is drawn into for real, so the shortest antialiasing that
@@ -197,6 +208,18 @@ requires_glfw = unittest.skipUnless(
 )
 
 
+def setUpModule() -> None:
+    """Read the keys at their place, whatever keyboard the tests run on."""
+    if not has_glfw():  # pragma: no cover
+        return
+
+    select_glfw_variant()
+
+    unnamed = mock.patch('glfw.get_key_name', return_value=None)
+    unnamed.start()
+    unittest.addModuleCleanup(unnamed.stop)
+
+
 class TestViewerHelp(unittest.TestCase):
     """Tests for the one place the shortcuts of the viewer are written."""
 
@@ -208,12 +231,27 @@ class TestViewerHelp(unittest.TestCase):
         self.assertIn(VIEWER_HELP, self.README.read_text())
 
 
+@requires_glfw
 class TestKeyLetter(unittest.TestCase):
     """Tests for the key_letter function."""
 
-    def test_a_letter_key_is_its_own_letter(self) -> None:
-        """Test that glfw numbers a letter on its uppercase ASCII code."""
+    def test_a_key_is_the_letter_written_on_it(self) -> None:
+        """Test that the layout of the keyboard names the key."""
+        for key, name in AZERTY.items():
+            with (
+                    self.subTest(key=chr(key), name=name),
+                    mock.patch('glfw.get_key_name', return_value=name),
+            ):
+                self.assertEqual(key_letter(key), name.upper())
+
+    def test_a_key_without_a_name_is_read_at_its_place(self) -> None:
+        """Test that an unnamed key falls back on the American layout."""
         self.assertEqual(key_letter(ord('R')), 'R')
+
+    def test_a_key_of_another_alphabet_is_read_at_its_place(self) -> None:
+        """Test that a Cyrillic keyboard still turns the cube."""
+        with mock.patch('glfw.get_key_name', return_value='к'):
+            self.assertEqual(key_letter(ord('R')), 'R')
 
     def test_the_key_glfw_could_not_name(self) -> None:
         """Test that the unknown key is turned into no letter at all."""
@@ -1175,6 +1213,32 @@ class TestHostInput(unittest.TestCase):
         self.host.on_key(None, ord('R'), 0, glfw.PRESS, glfw.MOD_SHIFT)
 
         self.assertEqual(self.queued(), ["R'"])
+
+    def test_keys_follow_the_layout_of_the_keyboard(self) -> None:
+        """Test that a French keyboard answers the letters it shows."""
+        import glfw
+
+        for key, moves, closes in (
+                (glfw.KEY_SEMICOLON, ['M'], False),
+                (glfw.KEY_M, [], False),
+                (glfw.KEY_W, ['z'], False),
+                (glfw.KEY_Z, [], False),
+                (glfw.KEY_A, [], True),
+                (glfw.KEY_Q, [], False),
+        ):
+            self.viewer.pending.clear()
+
+            with (
+                    self.subTest(letter=AZERTY[key]),
+                    mock.patch(
+                        'glfw.get_key_name', return_value=AZERTY[key],
+                    ),
+                    mock.patch.object(self.host, 'on_close') as closing,
+            ):
+                self.host.on_key(None, key, 0, glfw.PRESS, 0)
+
+                self.assertEqual(self.queued(), moves)
+                self.assertEqual(closing.called, closes)
 
     def test_key_modifiers_reach_the_notation(self) -> None:
         """Test that ctrl doubles a move and alt widens it."""

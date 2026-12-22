@@ -50,12 +50,13 @@ logger = logging.getLogger(__name__)
 
 def key_letter(key: int) -> str:
     """
-    Read the letter a glfw key code stands for.
+    Read the letter written on a key, which is the notation of a move.
 
-    glfw numbers letter keys on their uppercase ASCII code, so the
-    letter it gives back *is* the notation of the move, and no table
-    maps the two. The key glfw could not name is numbered -1, and names
-    no letter at all.
+    glfw numbers a key on its place, by the uppercase ASCII code of what
+    an American keyboard has there: the layout in use is asked for the
+    letter it really carries. A key the layout does not name, or names
+    in another alphabet, is read at its place. The key glfw does not
+    know is numbered -1, and names no letter at all.
 
     Args:
         key: The glfw code of the key.
@@ -64,8 +65,16 @@ def key_letter(key: int) -> str:
         The letter of the key, empty when it names none.
 
     """
+    import glfw
+
     if key < 0:
         return ''
+
+    # The scancode is only read for the key glfw does not know.
+    name = glfw.get_key_name(key, 0)
+
+    if name and name.isascii():
+        return str(name).upper()
 
     return chr(key)
 
@@ -667,8 +676,9 @@ class GlfwHost:
             return
 
         viewer = self.viewer
+        letter = key_letter(key)
 
-        if key in {glfw.KEY_ESCAPE, glfw.KEY_Q}:
+        if key == glfw.KEY_ESCAPE or letter == 'Q':
             self.on_close()
         elif key == glfw.KEY_F3:
             viewer.debug = not viewer.debug
@@ -679,7 +689,7 @@ class GlfwHost:
             self.set_vsync(enabled=not self.vsync)
         elif not self.on_viewer_key(key) and self.moves:
             viewer.press(
-                key_letter(key),
+                letter,
                 prime=bool(mods & glfw.MOD_SHIFT),
                 double=bool(mods & glfw.MOD_CONTROL),
                 wide=bool(mods & glfw.MOD_ALT),
