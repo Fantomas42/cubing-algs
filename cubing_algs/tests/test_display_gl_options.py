@@ -22,6 +22,7 @@ from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
+from cubing_algs.display.gl.seal import identicon
 from cubing_algs.display.gl.viewer import VIEWER_FIELDS
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.options import MATERIALS
@@ -31,6 +32,7 @@ from cubing_algs.display.options import Material
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import Option
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.exceptions import UnknownOptionError
@@ -110,6 +112,17 @@ class TestPairwise(unittest.TestCase):
             pairwise({'shape': ['a', 'b']}), [{'shape': 'a'}, {'shape': 'b'}],
         )
 
+    def test_a_relayed_output_meets_every_value(self) -> None:
+        """Test that no value is left out where the pairs are."""
+        for output in OUTPUTS:
+            picked = output.combinations()
+
+            for name, values in axes_of(output.kind).items():
+                with self.subTest(output=output.name, option=name):
+                    self.assertEqual(
+                        {chosen[name] for chosen in picked}, set(values),
+                    )
+
     def test_a_registered_value_is_an_axis_value(self) -> None:
         """Test that a value added to a registry joins the matrix."""
         with mock.patch.dict(MATERIALS, {'gold': Material('gold')}):
@@ -140,7 +153,7 @@ class TestMatrix(unittest.TestCase):
         """
         output = OUTPUTS[number]
 
-        for options in pairwise(axes_of(output.kind))[part::PARTS]:
+        for options in output.combinations()[part::PARTS]:
             with (
                     self.subTest(output=output.name, options=options),
                     TemporaryDirectory() as directory,
@@ -155,6 +168,9 @@ class TestDefaults(unittest.TestCase):
     def test_the_default_values_change_nothing(self) -> None:
         """Test that the defaults named are the defaults left out."""
         for output in OUTPUTS:
+            if output.chosen:
+                continue
+
             defaults = {
                 name: values[0]
                 for name, values in axes_of(output.kind).items()
@@ -232,6 +248,7 @@ def open_doors(options: Options) -> dict[str, Callable[[], object]]:
     """
     cube = VCube()
     algo = parse_moves(SEXY)
+    seal = identicon(SEXY)
     flags = [
         part
         for name, value in options.items()
@@ -242,6 +259,11 @@ def open_doors(options: Options) -> dict[str, Callable[[], object]]:
         'VCube.render': lambda: cube.render(**options),
         'VCube.view': lambda: cube.view(**options),
         'VCube.animate': lambda: cube.animate(SEXY, 'x.gif', **options),
+        'VCube.strip': lambda: cube.strip(SEXY, **options),
+        'Identicon.render': lambda: seal.render(**options),
+        'Identicon.view': lambda: seal.view(**options),
+        'Identicon.animate': lambda: seal.animate('x.gif', **options),
+        'Algorithm.strip': lambda: algo.strip(**options),
         'Algorithm.render': lambda: algo.render(**options),
         'Algorithm.view': lambda: algo.view(**options),
         'Algorithm.animate': lambda: algo.animate('x.gif', **options),
@@ -270,6 +292,8 @@ class TestNewOption(unittest.TestCase):
         self.render = self.enterContext(
             mock.patch(f'{ TARGET }.render', return_value=b'PNG'),
         )
+        # A strip is given its picture where an image is
+        self.enterContext(mock.patch(f'{ TARGET }.strip', self.render))
         self.animate = self.enterContext(
             mock.patch(f'{ TARGET }.animate', return_value=[Path('x.gif')]),
         )
@@ -288,7 +312,8 @@ class TestNewOption(unittest.TestCase):
         # The key is inherited by the dictionaries extending the one it
         # is written in, which happened when the module was loaded
         for kind in (
-                PictureOptions, MotionOptions, AnimationOptions, WindowOptions,
+                PictureOptions, StripOptions, MotionOptions,
+                AnimationOptions, WindowOptions,
         ):
             self.enterContext(
                 mock.patch.dict(kind.__annotations__, {'sparkle': str}),
@@ -315,7 +340,9 @@ class TestNewOption(unittest.TestCase):
         picture: SparklingPresentation
 
         if self.render.called:
-            picture = self.render.call_args.args[1]
+            # A strip is given its algorithm before its picture
+            given = self.render.call_args.args
+            picture = given[1] if len(given) == 2 else given[2]
         elif self.animate.called:
             picture = self.animate.call_args.args[3]
         else:

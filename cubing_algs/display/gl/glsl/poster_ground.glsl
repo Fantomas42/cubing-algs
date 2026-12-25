@@ -18,7 +18,7 @@ const float SMOOTHED = 1.0 / 640.0;
 // The ground at a place of the picture.
 vec4 ground(vec2 place)
 {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 pixel = ivec2(landed());
     ivec2 size = textureSize(traced_shade, 0);
     float width = max(float(min(size.x, size.y)) * SMOOTHED, 0.3);
     int reach = int(ceil(2.0 * width));

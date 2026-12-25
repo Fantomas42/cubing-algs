@@ -428,7 +428,9 @@ class Pipeline:
             added: bool = False,
     ) -> None:
         """
-        Run a pass over the whole of the framebuffer in use.
+        Run a pass over the whole of the picture.
+
+        It takes the viewport in use, which may be a part of a window.
 
         Args:
             name: The name of its program.
@@ -441,7 +443,9 @@ class Pipeline:
         import moderngl
 
         cover = self.pass_of(name)
-        write_uniforms(cover.program, values)
+        write_uniforms(cover.program, {
+            'landing': self.context.viewport[:2], **values,
+        })
 
         self.context.enable_only(
             moderngl.BLEND if over or added else moderngl.NOTHING,

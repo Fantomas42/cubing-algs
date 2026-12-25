@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from cubing_algs.display.options import CubeOptions
     from cubing_algs.display.options import FingerprintOptions
     from cubing_algs.display.options import PictureOptions
+    from cubing_algs.display.options import StripOptions
     from cubing_algs.display.options import WindowOptions
     from cubing_algs.vcube import VCube
 
@@ -846,6 +847,41 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         )
 
         return VCube(size=size).animate(self, path, **options)
+
+    def strip(
+            self,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            impact_mask: bool = False,
+            **options: 'Unpack[StripOptions]',
+    ) -> bytes:
+        """
+        Draw the algorithm as a strip, every move caught halfway.
+
+        The cube starts solved, as for ``animate()``: ``VCube.strip()``
+        draws the algorithm from any other state.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            size: Size of the cube (default 3).
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.strip()``, described in
+                ``cubing_algs.display.options.StripOptions``.
+
+        Returns:
+            The bytes of a PNG image, its background left transparent.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        _cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
+        )
+
+        return VCube(size=size).strip(self, **options)
 
     def fingerprint(
             self,

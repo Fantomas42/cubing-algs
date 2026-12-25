@@ -247,6 +247,27 @@ def screenshot_path() -> Path:
     return path
 
 
+def viewer_fields(options: WindowOptions) -> dict[str, Any]:
+    """
+    Read the options of a window as the fields of a viewer.
+
+    Args:
+        options: The options, by name.
+
+    Returns:
+        The ones that are given, by the name a viewer has for each. The
+        ones settled before a viewer is built are left out.
+
+    """
+    check_options(WindowOptions, options)
+
+    return {
+        VIEWER_FIELDS.get(name, name): value
+        for name, value in options.items()
+        if name not in VIEWER_SETTLED and value is not None
+    }
+
+
 @dataclass(slots=True)
 class Stage:
     """
@@ -260,7 +281,9 @@ class Stage:
     gives it back; the stage only ever releases what it built itself.
     ``target`` is the framebuffer a frame lands in: the screen when left
     out, and the widget one under a toolkit rendering into an FBO of its
-    own, ``QOpenGLWidget`` among them.
+    own, ``QOpenGLWidget`` among them. ``corner`` is where the picture
+    starts in it, from the bottom left, when it only takes a part of it:
+    the rest is then left alone.
     """
 
     context: 'moderngl.Context'
@@ -270,6 +293,7 @@ class Stage:
     target: 'moderngl.Framebuffer | None' = None
     background: tuple[float, float, float, float] = VIEWER_BACKGROUND
     timer: GpuTimer | None = None
+    corner: tuple[int, int] | None = None
     pipeline: Pipeline = field(init=False)
 
     def __post_init__(self) -> None:
@@ -334,10 +358,11 @@ class Stage:
         user opened rather than into the one they are looking at.
         """
         framebuffer = self.framebuffer
+        part = None if self.corner is None else (*self.corner, *self.size)
 
         framebuffer.use()
-        self.context.viewport = (0, 0, *self.size)
-        framebuffer.clear(color=self.background)
+        self.context.viewport = part or (0, 0, *self.size)
+        framebuffer.clear(color=self.background, viewport=part)
 
     def close(self) -> None:
         """
@@ -496,18 +521,12 @@ class Viewer:
             The viewer, ready to be handed to a host.
 
         """
-        check_options(WindowOptions, options)
-
-        said = {
-            VIEWER_FIELDS.get(name, name): value
-            for name, value in options.items()
-            if name not in VIEWER_SETTLED and value is not None
-        }
+        said = viewer_fields(options)
 
         if side := options.get('image_size'):
             said.setdefault('window_size', (side, side))
 
-        return cls(cube, **cast('dict[str, Any]', said))
+        return cls(cube, **said)
 
     def __setattr__(self, name: str, value: object) -> None:
         """
@@ -1158,6 +1177,23 @@ class Viewer:
             The path the image was written to.
 
         """
+        written = write_png(
+            path or screenshot_path(), self.picture(),
+            self.require_stage().size,
+        )
+        output(f'Screenshot: { written }')
+
+        return written
+
+    def picture(self) -> bytes:
+        """
+        Draw what the viewer shows as an image, and read it back.
+
+        Returns:
+            The rows of RGBA pixels, bottom row first, as many of them as
+            the stage is high.
+
+        """
         stage = self.require_stage()
         target = OffscreenTarget.create(
             stage.context, stage.size, Pipeline.landing_samples(
@@ -1172,16 +1208,10 @@ class Viewer:
             target.use()
             self.paint(stage, self.scene, self.look, self.camera, image)
 
-            written = write_png(
-                path or screenshot_path(), target.read(), stage.size,
-            )
+            return target.read()
         finally:
             image.release()
             target.release()
-
-        output(f'Screenshot: { written }')
-
-        return written
 
     def run(self) -> None:
         """

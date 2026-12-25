@@ -28,6 +28,21 @@ void main()
         light = vec3(
             made.painted * tone_of(dot(normal, light_direction))
         );
+    } else if (made.metalness > 0.0) {
+        // A metal sheds no light of its own, it shows the studio in its
+        // color: what it shows to who looks at the cube itself, or the
+        // lamps over it would make its reflection brighter than it is
+        vec3 above = vec3(
+            camera_position.x, 2.0 * floor_height - camera_position.y,
+            camera_position.z
+        );
+
+        light = mix(
+            light, environment(
+                reflect(normalize(v_world - above), normal), made.roughness
+            ),
+            made.metalness
+        );
     }
 
     f_color = vec4(

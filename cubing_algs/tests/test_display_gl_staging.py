@@ -4,6 +4,7 @@ Tests for the ground, the halo, and what is seen through.
 What is checked is what holds whatever the taste: a ground never hides a
 cube, a halo is right over any background, light adds up in any order.
 """
+from contextlib import ExitStack
 from dataclasses import replace
 from itertools import product
 from itertools import starmap
@@ -14,6 +15,7 @@ from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
+from cubing_algs.display.gl.poster import Tracing
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.scene import Scene
@@ -268,6 +270,32 @@ class TestGround(StudioTestCase):
         self.assertGreater(
             len({value for value in row if value < plain}), 8,
         )
+
+    def test_a_reflection_is_no_brighter_than_the_cube(self) -> None:
+        """Test that no material shines more in the ground than on it."""
+        ground = replace(DAY.scenery, ground='#000000', shine=1.0)
+
+        for name in ('stickerless', 'metal', 'iridescent'):
+            seen = replace(DAY, material=MATERIALS[name], scenery=ground)
+            scene = build_scene(VCube(), seen.colors, seen.geometry(3))
+            # The sides of the cube, its top being reflected nowhere
+            low = slice(DAY.image_size ** 2 * 45 // 100)
+            grounded = self.picture(seen, scene)[low]
+            alone = self.picture(
+                replace(seen, scenery=replace(ground, ground='')), scene,
+            )[low]
+            cube, reflection = (
+                sorted(
+                    sum(pixel[:3])
+                    for pixel, covered in zip(grounded, alone, strict=True)
+                    if covered[3] == opacity
+                )[-400:]
+                for opacity in (255, 0)
+            )
+
+            with self.subTest(material=name):
+                self.assertGreater(sum(reflection), 0.1 * sum(cube))
+                self.assertLess(sum(reflection), sum(cube))
 
     def test_a_desktop_only_takes_the_shadow(self) -> None:
         """Test the ground of a window with nothing behind the cube."""
@@ -627,6 +655,100 @@ class TestStagedViewer(StudioTestCase):
         self.assertGreater(
             framed.fov, Viewer(VCube(), window_size=(64, 48)).camera.fov,
         )
+
+
+class TestPartOfAWindow(StudioTestCase):
+    """Tests for a picture landing beside another one."""
+
+    def drawn(
+            self,
+            picture: Presentation,
+            size: tuple[int, int],
+            viewport: tuple[int, int, int, int],
+    ) -> bytes:
+        """
+        Draw a cube in a part of a framebuffer.
+
+        Args:
+            picture: The picture to make.
+            size: Width and height of the framebuffer.
+            viewport: The part of it, as moderngl writes one.
+
+        Returns:
+            The pixels of that part.
+
+        """
+        geometry = picture.geometry(3)
+        cube = VCube()
+        scene = build_scene(cube, picture.colors, geometry)
+
+        if picture.trails:
+            scene = replace(scene, trails=trace(
+                picture.trails, shown_colors(cube, picture.colors), 3,
+            ))
+
+        with ExitStack() as built:
+            target = self.context.simple_framebuffer(size, COLOR_CHANNELS)
+            built.callback(target.release)
+            renderer = Renderer.create(self.context, geometry)
+            built.callback(renderer.release)
+            pipeline = Pipeline(self.context, limit=0)
+            built.callback(pipeline.release)
+            target.use()
+            target.clear(0.2, 0.3, 0.4, 1.0)
+            self.context.viewport = viewport
+            budget = 60.0 if picture.quality == 'poster' else 0.0
+
+            # A window is asked for the same picture until it is refined
+            for _ in range(3 if budget else 1):
+                expose(pipeline, renderer, [Shot(
+                    scene, picture.camera(geometry.radius), picture.look,
+                    material=picture.material, scenery=picture.scenery,
+                    drawing=picture.drawing,
+                    tracing=Tracing(2, budget=budget) if budget else None,
+                )])
+
+            self.assertEqual(self.context.viewport, viewport)
+
+            return target.read(viewport, components=COLOR_CHANNELS)
+
+    def test_it_is_the_one_drawn_alone(self) -> None:
+        """Test that where a picture lands changes nothing to it."""
+        side = 48
+        plain = Presentation(image_size=side)
+        day = replace(plain, scenery=SCENERIES['day'])
+        pictures = {
+            'plain': plain,
+            'classic': replace(
+                plain, look=CLASSIC_LOOK, material=MATERIALS['stickers'],
+            ),
+            'ground': day,
+            'glass': replace(day, material=MATERIALS['glass']),
+            'halo': replace(plain, material=MATERIALS['neon']),
+            'trails': replace(plain, trails='R U'),
+            'poster': replace(plain, quality='poster'),
+            'poster ground': replace(day, quality='poster'),
+        } | {
+            name: replace(day, drawing=drawing)
+            for name, drawing in DRAWINGS.items()
+        }
+
+        for name, picture in pictures.items():
+            alone = self.drawn(picture, (side, side), (0, 0, side, side))
+            beside = self.drawn(picture, (130, 90), (69, 31, side, side))
+
+            with self.subTest(picture=name):
+                self.assertGreater(len(set(split(alone))), 20)
+                # The last bit of an edge may be rounded the other way
+                self.assertLess(
+                    sum(
+                        furthest(*pair) > 2
+                        for pair in zip(
+                            split(alone), split(beside), strict=True,
+                        )
+                    ),
+                    side,
+                )
 
 
 class TestTargets(StudioTestCase):

@@ -154,3 +154,12 @@ class UnknownOptionError(CubingAlgsError, ValueError):
     An option the output does not take, or a value the option does not
     have: a rendering never falls back on a default in silence.
     """
+
+
+class DuelError(CubingAlgsError, ValueError):
+    """
+    Exception raised when a duel opposes what does not compare.
+
+    Two algorithms leaving the cube in different states solve different
+    cases, and which one is the faster tells nothing.
+    """

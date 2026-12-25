@@ -14,7 +14,7 @@ const float WASH = 0.22;
 // How much of a pixel the lines of a grid cover.
 float ruled(float pitch, float width)
 {
-    vec2 place = (gl_FragCoord.xy - 0.5 * draw_size) / pitch;
+    vec2 place = (landed() - 0.5 * draw_size) / pitch;
     vec2 away = (0.5 - abs(fract(place) - 0.5)) * pitch;
     float thick = max(width * pitch, 1.0);
 
@@ -23,7 +23,7 @@ float ruled(float pitch, float width)
 
 void main()
 {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 pixel = ivec2(landed());
     vec4 seen = texelFetch(picture, pixel, 0);
     vec2 inked = texelFetch(inks, pixel, 0).rg;
 

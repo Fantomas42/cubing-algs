@@ -36,9 +36,9 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 void main()
 {
-    vec4 behind = texelFetch(picture, ivec2(gl_FragCoord.xy), 0);
-    vec2 place = gl_FragCoord.xy / vec2(textureSize(picture, 0));
-    vec4 threads = texelFetch(ribbons, ivec2(gl_FragCoord.xy), 0);
+    vec4 behind = texelFetch(picture, ivec2(landed()), 0);
+    vec2 place = landed() / vec2(textureSize(picture, 0));
+    vec4 threads = texelFetch(ribbons, ivec2(landed()), 0);
     vec4 around = texture(glow, place);
     vec4 light = threads + SPILT * around;
     float dense = 1.0 - exp(-DENSE * around.a);

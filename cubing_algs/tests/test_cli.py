@@ -14,7 +14,9 @@ from unittest import mock
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.cli import main
+from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.scene import build_scene
+from cubing_algs.display.gl.seal import Identicon
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
@@ -347,6 +349,126 @@ class FingerprintCommandTestCase(CliTestCase):
             )
 
         self.assertEqual((code, err), (0, 'Warning: Fingerprint cut\n'))
+
+
+class StripCommandTestCase(CliTestCase):
+    """Tests for the strip subcommand."""
+
+    def test_the_strip_is_written(self) -> None:
+        """The setup is played first, and the options are handed over."""
+        with TemporaryDirectory() as named, mock.patch.object(
+                VCube, 'strip', autospec=True, return_value=b'PNG',
+        ) as drawn:
+            path = Path(named) / 'sexy.png'
+            code, out, err = self.run_cli(
+                'strip', "R U R' U'", '--out', str(path), '--setup', 'F',
+                '--columns', '2', '--palette', 'pastel',
+            )
+            self.assertEqual(path.read_bytes(), b'PNG')
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out, f'Strip: { path }\n')
+
+        cube = VCube()
+        cube.rotate('F')
+
+        self.assertEqual(drawn.call_args.args[0].state, cube.state)
+        self.assertEqual(str(drawn.call_args.args[1]), "R U R' U'")
+        self.assertEqual(
+            drawn.call_args.kwargs, {'columns': 2, 'palette': 'pastel'},
+        )
+
+
+class DuelCommandTestCase(CliTestCase):
+    """Tests for the duel subcommand."""
+
+    def test_the_times_are_told(self) -> None:
+        """No output but the comparison needs no GPU."""
+        code, out, err = self.run_cli(
+            'duel', 'R L', 'L R', '--labels', 'One', 'Other',
+        )
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertRegex(out, r'^One: 2 moves, \d\.\d\d s estimated\nOther: ')
+
+    def test_two_ends_are_refused(self) -> None:
+        """Different ends fail, unless they are asked for."""
+        code, _out, err = self.run_cli('duel', 'R', 'L')
+
+        self.assertEqual(code, 1)
+        self.assertIn('same state', err)
+
+        code, _out, _err = self.run_cli('duel', 'R', 'L', '--any-end')
+
+        self.assertEqual(code, 0)
+
+    def test_every_output_is_made(self) -> None:
+        """The image, the animation and the window are handed their own."""
+        with (
+                TemporaryDirectory() as named,
+                mock.patch.multiple(
+                    Duel, render=mock.DEFAULT, animate=mock.DEFAULT,
+                    view=mock.DEFAULT,
+                ) as made,
+        ):
+            made['render'].return_value = b'PNG'
+            made['animate'].return_value = [Path('duel.gif')]
+            path = Path(named) / 'duel.png'
+            code, out, err = self.run_cli(
+                'duel', 'R L', 'L R', '--render', str(path),
+                '--animate', 'duel.gif', '--view', '--speed', '2',
+            )
+            self.assertEqual(path.read_bytes(), b'PNG')
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f'Rendered: { path }\nAnimated: duel.gif\n', out)
+        self.assertEqual(made['render'].call_args.kwargs, {})
+        self.assertEqual(made['animate'].call_args.kwargs, {'speed': 2.0})
+        self.assertEqual(made['view'].call_args.kwargs, {'speed': 2.0})
+
+    def test_an_option_nothing_reads_is_told(self) -> None:
+        """A speed changes nothing to an image."""
+        with (
+                TemporaryDirectory() as named,
+                mock.patch.object(Duel, 'render', return_value=b''),
+        ):
+            _code, _out, err = self.run_cli(
+                'duel', 'R L', 'L R', '--render', str(Path(named) / 'x.png'),
+                '--speed', '2',
+            )
+
+        self.assertIn('--speed', err)
+
+
+class IdenticonCommandTestCase(CliTestCase):
+    """Tests for the identicon subcommand."""
+
+    def test_what_it_is_made_of_is_told(self) -> None:
+        """No output but its algorithm and its options."""
+        code, out, err = self.run_cli('identicon', 'cubing-algs')
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('Algorithm: F2 B2 R2', out)
+        self.assertIn('Material: lava\n', out)
+
+    def test_an_option_wins(self) -> None:
+        """What is typed is handed over, the orientation included."""
+        with (
+                TemporaryDirectory() as named,
+                mock.patch.object(
+                    Identicon, 'render', return_value=b'PNG',
+                ) as drawn,
+        ):
+            path = Path(named) / 'seal.png'
+            code, _out, err = self.run_cli(
+                'identicon', 'cubing-algs', '--render', str(path),
+                '--material', 'clay', '--orientation', 'DF',
+            )
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(
+            drawn.call_args.kwargs, {'material': 'clay', 'orientation': 'DF'},
+        )
 
 
 class AnimateCommandTestCase(CliTestCase):

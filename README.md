@@ -1038,8 +1038,60 @@ cube.render(trails="R U R' U'")
 parse_moves("R U R' U'").fingerprint()    # PNG, six times the algorithm
 ```
 
+`.strip()` draws every move of an algorithm, caught halfway and named in its
+corner, for a page no animation goes on. `image_size` is the side of a drawing
+and `columns` how many a row holds; with an `overlay`, its legend comes under:
+
+```python
+algo.strip(columns=4)                     # PNG
+cube.strip("R U R' U'", overlay='mobility', drawing='comic', scenery='rose')
+```
+
+A `Duel` plays two algorithms side by side from the same cube, each in the time
+`ergonomics` estimates for a hand. Two algorithms leaving the cube in different
+states are refused, unless `check=False`:
+
+```python
+from cubing_algs.display.gl import Duel
+
+case = VCube()
+case.rotate("F R U' R' U R U R2 F' R U R U' R'")
+
+duel = Duel(
+    case,
+    "R U R' U' R' F R2 U' R' U' R U R' F'",
+    "U F2 U' F2 D R2 B2 U B2 D' R2",
+    labels=('T perm', 'Fewest moves'),
+)
+for side in duel.contenders():
+    print(side.label, len(side.moves), round(side.time, 2))
+# T perm 14 2.92
+# Fewest moves 11 3.53
+
+duel.render()                             # PNG, when the first one is done
+duel.animate('duel.webp', camera='director')
+```
+
+`duel.view()` plays it in a window, where both cubes are orbited together.
+
+`identicon()` makes the cube standing for a text: its scramble, its material, its
+colors, always the same ones. An option given to an output wins over its own:
+
+```python
+from cubing_algs.display.gl import identicon
+
+seal = identicon('cubing-algs', version=1)
+print(seal.algorithm)
+# F2 B2 R2 U2 R F2 R D2 F' L' F2 L' B U'
+print(seal.options['material'], seal.options['scenery'])
+# lava night
+
+seal.render(image_size=128, scenery='day')
+```
+
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for
-`.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
+`.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`,
+`StripOptions` for `.strip()`.
 
 The extension of an animation says what is written. A `.webp` keeps every color
 and the soft edges over any page, in a file which is mostly lighter;
@@ -1191,6 +1243,11 @@ python -m cubing_algs animate "R U R' U'" --feel spring --shutter 0.5 --out spri
 python -m cubing_algs apply "R U R' U'" --overlay mobility --render heat.png
 python -m cubing_algs apply "R U R' U'" --trails "R U R' U'" --render trails.png
 python -m cubing_algs fingerprint "R U R' U'" --out fingerprint.png
+
+# Every move on a page, two algorithms side by side, the cube of a text
+python -m cubing_algs strip "R U R' U'" --columns 4 --out strip.png
+python -m cubing_algs duel "R L" "L R" --animate duel.webp
+python -m cubing_algs identicon "cubing-algs" --render seal.png
 
 # Open an interactive window
 python -m cubing_algs apply "R U R' U'" --mode=oll --view

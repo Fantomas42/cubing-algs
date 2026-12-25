@@ -83,6 +83,19 @@ is described in [RELEASING.md](RELEASING.md).
   ribbons without the cube, the algorithm being repeated until every
   sticker is back at its place. `display.gl.closing_repetitions()` counts
   the times. Past 1000 moves both are cut, with a `UserWarning`.
+- `VCube.strip()`, `Algorithm.strip()` and the subcommand `strip` draw
+  every move of an algorithm, caught halfway and named, `columns` in a
+  row, the legend of an `overlay` under them.
+- `display.gl.Duel(cube, first, second, labels=...)` and the subcommand
+  `duel` play two algorithms side by side, each in the time `ergonomics`
+  estimates: `render()`, `animate()` and `view()`. A `DuelError` refuses
+  two algorithms leaving the cube in different states, but with
+  `check=False`.
+- `display.gl.identicon(text)` and the subcommand `identicon` make the
+  cube standing for a text: a scramble and options picked by its hash,
+  from tables frozen by `version`. An option given to an output wins.
+- A `Stage` takes a `corner`, for a viewer to draw in a part of a
+  framebuffer and leave the rest alone.
 - `feel`: `magnetic`, `spring` and `robot` turn the layers some other way
   than `smooth`, in animations and windows. A `Feel` says its `curve`.
 - `shutter`, from 0 to 1, blurs what moves along its way, averaging

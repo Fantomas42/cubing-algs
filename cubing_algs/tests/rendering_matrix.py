@@ -26,12 +26,16 @@ from typing import cast
 
 from cubing_algs.cli import main
 from cubing_algs.display.gl.context import create_standalone_context
+from cubing_algs.display.gl.duel import Duel
+from cubing_algs.display.gl.duel_viewer import DuelViewer
+from cubing_algs.display.gl.seal import identicon
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.parsing import parse_moves
@@ -46,11 +50,16 @@ SCRAMBLE = "R U R' U' F' L F R"
 MOVES = 'R M'
 PACE = 12.5
 
+# The same end another way, for a duel, and the text of a seal.
+SAME_MOVES = 'M R'
+SEALED = 'cubing-algs'
+
 type Options = dict[str, Any]
 
 # Values to try of the options no registry names, the default first.
 NUMBERS: dict[str, list[Any]] = {
     'shutter': [0.0, 0.5], 'speed': [1.0, 2.0], 'trails': ['', 'R U'],
+    'columns': [4, 1],
 }
 
 
@@ -62,11 +71,38 @@ class Output:
     ``kind`` is the ``TypedDict`` of the options it takes, and ``draw``
     makes it at ``SMALL`` pixels with the options given, writing in the
     directory given if it needs one, and gives back the bytes made.
+    ``chosen`` tells that it picks options by itself, where the others
+    draw the defaults of the library. ``relayed`` tells that it hands its
+    options to another output, which is where they meet in pairs: every
+    value is tried once there, and no more.
     """
 
     name: str
     kind: type
     draw: Callable[[Options, Path], bytes]
+    chosen: bool = False
+    relayed: bool = False
+
+    def combinations(self) -> list[Options]:
+        """
+        Pick the options to try it with.
+
+        Returns:
+            The combinations, one value per axis each.
+
+        """
+        axes = axes_of(self.kind)
+
+        if not self.relayed:
+            return pairwise(axes)
+
+        return [
+            {
+                name: values[number % len(values)]
+                for name, values in axes.items()
+            }
+            for number in range(max(map(len, axes.values())))
+        ]
 
 
 def scrambled() -> VCube:
@@ -135,30 +171,107 @@ def draw_animate(options: Options, directory: Path) -> bytes:
     return written(directory)
 
 
-def draw_window(options: Options, directory: Path) -> bytes:
+def draw_strip(options: Options, _directory: Path) -> bytes:
     """
-    Draw the frame a window shows in the middle of a move.
+    Draw every move of an algorithm.
 
-    No window is opened: a viewer is drawn by whoever hosts it, and the
-    host is here a context without a screen.
+    Returns:
+        The bytes of the PNG.
+
+    """
+    return scrambled().strip(MOVES, **{'image_size': SMALL, **options})
+
+
+def opposed() -> Duel:
+    """
+    Oppose two algorithms leaving the cube the same way.
+
+    Returns:
+        The duel.
+
+    """
+    return Duel(scrambled(), MOVES, SAME_MOVES)
+
+
+def draw_duel(options: Options, _directory: Path) -> bytes:
+    """
+    Draw two cubes side by side.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    return opposed().render(**{'image_size': SMALL, **options})
+
+
+def draw_duel_animate(options: Options, directory: Path) -> bytes:
+    """
+    Write two algorithms playing at once.
+
+    Returns:
+        The bytes of the files written.
+
+    """
+    opposed().animate(
+        directory / 'duel.webp',
+        **{
+            'image_size': SMALL, 'frame_rate': PACE, 'move_duration': 0.16,
+            **options,
+        },
+    )
+
+    return written(directory)
+
+
+def draw_duel_window(options: Options, directory: Path) -> bytes:
+    """
+    Draw the frame the window of a duel shows while both sides turn.
 
     Returns:
         The bytes of a screenshot.
 
     """
-    viewer = Viewer.from_options(
-        scrambled(),
-        cast('WindowOptions', {'image_size': SMALL, **options}),
+    viewer = DuelViewer(
+        opposed(), cast('WindowOptions', {'image_size': SMALL, **options}),
     )
+
+    return shown(viewer, viewer.late, directory)
+
+
+def draw_identicon(options: Options, _directory: Path) -> bytes:
+    """
+    Draw the seal of a text.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    return identicon(SEALED).render(**{'image_size': SMALL, **options})
+
+
+def shown(viewer: Viewer, start: float, directory: Path) -> bytes:
+    """
+    Draw what a viewer shows in the middle of its first move.
+
+    No window is opened: a viewer is drawn by whoever hosts it, and the
+    host is here a context without a screen.
+
+    Args:
+        viewer: The viewer.
+        start: When its first move starts, in seconds.
+        directory: Where the screenshot is written.
+
+    Returns:
+        The bytes of the screenshot.
+
+    """
     context = create_standalone_context()
 
     try:
         viewer.attach(
             Stage.attach(context, viewer.geometry, viewer.window_size),
         )
-        # A move starts on the frame it arrives on: half of it is the next
-        viewer.push('R')
-        viewer.advance(0.0)
+        viewer.advance(start)
         viewer.advance(viewer.duration / 2)
 
         with redirect_stdout(io.StringIO()):
@@ -169,6 +282,24 @@ def draw_window(options: Options, directory: Path) -> bytes:
         context.release()
 
     return path.read_bytes()
+
+
+def draw_window(options: Options, directory: Path) -> bytes:
+    """
+    Draw the frame a window shows in the middle of a move.
+
+    Returns:
+        The bytes of a screenshot.
+
+    """
+    viewer = Viewer.from_options(
+        scrambled(),
+        cast('WindowOptions', {'image_size': SMALL, **options}),
+    )
+    # A move starts on the frame it arrives on: half of it is the next
+    viewer.push('R')
+
+    return shown(viewer, 0.0, directory)
 
 
 def arguments(options: Options) -> list[str]:
@@ -257,6 +388,54 @@ def draw_command_animate(options: Options, directory: Path) -> bytes:
     return written(directory)
 
 
+def draw_command_strip(options: Options, directory: Path) -> bytes:
+    """
+    Draw every move of an algorithm from the command line.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    run_command(
+        'strip', MOVES, '--setup', SCRAMBLE,
+        '--out', str(directory / 'moves.png'), *arguments(options),
+    )
+
+    return written(directory)
+
+
+def draw_command_duel(options: Options, directory: Path) -> bytes:
+    """
+    Draw two cubes side by side from the command line.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    run_command(
+        'duel', MOVES, SAME_MOVES, '--setup', SCRAMBLE,
+        '--render', str(directory / 'duel.png'), *arguments(options),
+    )
+
+    return written(directory)
+
+
+def draw_command_identicon(options: Options, directory: Path) -> bytes:
+    """
+    Draw the seal of a text from the command line.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    run_command(
+        'identicon', SEALED, '--render', str(directory / 'seal.png'),
+        *arguments(options),
+    )
+
+    return written(directory)
+
+
 # Every output there is. A new one is added here, and nowhere else, to
 # be tried with everything.
 OUTPUTS: tuple[Output, ...] = (
@@ -269,6 +448,22 @@ OUTPUTS: tuple[Output, ...] = (
         'command fingerprint', FingerprintOptions, draw_command_fingerprint,
     ),
     Output('command animate', AnimationOptions, draw_command_animate),
+    Output('strip', StripOptions, draw_strip),
+    Output('duel', PictureOptions, draw_duel),
+    Output(
+        'duel animate', AnimationOptions, draw_duel_animate, relayed=True,
+    ),
+    Output('duel window', WindowOptions, draw_duel_window),
+    Output(
+        'identicon', PictureOptions, draw_identicon,
+        chosen=True, relayed=True,
+    ),
+    Output('command strip', StripOptions, draw_command_strip, relayed=True),
+    Output('command duel', PictureOptions, draw_command_duel, relayed=True),
+    Output(
+        'command identicon', PictureOptions, draw_command_identicon,
+        chosen=True, relayed=True,
+    ),
 )
 
 

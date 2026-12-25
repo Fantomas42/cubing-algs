@@ -12,14 +12,12 @@ from typing import TYPE_CHECKING
 
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import FINGERPRINT_FILL
-from cubing_algs.display.gl.encode import GIF
-from cubing_algs.display.gl.encode import WEBP
 from cubing_algs.display.gl.encode import animation_format
 from cubing_algs.display.gl.encode import encode_png
-from cubing_algs.display.gl.encode import write_frames
-from cubing_algs.display.gl.encode import write_gif
-from cubing_algs.display.gl.encode import write_webp
+from cubing_algs.display.gl.encode import write_animation
 from cubing_algs.display.gl.film import Film
+from cubing_algs.display.gl.filmstrip import STRIP_COLUMNS
+from cubing_algs.display.gl.filmstrip import draw_strip
 from cubing_algs.display.gl.overlay import Gauge
 from cubing_algs.display.gl.overlay import read_history
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
@@ -207,15 +205,37 @@ def animate(
     kind = animation_format(path, playback)
     film = Film.of(cube, moves, presentation, playback)
     runs = film.runs()
-    size = presentation.size
 
     with render_film(
             film, presentation.geometry(cube.size), presentation,
     ) as frames:
-        if kind == GIF:
-            return [write_gif(path, frames, size, playback=playback)]
+        return write_animation(
+            kind, path, frames, presentation.size, runs,
+            playback=playback,
+        )
 
-        if kind == WEBP:
-            return [write_webp(path, frames, size, runs, playback=playback)]
 
-        return write_frames(path, frames(), size)
+def strip(
+        cube: 'VCube',
+        moves: Iterable[Move | str] | Move | str,
+        presentation: Presentation = DEFAULT_PRESENTATION,
+        columns: int = STRIP_COLUMNS,
+) -> bytes:
+    """
+    Draw an algorithm as a strip: every move, caught halfway.
+
+    Args:
+        cube: The cube the algorithm is played on, left untouched.
+        moves: The algorithm. Its pauses and its timestamps show nothing
+            on a still picture, and are left out.
+        presentation: How each drawing is made, as for ``render()``: the
+            image size is the one of a drawing.
+        columns: How many drawings a row holds at the most.
+
+    Returns:
+        The bytes of a PNG image, its background left transparent.
+
+    """
+    sheet = draw_strip(cube, moves, presentation, columns)
+
+    return encode_png(sheet.pixels, sheet.size)

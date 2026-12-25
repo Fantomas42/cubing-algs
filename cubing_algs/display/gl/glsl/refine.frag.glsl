@@ -13,7 +13,7 @@ uniform float faded_paths;
 
 void main()
 {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 pixel = ivec2(landed());
     float samples = texelFetch(traced_shade, pixel, 0).a;
 
     f_color = mix(

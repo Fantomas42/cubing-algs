@@ -20,6 +20,7 @@ from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import Material
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import check_options
 from cubing_algs.display.options import land_options
@@ -30,7 +31,7 @@ from cubing_algs.exceptions import UnknownOptionError
 
 KINDS: tuple[type, ...] = (
     FingerprintOptions,
-    CubeOptions, PictureOptions, MotionOptions,
+    CubeOptions, PictureOptions, StripOptions, MotionOptions,
     AnimationOptions, WindowOptions,
 )
 

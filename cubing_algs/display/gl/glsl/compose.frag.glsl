@@ -14,8 +14,8 @@ const vec2 HALO = vec2(0.40, 0.35);
 
 void main()
 {
-    vec4 cube = texelFetch(picture, ivec2(gl_FragCoord.xy), 0);
-    vec2 place = gl_FragCoord.xy / vec2(textureSize(picture, 0));
+    vec4 cube = texelFetch(picture, ivec2(landed()), 0);
+    vec2 place = landed() / vec2(textureSize(picture, 0));
 
     if (halo > 0.0) {
         vec3 spilt = halo * (

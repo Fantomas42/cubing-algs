@@ -7,7 +7,7 @@ out vec4 f_color;
 
 void main()
 {
-    vec4 light = texelFetch(picture, ivec2(gl_FragCoord.xy), 0);
+    vec4 light = texelFetch(picture, ivec2(landed()), 0);
 
     // An outline holds the light of the part it covers alone: it is told
     // apart from what lies behind before being mapped, not after.

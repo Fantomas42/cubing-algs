@@ -123,7 +123,7 @@ def png_chunk(kind: bytes, data: bytes) -> bytes:
     )
 
 
-def encode_png(pixels: bytes, size: tuple[int, int]) -> bytes:
+def encode_png(pixels: bytes | bytearray, size: tuple[int, int]) -> bytes:
     """
     Encode raw pixels into a PNG image.
 
@@ -760,3 +760,36 @@ def write_frames(
         )
         for index, pixels in enumerate(frames)
     ]
+
+
+def write_animation(  # ruff: ignore[too-many-parameters]
+        kind: str,
+        path: str | Path,
+        frames: Callable[[], Iterable[bytes]],
+        size: tuple[int, int],
+        runs: Sequence[int],
+        *,
+        playback: Playback = DEFAULT_PLAYBACK,
+) -> list[Path]:
+    """
+    Write an animation as the format it was asked for.
+
+    Args:
+        kind: What it is written as, as ``animation_format()`` tells it.
+        path: Destination of the file, or of the numbered ones.
+        frames: What draws the whole series, called once per reading.
+        size: Width and height of the frames, in pixels.
+        runs: How many frames in a row each image is shown for.
+        playback: How the animation runs.
+
+    Returns:
+        The paths written to: the animation alone, or one per frame.
+
+    """
+    if kind == GIF:
+        return [write_gif(path, frames, size, playback=playback)]
+
+    if kind == WEBP:
+        return [write_webp(path, frames, size, runs, playback=playback)]
+
+    return write_frames(path, frames(), size)

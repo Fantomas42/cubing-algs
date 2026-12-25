@@ -1294,33 +1294,22 @@ class GpuTimer:
 
 
 @contextmanager
-def render_film(
-        film: Iterable[Frame],
+def film_studio(
         geometry: CubeGeometry,
         presentation: Presentation = DEFAULT_PRESENTATION,
         *,
         context: 'moderngl.Context | None' = None,
         paths: int = 0,
-) -> Generator[Callable[[], Iterable[bytes]]]:
+) -> Generator[Callable[[Frame], bytes]]:
     """
-    Render a series of frames offscreen, and read the pixels back.
+    Set up what draws frames offscreen, and reads their pixels back.
 
-    What is entered is a function drawing the whole series, one frame at
-    a time as they are asked for: no frame is kept, and a reader needing
-    the series twice calls it twice rather than holding it.
-
-    Every frame of every pass shares one context, one framebuffer and
-    one program: a headless context alone costs more than the whole
-    animation it would otherwise be created for. They are released on
-    the way out, however far the reading went.
-
-    A frame handed over several times in a row, as a cube at rest is, is
-    drawn and read once a pass: its entries are the same ``bytes``
-    object.
+    Every frame shares one context, one framebuffer and one program: a
+    headless context alone costs more than the whole animation it would
+    otherwise be created for. They are released on the way out.
 
     Args:
-        film: The moments each frame is made of, read once per pass.
-        geometry: The pieces of the cube being filmed.
+        geometry: The pieces of the cubes being filmed.
         presentation: The picture to make. The image size, the look, the
             material, the scenery, the drawing and the orientation are read
             here: the palette, the mode and the mask were spent building
@@ -1331,8 +1320,8 @@ def render_film(
             followed, zero for the ones of a frame of an animation.
 
     Yields:
-        What draws the series: one frame per entry, as rows of RGBA
-        pixels, bottom row first.
+        What draws a frame, given its moments, as rows of RGBA pixels,
+        bottom row first.
 
     """
     with ExitStack() as built:
@@ -1379,6 +1368,52 @@ def render_film(
 
             return target.read()
 
+        yield draw
+
+
+@contextmanager
+def render_film(
+        film: Iterable[Frame],
+        geometry: CubeGeometry,
+        presentation: Presentation = DEFAULT_PRESENTATION,
+        *,
+        context: 'moderngl.Context | None' = None,
+        paths: int = 0,
+) -> Generator[Callable[[], Iterable[bytes]]]:
+    """
+    Render a series of frames offscreen, and read the pixels back.
+
+    What is entered is a function drawing the whole series, one frame at
+    a time as they are asked for: no frame is kept, and a reader needing
+    the series twice calls it twice rather than holding it.
+
+    Every frame of every pass is drawn in the same ``film_studio()``, which
+    is closed on the way out, however far the reading went.
+
+    A frame handed over several times in a row, as a cube at rest is, is
+    drawn and read once a pass: its entries are the same ``bytes``
+    object.
+
+    Args:
+        film: The moments each frame is made of, read once per pass.
+        geometry: The pieces of the cube being filmed.
+        presentation: The picture to make. The image size, the look, the
+            material, the scenery, the drawing and the orientation are read
+            here: the palette, the mode and the mask were spent building
+            the scenes.
+        context: A context to draw with. A headless one is created, and
+            released, when left out.
+        paths: How many samples a pixel is given when the light is
+            followed, zero for the ones of a frame of an animation.
+
+    Yields:
+        What draws the series: one frame per entry, as rows of RGBA
+        pixels, bottom row first.
+
+    """
+    with film_studio(
+            geometry, presentation, context=context, paths=paths,
+    ) as draw:
         yield lambda: convert_runs(draw, film)
 
 

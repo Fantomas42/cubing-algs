@@ -41,7 +41,7 @@ WRITTEN_ALONE = {
     'mirroring', 'see_through', 'shadow_extent', 'shadow_projection',
     'opaque', 'shadow_reach', 'share', 'shining', 'straight', 'trail_share',
     'veil', 'bounces', 'box_count', 'faded_paths', 'glassy', 'lamplit',
-    'picture_size', 'sample_index',
+    'landing', 'picture_size', 'sample_index',
     'view_projection', 'view_rays', 'world',
 } | {
     name

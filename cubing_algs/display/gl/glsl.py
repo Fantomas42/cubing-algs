@@ -37,6 +37,9 @@ to the next through the same cube, a sample of every pixel at a time, and
 ``poster-compose`` then do for it what ``develop`` and ``compose`` do, and
 ``refine`` has it take the place of the picture a window was showing.
 
+The passes a picture lands with are told where, by ``landing``: it may
+only take a part of a window.
+
 ``trail`` draws the ribbons an algorithm leaves, on their own, and
 ``lay-trails`` lays them over the finished picture.
 
@@ -158,8 +161,8 @@ PROGRAMS: dict[str, Shaders] = {
     ),
     'core-trace': Shaders(('core.vert',), ('core_trace.frag',)),
     'axes': Shaders(('axes.vert',), ('tones', 'axes.frag')),
-    'tone': Shaders(('screen.vert',), ('tones', 'tone.frag')),
-    'copy': Shaders(('screen.vert',), ('copy.frag',)),
+    'tone': Shaders(('screen.vert',), ('tones', 'landing', 'tone.frag')),
+    'copy': Shaders(('screen.vert',), ('landing', 'copy.frag')),
     'expose': Shaders(('screen.vert',), ('tones', 'expose.frag')),
     'develop': Shaders(('screen.vert',), ('tones', 'develop.frag')),
     'blur': Shaders(('screen.vert',), ('blur.frag',)),
@@ -167,7 +170,7 @@ PROGRAMS: dict[str, Shaders] = {
         ('screen.vert',),
         (
             'cube', 'shape', 'grid', 'tones', 'footprint', 'tint', 'ground',
-            'cast', 'compose.frag',
+            'cast', 'landing', 'compose.frag',
         ),
     ),
     'poster-plain': Shaders(
@@ -188,16 +191,18 @@ PROGRAMS: dict[str, Shaders] = {
     ),
     'poster-compose': Shaders(
         ('screen.vert',),
-        ('tones', 'ground', 'poster_ground', 'compose.frag'),
+        ('tones', 'ground', 'landing', 'poster_ground', 'compose.frag'),
     ),
-    'refine': Shaders(('screen.vert',), ('refine.frag',)),
+    'refine': Shaders(('screen.vert',), ('landing', 'refine.frag')),
     'ink': Shaders(('screen.vert',), ('ink.frag',)),
-    'comic': Shaders(('screen.vert',), ('drawing', 'comic.frag')),
-    'blueprint': Shaders(('screen.vert',), ('drawing', 'blueprint.frag')),
-    'riso': Shaders(('screen.vert',), ('drawing', 'riso.frag')),
-    'pixel': Shaders(('screen.vert',), ('drawing', 'pixel.frag')),
+    'comic': Shaders(('screen.vert',), ('landing', 'drawing', 'comic.frag')),
+    'blueprint': Shaders(
+        ('screen.vert',), ('landing', 'drawing', 'blueprint.frag'),
+    ),
+    'riso': Shaders(('screen.vert',), ('landing', 'drawing', 'riso.frag')),
+    'pixel': Shaders(('screen.vert',), ('landing', 'drawing', 'pixel.frag')),
     'trail': Shaders(('shape', 'trail.vert'), ('trail.frag',)),
-    'lay-trails': Shaders(('screen.vert',), ('lay_trails.frag',)),
+    'lay-trails': Shaders(('screen.vert',), ('landing', 'lay_trails.frag')),
 }
 
 

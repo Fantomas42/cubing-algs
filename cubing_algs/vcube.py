@@ -31,6 +31,7 @@ from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import CubeOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import check_options
 from cubing_algs.display.vcube import VCubeDisplay
@@ -861,6 +862,51 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             path,
             Presentation.from_options(options),
             Playback.from_options(options),
+        )
+
+    def strip(
+            self,
+            moves: Iterable[Move | str] | Move | str,
+            **options: Unpack[StripOptions],
+    ) -> bytes:
+        """
+        Draw an algorithm played on the cube as a strip, move after move.
+
+        Every drawing is the cube halfway through a move, named in its
+        corner. Pauses and timestamps, which show nothing on a still
+        picture, are left out. The cube itself is left untouched.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            moves: The algorithm to draw.
+            options: The options of ``render()``, ``image_size`` being
+                the side of each drawing, 256 pixels by default, and
+                ``columns``. Each one is described in
+                ``cubing_algs.display.options.StripOptions`` and in the
+                classes it extends.
+
+        Returns:
+            The bytes of a PNG image, its background left transparent.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import strip
+        from cubing_algs.display.gl.filmstrip import STRIP_COLUMNS
+        from cubing_algs.display.gl.filmstrip import STRIP_SIZE
+        # ruff: enable[import-outside-top-level]
+
+        check_options(StripOptions, options)
+
+        columns = options.get('columns')
+        options['image_size'] = options.get('image_size') or STRIP_SIZE
+
+        return strip(
+            self.held(options),
+            moves,
+            Presentation.from_options(options),
+            STRIP_COLUMNS if columns is None else columns,
         )
 
     def get_face(self, face: str) -> FaceFacelets:

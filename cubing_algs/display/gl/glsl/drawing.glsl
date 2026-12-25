@@ -27,7 +27,7 @@ float dots(float angle, float amount)
     float c = cos(angle);
     float s = sin(angle);
     vec2 place = mat2(c, s, -s, c)
-        * (gl_FragCoord.xy - 0.5 * draw_size) / draw_pitch;
+        * (landed() - 0.5 * draw_size) / draw_pitch;
     float soft = max(0.06, 0.5 / draw_pitch);
 
     return smoothstep(

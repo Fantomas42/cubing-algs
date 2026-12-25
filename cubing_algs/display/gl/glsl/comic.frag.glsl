@@ -6,7 +6,7 @@ const float HIDDEN_INK = 0.45;
 
 void main()
 {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 pixel = ivec2(landed());
     vec4 seen = texelFetch(picture, pixel, 0);
     vec2 inked = texelFetch(inks, pixel, 0).rg;
     vec3 color = plain_color(seen);

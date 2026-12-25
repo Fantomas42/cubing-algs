@@ -670,6 +670,22 @@ class PictureOptions(FingerprintOptions, total=False):
     trails: 'str | Algorithm'
 
 
+class StripOptions(PictureOptions, total=False):
+    """
+    What a strip looks like, on top of ``PictureOptions``.
+
+    Every drawing of it takes all of them, ``image_size`` being the side
+    of each one: 256 pixels by default there. ``trails`` stay the same
+    from one to the next, and an ``overlay`` heats up along the strip, its
+    legend under it. A ``poster`` takes as long as that many images.
+
+    - ``columns``: how many drawings a row holds at the most, 4 by
+      default. The rows follow one another as the lines of a page.
+    """
+
+    columns: int
+
+
 class MotionOptions(PictureOptions, total=False):
     """
     How the cube moves, on top of ``PictureOptions``.
@@ -836,6 +852,10 @@ OPTIONS: dict[str, Option] = {
     'quality': Option('How the image is computed', QUALITIES),
     'trails': Option(
         'Algorithm whose moves leave trails of light', metavar='MOVES',
+    ),
+    'columns': Option(
+        'How many drawings a row of the strip holds',
+        read=int, metavar='COUNT',
     ),
     'feel': Option('How a layer turns', FEELS),
     'shutter': Option(

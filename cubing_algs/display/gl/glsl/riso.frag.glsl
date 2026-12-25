@@ -9,7 +9,7 @@ const float BARE = 0.05;
 
 void main()
 {
-    vec4 seen = texelFetch(picture, ivec2(gl_FragCoord.xy), 0);
+    vec4 seen = texelFetch(picture, ivec2(landed()), 0);
     vec3 missing = 1.0 - plain_color(seen);
 
     lay(

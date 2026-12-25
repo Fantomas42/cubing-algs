@@ -9,15 +9,19 @@ Exposes the most common library operations as subcommands of
 - ``apply``: apply an algorithm on a virtual cube and display it
 - ``animate``: write an algorithm playing on a cube as a WebP or a GIF
 - ``fingerprint``: draw the way the stickers take through an algorithm
+- ``strip``: draw every move of an algorithm, one after the other
+- ``duel``: play two algorithms side by side
+- ``identicon``: draw the cube standing for a text
 - ``transform``: apply named transforms to an algorithm
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
 - ``cases``: list case collections or the cases of a collection
 - ``case``: show the details of a single case
 - ``info``: export the complete analysis of an algorithm as JSON
 
-``apply`` and ``case`` also draw on the GPU rendering backend, which the
-``opengl`` extra ships: ``--view`` opens an interactive window, and
-``--render`` writes a PNG. Both say so plainly when the extra is missing.
+``apply``, ``case``, ``duel`` and ``identicon`` also draw on the GPU
+rendering backend, which the ``opengl`` extra ships: ``--view`` opens an
+interactive window, and ``--render`` writes a PNG. Both say so plainly when
+the extra is missing.
 """
 import argparse
 import json
@@ -27,6 +31,7 @@ import warnings
 from collections.abc import Callable
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import TypedDict
 
@@ -42,6 +47,7 @@ from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.exceptions import CubingAlgsError
@@ -54,6 +60,10 @@ from cubing_algs.transform.size import compress_moves
 from cubing_algs.transform.size import expand_moves
 from cubing_algs.transform.symmetry import symmetry_m_moves
 from cubing_algs.vcube import VCube
+
+if TYPE_CHECKING:  # pragma: no cover
+    from cubing_algs.display.gl.duel import Duel
+    from cubing_algs.display.gl.seal import Identicon
 
 TRANSFORMS: dict[str, Callable[[Algorithm], Algorithm]] = {
     'compress': compress_moves,
@@ -247,10 +257,19 @@ def animate_cube(
             display options.
 
     """
-    written = cube.animate(
+    say_animated(cube.animate(
         moves, args.animate, **given_options(args, AnimationOptions),
-    )
+    ))
 
+
+def say_animated(written: Sequence[Path]) -> None:
+    """
+    Say where an animation landed.
+
+    Args:
+        written: The paths written to.
+
+    """
     if len(written) == 1:
         output(f'Animated: { written[0] }')
         return
@@ -411,6 +430,116 @@ def run_fingerprint(args: argparse.Namespace) -> int:
         sys.stderr.write(f'Warning: { cut.message }\n')
 
     output(f'Fingerprint: { path }')
+
+    return 0
+
+
+def run_strip(args: argparse.Namespace) -> int:
+    """
+    Draw every move of an algorithm, one after the other, as a PNG.
+
+    Returns:
+        Process exit code.
+
+    """
+    image = setup_cube(args).strip(
+        parse_moves(args.moves, trust_input=False),
+        **given_options(args, StripOptions),
+    )
+
+    path = Path(args.out)
+    path.write_bytes(image)
+
+    output(f'Strip: { path }')
+
+    return 0
+
+
+def draw_outputs(
+        drawn: 'Duel | Identicon',
+        args: argparse.Namespace,
+        **own: str,
+) -> None:
+    """
+    Make every 3D output the command line asks for.
+
+    Args:
+        drawn: What is drawn.
+        args: The parsed command line, holding the outputs asked for and
+            their options.
+        own: Options to add to the ones read from it.
+
+    """
+    warn_unread_options(args, *requested_kinds(args))
+
+    if args.render:
+        path = Path(args.render)
+        path.write_bytes(drawn.render(
+            **{**given_options(args, PictureOptions), **own},
+        ))
+        output(f'Rendered: { path }')
+
+    if args.animate:
+        say_animated(drawn.animate(
+            args.animate, **{**given_options(args, AnimationOptions), **own},
+        ))
+
+    if args.view:
+        drawn.view(**{**given_options(args, WindowOptions), **own})
+
+
+def run_duel(args: argparse.Namespace) -> int:
+    """
+    Play two algorithms side by side, or tell how they compare.
+
+    Returns:
+        Process exit code.
+
+    """
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.display.gl.duel import Duel
+
+    duel = Duel(
+        setup_cube(args),
+        parse_moves(args.first, trust_input=False),
+        parse_moves(args.second, trust_input=False),
+        labels=args.labels and tuple(args.labels),
+        check=not args.any_end,
+    )
+
+    for side in duel.contenders():
+        output(
+            f'{ side.label }: { len(side.moves) } moves, '
+            f'{ side.time:.2f} s estimated',
+        )
+
+    draw_outputs(duel, args)
+
+    return 0
+
+
+def run_identicon(args: argparse.Namespace) -> int:
+    """
+    Draw the cube standing for a text, or tell what it is made of.
+
+    Returns:
+        Process exit code.
+
+    """
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.display.gl.seal import identicon
+
+    seal = identicon(args.text)
+    orientation = getattr(args, 'orientation', '')
+
+    output(f'Algorithm: { seal.algorithm }')
+
+    for name, value in seal.options.items():
+        output(f'{ name.capitalize() }: { value }')
+
+    draw_outputs(
+        seal, args, **({'orientation': orientation} if orientation else {}),
+    )
 
     return 0
 
@@ -699,6 +828,51 @@ def add_apply_arguments(parser: argparse.ArgumentParser) -> None:
     add_gl_arguments(parser)
 
 
+def add_strip_parser(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the strip subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument('moves', help='Algorithm to draw')
+    parser.add_argument(
+        '--out',
+        required=True,
+        metavar='PATH',
+        help='Where the PNG is written',
+    )
+    add_cube_arguments(parser)
+    parser.set_defaults(handler=run_strip)
+
+
+def add_duel_parser(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the duel subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument('first', help='Algorithm shown on the left')
+    parser.add_argument('second', help='Algorithm shown on the right')
+    parser.add_argument(
+        '--labels',
+        nargs=2,
+        metavar=('FIRST', 'SECOND'),
+        help='What each algorithm is called, its moves by default',
+    )
+    parser.add_argument(
+        '--any-end',
+        action='store_true',
+        help='Accept two algorithms leaving the cube in different states',
+    )
+    add_cube_arguments(parser)
+    add_gl_arguments(parser, animate=True)
+    parser.set_defaults(handler=run_duel)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Build the command line argument parser.
@@ -767,6 +941,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_size_argument(fingerprint_parser)
     fingerprint_parser.set_defaults(handler=run_fingerprint)
+
+    add_strip_parser(subparsers.add_parser(
+        'strip',
+        help='Draw every move of an algorithm, one after the other',
+        parents=[options_parser(StripOptions)],
+    ))
+
+    add_duel_parser(subparsers.add_parser(
+        'duel',
+        help='Play two algorithms side by side',
+        parents=[options_parser(AnimationOptions, WindowOptions)],
+    ))
+
+    identicon_parser = subparsers.add_parser(
+        'identicon',
+        help='Draw the cube standing for a text',
+        parents=[options_parser(AnimationOptions, WindowOptions)],
+    )
+    identicon_parser.add_argument('text', help='Any text')
+    add_gl_arguments(identicon_parser, animate=True)
+    identicon_parser.set_defaults(handler=run_identicon)
 
     transform_parser = subparsers.add_parser(
         'transform',

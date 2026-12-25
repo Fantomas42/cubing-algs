@@ -5,7 +5,7 @@ void main()
     int side = max(int(draw_pitch + 0.5), 1);
     ivec2 size = ivec2(draw_size);
     ivec2 origin = size / 2 - (size / (2 * side) + 1) * side;
-    ivec2 corner = origin + (ivec2(gl_FragCoord.xy) - origin) / side * side;
+    ivec2 corner = origin + (ivec2(landed()) - origin) / side * side;
     vec4 sum = vec4(0.0);
     float count = 0.0;
 
