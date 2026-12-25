@@ -26,7 +26,9 @@ from cubing_algs.display.gl.staging import draw_calls
 from cubing_algs.display.gl.staging import expose
 from cubing_algs.display.gl.staging import paint
 from cubing_algs.display.gl.trails import trace
+from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.gl.uniforms import Framing
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.look import CLASSIC_LOOK
@@ -34,6 +36,7 @@ from cubing_algs.display.look import STUDIO_LOOK
 from cubing_algs.display.options import DRAWINGS
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import SCENERIES
+from cubing_algs.display.options import SHAPES
 from cubing_algs.tests.test_display_gl_studio import FRONT
 from cubing_algs.tests.test_display_gl_studio import TOP
 from cubing_algs.tests.test_display_gl_studio import StudioTestCase
@@ -498,6 +501,47 @@ class TestSeenThrough(StudioTestCase):
 
             with self.subTest(material=name):
                 self.assertNotEqual(whole, holed)
+
+    def test_all_that_is_behind_glass_is_seen(self) -> None:
+        """Test that the core and the near walls are there, not only told."""
+        picture = replace(DAY, material=MATERIALS['glass'])
+        module = 'cubing_algs.display.gl.renderer'
+
+        for shape in ('cube', 'balls'):
+            shaped = replace(picture, shape=SHAPES[shape])
+            whole = self.draw(shaped)
+
+            with self.subTest(shape=shape, without='core'), mock.patch.object(
+                    Renderer, 'inner_core', return_value=None,
+            ):
+                self.assertNotEqual(whole, self.draw(shaped))
+
+            with self.subTest(shape=shape, without='walls'), mock.patch(
+                    f'{ module }.WALL_VEIL', 0.0,
+            ):
+                self.assertNotEqual(whole, self.draw(shaped))
+
+    def test_what_hides_the_axes_is_not_seen(self) -> None:
+        """Test that a cube only drawn for its depth leaves no color."""
+        for name in ('stickerless', 'glass'):
+            picture = replace(
+                DAY, material=MATERIALS[name], shape=SHAPES['apart'],
+            )
+            geometry = picture.geometry(3)
+            renderer = Renderer.create(self.context, geometry)
+            target = OffscreenTarget.create(self.context, (64, 64), samples=0)
+            target.use()
+            renderer.draw_hiding(
+                build_scene(VCube(), '', geometry),
+                Framing.of(picture.camera(geometry.radius), IDENTITY),
+                picture.material,
+            )
+
+            with self.subTest(material=name):
+                self.assertFalse(any(target.framebuffer.read(components=4)))
+
+            target.release()
+            renderer.release()
 
     def test_a_small_cube_has_no_core(self) -> None:
         """Test that nothing is drawn where there is no room for it."""

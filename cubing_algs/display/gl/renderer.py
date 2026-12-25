@@ -132,7 +132,7 @@ SEEN_THROUGH = {SOLID: 0.0, GLASS: 0.45, LIGHT: 1.0}
 # How opaque the two layers seen through a glass cube are: the sides
 # closing it at the back, then the walls right behind the ones in front.
 FAR_VEIL = 0.80
-WALL_VEIL = 0.16
+WALL_VEIL = 0.40
 
 # The most samples what is seen through a piece is drawn with, being
 # bent, dyed and covered afterwards.
@@ -648,8 +648,11 @@ class Renderer:
             framebuffer = self.context.fbo
             mask = framebuffer.color_mask
             framebuffer.color_mask = (False, False, False, False)
+            # The masks of a framebuffer are only read when it is bound
+            framebuffer.use()
             brush.vertex_array.render()
             framebuffer.color_mask = mask
+            framebuffer.use()
 
     def draw_hiding(
             self,
@@ -876,8 +879,9 @@ class Renderer:
 
         Two layers of it, whatever the size of the cube: the sides
         closing it at the back, which are the furthest ones, and the
-        walls right behind the front. Each is picked by its depth, so
-        that nothing has to be sorted when the cube turns.
+        walls right behind the front, the core gleaming in between.
+        Each is picked by its depth, so that nothing has to be sorted
+        when the cube turns.
 
         Args:
             scene: The cube.
@@ -921,13 +925,20 @@ class Renderer:
         target.color_mask = (False, False, False, False)
         target.clear(depth=1.0)
         target.color_mask = (True, True, True, True)
+        # The masks of a framebuffer are only read when it is bound
+        target.use()
 
         if (heart := self.inner_core()) is not None:
+            # A gleam: opaque, it is a stain in the middle of the cube
+            context.enable_only(states.CULL_FACE | states.BLEND)
             context.cull_face = 'back'
-            core = heart.brush(FLAT if look.is_flat else STUDIO)
+            context.blend_func = states.ONE, states.ONE
+            core = heart.brush(HOLOGRAM)
             core.write(framing, look, material, scene)
+            write_uniforms(core.program, {'mirroring': False})
             core.vertex_array.render()
             context.cull_face = 'front'
+            context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
 
         self.draw_depth(framing, instances)
 
