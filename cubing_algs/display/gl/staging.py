@@ -1,0 +1,338 @@
+"""
+How a picture of a cube is put together, whatever there is around it.
+
+``paint()`` is the one way in, for an image as for a window. A plain cube
+goes straight through the pipeline, as if there was nothing here. One
+standing on a ground, spilling a halo or seen through is drawn in steps:
+
+1. the cube is drawn from the light, which gives its shadow, and from
+   under the ground, which gives its reflection;
+2. the cube itself is drawn alone, over nothing;
+3. what is bright of it is blurred twice, for a halo;
+4. the ground is laid under all that, and the whole of it lands.
+
+The ground being laid under a cube already drawn, it cannot hide any of
+it, wherever the camera goes.
+"""
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from cubing_algs.display.gl.camera import OrbitCamera
+from cubing_algs.display.gl.constants import DEFAULT_LOOK
+from cubing_algs.display.gl.constants import WINDOW_SAMPLES
+from cubing_algs.display.gl.constants import Look
+from cubing_algs.display.gl.pipeline import OffscreenTarget
+from cubing_algs.display.gl.pipeline import Pipeline
+from cubing_algs.display.gl.pipeline import is_staged
+from cubing_algs.display.gl.scene import Scene
+from cubing_algs.display.gl.scenery import Ground
+from cubing_algs.display.gl.scenery import dimmed_look
+from cubing_algs.display.gl.scenery import ground_color
+from cubing_algs.display.gl.scenery import view_rays
+from cubing_algs.display.gl.transforms import IDENTITY
+from cubing_algs.display.gl.transforms import Quat
+from cubing_algs.display.gl.uniforms import Framing
+from cubing_algs.display.gl.uniforms import is_light
+from cubing_algs.display.gl.uniforms import look_uniforms
+from cubing_algs.display.gl.uniforms import scene_uniforms
+from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import DEFAULT_SCENERY
+from cubing_algs.display.options import GLASS
+from cubing_algs.display.options import LIGHT
+from cubing_algs.display.options import SOLID
+from cubing_algs.display.options import Material
+from cubing_algs.display.options import Scenery
+
+if TYPE_CHECKING:  # pragma: no cover
+    from cubing_algs.display.gl.renderer import AxesRenderer
+    from cubing_algs.display.gl.renderer import Renderer
+
+# Side of the picture the shadow is drawn in, in pixels. It is blurred
+# afterwards, so nothing of its grid is ever seen.
+SHADOW_SIZE = 512
+
+# The two blurs a halo is made of: how high the picture each is made in
+# is, in pixels, and how wide the blur is there. Being as many pixels at
+# any size, a halo is the same share of a thumbnail and of a poster, and
+# costs the same.
+HALOS = {'near_halo': (256, 2.56), 'far_halo': (128, 5.12)}
+
+# Draw calls a cube with a core takes, by what it is made of: the core and
+# the pieces; for glass, the depth of the pieces and what is behind them
+# on top of that.
+CUBE_DRAW_CALLS = {SOLID: 2, GLASS: 7, LIGHT: 2}
+
+# The ones a studio adds: the depth of the pieces, and the tone mapping.
+STUDIO_DRAW_CALLS = 2
+
+# The ones finishing a picture with something around the cube, then the
+# ones of a ground, a shadow and a reflection, and of the blurs of a halo.
+STAGED_DRAW_CALLS = 2
+GROUND_DRAW_CALLS = 4
+HALO_DRAW_CALLS = 2 * len(HALOS)
+
+# How much light a ground takes from something shining next to it.
+SPILL = 0.7
+
+# Where the pictures the last pass reads are bound.
+UNITS = {
+    'picture': 0,
+    'near_halo': 1,
+    'far_halo': 2,
+    'shadows': 3,
+    'mirror': 4,
+    'pieces': 5,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Shot:
+    """
+    Everything one picture shows, and where it is seen from.
+
+    ``see_through`` lays it over a desktop: a ground is then its shadow
+    and its reflection alone.
+    """
+
+    scene: Scene
+    camera: OrbitCamera
+    look: Look = DEFAULT_LOOK
+    orientation: Quat = IDENTITY
+    material: Material = DEFAULT_MATERIAL
+    scenery: Scenery = DEFAULT_SCENERY
+    see_through: bool = False
+
+
+def draw_calls(look: Look, material: Material, scenery: Scenery) -> int:
+    """
+    Count the draw calls a picture takes, its axes left out.
+
+    The most it can: a ground costs nothing once looked at from below, nor
+    does the core of a 2x2x2 seen through, which has none.
+
+    Args:
+        look: How the light falls on the cube.
+        material: What its pieces are made of.
+        scenery: What it stands on.
+
+    Returns:
+        How many there are.
+
+    """
+    calls = CUBE_DRAW_CALLS[material.body]
+    staged = is_staged(material, scenery)
+
+    if look.is_studio and material.body == SOLID:
+        # The tone mapping of a staged picture is among its last passes
+        calls += STUDIO_DRAW_CALLS - int(staged)
+
+    if staged:
+        calls += STAGED_DRAW_CALLS
+
+    if scenery.ground:
+        calls += GROUND_DRAW_CALLS
+
+    if material.halo:
+        calls += HALO_DRAW_CALLS
+
+    return calls
+
+
+def paint(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shot: Shot,
+        *,
+        straight: bool = False,
+        axes: 'AxesRenderer | None' = None,
+) -> None:
+    """
+    Make a picture, and land it in the framebuffer in use.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube.
+        shot: The picture to make.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube among its pieces, when
+            they are shown.
+
+    """
+    look = shot.look
+
+    if (shot.material.lit, shot.scenery.key) != (1.0, 1.0):
+        look = dimmed_look(look, shot.material, shot.scenery)
+
+    def draw() -> None:
+        """Draw the cube, and what goes along with it."""
+        renderer.draw(
+            shot.scene, shot.camera, look, shot.orientation, shot.material,
+        )
+
+        if axes is not None:
+            axes.draw(
+                shot.camera, shot.orientation,
+                lit=is_light(look, shot.material),
+            )
+
+    if not is_staged(shot.material, shot.scenery):
+        with pipeline.picture(look, straight=straight):
+            draw()
+
+        return
+
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+    size = (viewport[2], viewport[3])
+    values: dict[str, object] = {
+        'straight': straight,
+        'halo': shot.material.halo,
+        'grounded': bool(shot.scenery.ground),
+        'see_through': shot.see_through,
+    }
+
+    try:
+        if shot.scenery.ground:
+            values |= draw_ground(pipeline, renderer, shot, look, size)
+
+        light = pipeline.fit(size, min(look.samples, pipeline.limit))
+        light.use()
+        draw()
+    finally:
+        landing.use()
+        context.viewport = viewport
+
+    light.resolve()
+
+    cube = pipeline.aside('cube', size)
+    cube.use()
+    light.texture.use()
+    pipeline.cover('develop', {
+        'mapped': is_light(look, shot.material),
+        'shining': shot.material.body == LIGHT,
+    })
+
+    if shot.material.halo:
+        cube.texture.build_mipmaps()
+
+        for name, (height, width) in HALOS.items():
+            blur(pipeline, cube, name, height, width).texture.use(UNITS[name])
+
+    cube.texture.use(UNITS['picture'])
+    renderer.places.use(UNITS['pieces'])
+
+    landing.use()
+    context.viewport = viewport
+    pipeline.cover('compose', values | UNITS, over=not straight)
+
+
+def draw_ground(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shot: Shot,
+        look: Look,
+        size: tuple[int, int],
+) -> dict[str, object]:
+    """
+    Draw the cube for its ground: its shadow, then its reflection.
+
+    Neither is drawn from under the ground, where it is gone.
+
+    Args:
+        pipeline: What the two of them are kept in.
+        renderer: What draws the cube.
+        shot: The picture being made.
+        look: The light truly falling on the cube.
+        size: Width and height of the picture, in pixels.
+
+    Returns:
+        What the last pass is to be given of the ground.
+
+    """
+    material, scene = shot.material, shot.scene
+    ground = Ground.under(scene, look, shot.orientation)
+    framing = Framing.of(shot.camera, shot.orientation)
+
+    if framing.position.y > ground.height:
+        shadows = pipeline.aside('shadows', (SHADOW_SIZE, SHADOW_SIZE))
+        shadows.use()
+        renderer.draw_shadow(scene, Framing(
+            ground.shadow.pack(), framing.world, framing.position,
+        ))
+        shadows.texture.build_mipmaps()
+        shadows.texture.use(UNITS['shadows'])
+
+        mirror = pipeline.aside(
+            'mirror', size, min(look.samples, WINDOW_SAMPLES),
+        )
+        mirror.use()
+        renderer.draw_mirror(
+            scene,
+            Framing(
+                (
+                    shot.camera.view_projection() @ ground.reflection()
+                ).pack(),
+                framing.world,
+                ground.reflection().transform_point(framing.position),
+            ),
+            look, material, ground.height,
+        )
+        mirror.resolve()
+
+        if material.halo:
+            mirror.texture.build_mipmaps()
+
+        mirror.texture.use(UNITS['mirror'])
+
+    return look_uniforms(look) | scene_uniforms(scene) | {
+        'camera_position': framing.position,
+        'world': shot.orientation.to_matrix().values,
+        'view_rays': view_rays(shot.camera),
+        'floor_height': ground.height,
+        'floor_spread': ground.spread,
+        'ground_color': ground_color(shot.scenery),
+        # What lets the light through is reflected as faintly
+        'ground_shine': shot.scenery.shine * (material.shadow or 1.0),
+        'ground_shadow': material.shadow,
+        'ground_spill': SPILL * material.halo,
+        'shadow_projection': ground.shadow.values,
+        'shadow_reach': ground.reach,
+        'shadow_extent': ground.extent,
+    }
+
+
+def blur(
+        pipeline: Pipeline,
+        source: OffscreenTarget,
+        name: str,
+        height: int,
+        width: float,
+) -> OffscreenTarget:
+    """
+    Blur a picture, one direction after the other.
+
+    Args:
+        pipeline: What the result is kept in.
+        source: The picture to blur.
+        name: The name of the result.
+        height: How high it is, in pixels.
+        width: How wide the blur is there, in pixels.
+
+    Returns:
+        The blurred picture.
+
+    """
+    size = (max(round(height * source.size[0] / source.size[1]), 1), height)
+
+    for step, along in ((f'{ name }_step', (1.0, 0.0)), (name, (0.0, 1.0))):
+        blurred = pipeline.aside(step, size)
+        blurred.use()
+        source.texture.use()
+        pipeline.cover('blur', {
+            'blur_size': size, 'blur_along': along, 'blur_width': width,
+        })
+        source = blurred
+
+    return source

@@ -194,10 +194,11 @@ class Look:
     # screen, so it does not crawl when the cube turns.
     sticker_grain: float = 0.03
 
-    # The two terms only a studio has: the strength of its main light,
-    # and what the whole of its light is multiplied by, reflections
-    # included, which is how a studio is dimmed.
+    # The term only a studio has: the strength of its main light.
     key_strength: float = 0.62
+
+    # What the whole of the light is multiplied by, reflections included:
+    # how a studio, or the lamp, is dimmed.
     exposure: float = 1.0
 
     # Samples of the multisampled framebuffer a render draws to, clamped

@@ -19,6 +19,12 @@ The ball core has one program per lighting, the axes have one of their
 own, and ``tone`` turns the light of a picture into the colors of a
 screen.
 
+What is seen through is drawn by programs of its own, the same under both
+lightings: ``glass``, over what ``glass-far`` drew of the other side, and
+``hologram``. The ones after it draw a cube for its ground: ``shadow``
+and ``mirror``. ``develop``, ``blur`` and ``compose`` then take the place
+of ``tone`` to put a halo around the cube and a ground under it.
+
 The look is entirely driven by uniforms, so that two variants can be
 compared within a single run: every one of them comes from a ``Look``,
 a ``Material`` or a ``Scene``.
@@ -80,13 +86,60 @@ PROGRAMS: dict[str, Shaders] = {
             'piece_studio.frag',
         ),
     ),
+    'glass': Shaders(
+        ('piece.vert',),
+        ('cube', 'tones', 'surface', 'plain', 'studio', 'glass.frag'),
+    ),
+    'glass-far': Shaders(
+        ('piece.vert',),
+        (
+            'cube', 'tones', 'surface', 'plain', 'studio', 'wire',
+            'glass_far.frag',
+        ),
+    ),
+    'hologram': Shaders(
+        ('piece.vert',),
+        (
+            'cube', 'tones', 'surface', 'plain', 'mirror', 'hologram',
+            'wire', 'hologram.frag',
+        ),
+    ),
+    'mirror-piece': Shaders(
+        ('piece.vert',),
+        (
+            'cube', 'tones', 'surface', 'plain', 'studio', 'mirror',
+            'mirror.frag',
+        ),
+    ),
+    'mirror-patterned': Shaders(
+        ('piece.vert',),
+        (
+            'cube', 'tones', 'surface', 'pattern', 'studio', 'mirror',
+            'mirror.frag',
+        ),
+    ),
     'depth': Shaders(('depth.vert',), ('depth.frag',)),
+    'shadow': Shaders(('depth.vert',), ('shadow.frag',)),
     'core-classic': Shaders(('core.vert',), ('core.frag',)),
     'core-studio': Shaders(
         ('core.vert',), ('cube', 'grid', 'tones', 'studio', 'core_studio.frag'),
     ),
+    'core-hologram': Shaders(
+        ('core.vert',),
+        ('cube', 'tones', 'mirror', 'hologram', 'core_hologram.frag'),
+    ),
+    'core-mirror': Shaders(
+        ('core.vert',), ('tones', 'studio', 'mirror', 'core_mirror.frag'),
+    ),
+    'core-shadow': Shaders(('core.vert',), ('shadow.frag',)),
     'axes': Shaders(('axes.vert',), ('tones', 'axes.frag')),
     'tone': Shaders(('screen.vert',), ('tones', 'tone.frag')),
+    'copy': Shaders(('screen.vert',), ('copy.frag',)),
+    'develop': Shaders(('screen.vert',), ('tones', 'develop.frag')),
+    'blur': Shaders(('screen.vert',), ('blur.frag',)),
+    'compose': Shaders(
+        ('screen.vert',), ('cube', 'grid', 'tones', 'ground', 'compose.frag'),
+    ),
 }
 
 

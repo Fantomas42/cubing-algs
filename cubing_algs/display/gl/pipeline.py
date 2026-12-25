@@ -14,6 +14,7 @@ is a detour. moderngl is imported lazily, as everywhere else in this
 sub-module.
 """
 from collections.abc import Generator
+from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from dataclasses import field
@@ -26,6 +27,12 @@ from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import RENDER_SAMPLES
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.glsl import program_sources
+from cubing_algs.display.gl.uniforms import write_uniforms
+from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import DEFAULT_SCENERY
+from cubing_algs.display.options import SOLID
+from cubing_algs.display.options import Material
+from cubing_algs.display.options import Scenery
 
 if TYPE_CHECKING:  # pragma: no cover
     import moderngl
@@ -121,6 +128,17 @@ class OffscreenTarget:
             size=size,
         )
 
+    @property
+    def texture(self) -> 'moderngl.Texture':
+        """
+        Give what was drawn, its samples resolved, to the next pass.
+
+        Returns:
+            The texture, which only a target holding light has.
+
+        """
+        return cast('moderngl.Texture', self.resolved.color_attachments[0])
+
     def use(
             self,
             background: tuple[float, float, float, float] = BACKGROUND_COLOR,
@@ -177,6 +195,23 @@ class OffscreenTarget:
                     attachment.release()
 
 
+def is_staged(material: Material, scenery: Scenery) -> bool:
+    """
+    Tell whether a picture takes more than the drawing of its cube.
+
+    Args:
+        material: What the pieces are made of.
+        scenery: What the cube stands on.
+
+    Returns:
+        True when there is a ground, a halo, or something seen through.
+
+    """
+    return bool(
+        scenery.ground or material.halo or material.body != SOLID,
+    )
+
+
 @dataclass(slots=True)
 class Pipeline:
     """
@@ -194,23 +229,36 @@ class Pipeline:
 
     light: OffscreenTarget | None = field(init=False, default=None)
     samples: int = field(init=False, default=0)
-    program: 'moderngl.Program | None' = field(init=False, default=None)
-    screen: 'moderngl.VertexArray | None' = field(init=False, default=None)
+    covers: dict[str, 'moderngl.VertexArray'] = field(
+        init=False, default_factory=dict[str, 'moderngl.VertexArray'],
+    )
+    targets: dict[str, OffscreenTarget] = field(
+        init=False, default_factory=dict[str, OffscreenTarget],
+    )
 
     @staticmethod
-    def landing_samples(look: Look) -> int:
+    def landing_samples(
+            look: Look,
+            material: Material = DEFAULT_MATERIAL,
+            scenery: Scenery = DEFAULT_SCENERY,
+    ) -> int:
         """
         Tell how many samples what a picture lands on should have.
 
         Args:
             look: How the light falls on the cube.
+            material: What its pieces are made of.
+            scenery: What it stands on.
 
         Returns:
             The samples of the look, or none when the pipeline has
             already resolved them on the way.
 
         """
-        return 0 if look.is_studio else look.samples
+        if look.is_studio or is_staged(material, scenery):
+            return 0
+
+        return look.samples
 
     @contextmanager
     def picture(
@@ -289,6 +337,78 @@ class Pipeline:
 
         return self.light
 
+    def aside(
+            self,
+            name: str,
+            size: tuple[int, int],
+            samples: int = 0,
+    ) -> OffscreenTarget:
+        """
+        Give a target a pass is kept in for a later one, by name.
+
+        Args:
+            name: The name of the pass.
+            size: Width and height of what it draws, in pixels.
+            samples: Samples of every pixel.
+
+        Returns:
+            The target, built again when its size is not the last one.
+
+        """
+        target = self.targets.get(name)
+
+        if target is not None and target.size == size:
+            return target
+
+        if target is not None:
+            target.release()
+
+        target = OffscreenTarget.create(
+            self.context, size, samples, LIGHT_TYPE,
+        )
+        target.texture.repeat_x = target.texture.repeat_y = False
+
+        self.targets[name] = target
+
+        return target
+
+    def cover(
+            self,
+            name: str,
+            values: 'Mapping[str, object]',
+            *,
+            over: bool = False,
+    ) -> None:
+        """
+        Run a pass over the whole of the framebuffer in use.
+
+        Args:
+            name: The name of its program.
+            values: What it is given, by the name of each uniform.
+            over: Whether what it draws, multiplied by what it covers,
+                is laid over what is there rather than in its place.
+
+        """
+        import moderngl
+
+        if name not in self.covers:
+            self.covers[name] = self.context.vertex_array(
+                build_program(self.context, name), [],
+            )
+
+        cover = self.covers[name]
+        write_uniforms(cover.program, values)
+
+        self.context.enable_only(moderngl.BLEND if over else moderngl.NOTHING)
+        self.context.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+
+        cover.render(moderngl.TRIANGLES, vertices=SCREEN_VERTICES)
+
+        # What moderngl starts a context with
+        self.context.blend_func = (
+            moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA,
+        )
+
     def tone(self, light: OffscreenTarget, *, straight: bool) -> None:
         """
         Turn light into the colors of a screen.
@@ -299,34 +419,22 @@ class Pipeline:
                 outline of the cube.
 
         """
-        import moderngl
-
-        if self.screen is None or self.program is None:
-            self.program = build_program(self.context, 'tone')
-            self.screen = self.context.vertex_array(self.program, [])
-
-        cast('moderngl.Uniform', self.program['straight']).value = straight
-        cast('moderngl.Texture', light.resolved.color_attachments[0]).use()
-
-        if straight:
-            self.context.enable_only(moderngl.NOTHING)
-        else:
-            self.context.enable_only(moderngl.BLEND)
-            self.context.blend_func = (
-                moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA,
-            )
-
-        self.screen.render(moderngl.TRIANGLES, vertices=SCREEN_VERTICES)
-
-        # What moderngl starts a context with
-        self.context.blend_func = (
-            moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA,
-        )
+        light.texture.use()
+        self.cover('tone', {'straight': straight}, over=not straight)
 
     def release(self) -> None:
         """Give every GPU resource of the pipeline back."""
-        for built in (self.light, self.screen, self.program):
-            if built is not None:
-                built.release()
+        if self.light is not None:
+            self.light.release()
 
-        self.light = self.screen = self.program = None
+        for target in self.targets.values():
+            target.release()
+
+        for cover in self.covers.values():
+            # A vertex array released has forgotten its program
+            cover.program.release()
+            cover.release()
+
+        self.light = None
+        self.targets.clear()
+        self.covers.clear()

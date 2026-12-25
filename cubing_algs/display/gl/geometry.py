@@ -768,7 +768,12 @@ def build_cubies(size: int) -> tuple[Cubie, ...]:
 
 
 @lru_cache(maxsize=GEOMETRY_CACHE)
-def build_cube_geometry(size: int, *, rounded: bool = False) -> CubeGeometry:
+def build_cube_geometry(
+        size: int,
+        *,
+        rounded: bool = False,
+        gap: float = 0.0,
+) -> CubeGeometry:
     """
     Build everything needed to draw a cube of a given size.
 
@@ -784,12 +789,14 @@ def build_cube_geometry(size: int, *, rounded: bool = False) -> CubeGeometry:
         size: Size of the cube.
         rounded: Whether the edges of the pieces are rounded rather than
             cut.
+        gap: Share of a slot left between two neighbours, the one going
+            with the edges when left out.
 
     Returns:
         The shared mesh of a cubie and the instances placing it.
 
     """
-    half = cubie_half(size, ROUNDED_GAP if rounded else CUBIE_GAP)
+    half = cubie_half(size, gap or (ROUNDED_GAP if rounded else CUBIE_GAP))
 
     return CubeGeometry(
         size=size,
@@ -801,6 +808,23 @@ def build_cube_geometry(size: int, *, rounded: bool = False) -> CubeGeometry:
         cubies=build_cubies(size),
         rounded=rounded,
     )
+
+
+def cavity_radius(size: int) -> float:
+    """
+    Measure the cavity the outer layer leaves in the middle of a cube.
+
+    Args:
+        size: Size of the cube.
+
+    Returns:
+        How far its wall is from the center, in world units, below zero
+        for a cube of a single piece.
+
+    """
+    half = cubie_half(size)
+
+    return CUBE_EXTENT - CUBE_EXTENT / size - half
 
 
 def core_radius(size: int) -> float:
@@ -826,10 +850,7 @@ def core_radius(size: int) -> float:
         and always short of the surface of the cube.
 
     """
-    half = cubie_half(size)
-    cavity = CUBE_EXTENT - CUBE_EXTENT / size - half
-
-    return cavity + CORE_BULGE * half
+    return cavity_radius(size) + CORE_BULGE * cubie_half(size)
 
 
 def core_point(

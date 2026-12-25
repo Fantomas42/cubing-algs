@@ -67,6 +67,9 @@ from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.scene import INSTANCE_SIZE
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import resolve_display
+from cubing_algs.display.gl.staging import Shot
+from cubing_algs.display.gl.staging import draw_calls
+from cubing_algs.display.gl.staging import paint
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
@@ -106,13 +109,6 @@ SLICE_KEYS = frozenset('MES')
 
 # Letters turning the whole cube, whose notation is lowercase.
 ROTATION_KEYS = {'X': 'x', 'Y': 'y', 'Z': 'z'}
-
-# Draw calls a frame always makes: the ball core, then the cube itself.
-# The axes add one more when they are shown.
-CUBE_DRAW_CALLS = 2
-
-# The ones a studio adds: the depth of the pieces, and the tone mapping.
-STUDIO_DRAW_CALLS = 2
 
 # Options a viewer holds under another name: a window named the duration
 # of a move first, and ``camera`` is the one the mouse orbits.
@@ -453,6 +449,7 @@ class Viewer:
         width, height = self.window_size
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance, self.geometry.radius, width / height,
+            self.presentation.scenery.fill,
         )
 
     @classmethod
@@ -533,11 +530,16 @@ class Viewer:
         """
         Tell the field of view holding the whole cube, before any zoom.
 
+        The room its scenery needs around it is part of it.
+
         Returns:
             The vertical field of view of a square viewport, in radians.
 
         """
-        return fit_fov(self.geometry.radius, self.distance or DISTANCE)
+        return fit_aspect(
+            fit_fov(self.geometry.radius, self.distance or DISTANCE),
+            self.presentation.scenery.fill,
+        )
 
     def reload(self) -> None:
         """
@@ -805,6 +807,7 @@ class Viewer:
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance,
             self.geometry.radius, self.camera.aspect,
+            self.presentation.scenery.fill,
         )
 
     def resize(self, size: tuple[int, int]) -> None:
@@ -912,15 +915,17 @@ class Viewer:
         """
         orientation = resolve_orientation(self.orientation)
 
-        pipeline = image or stage.pipeline
-
-        with pipeline.picture(look, straight=image is not None):
-            stage.renderer.draw(
-                scene, camera, look, orientation, self.presentation.material,
-            )
-
-            if self.show_axes:
-                stage.axes.draw(camera, orientation, lit=look.is_studio)
+        paint(
+            image or stage.pipeline,
+            stage.renderer,
+            Shot(
+                scene, camera, look, orientation,
+                self.presentation.material, self.presentation.scenery,
+                see_through=not stage.background[3],
+            ),
+            straight=image is not None,
+            axes=stage.axes if self.show_axes else None,
+        )
 
     def frame(self, delta: float) -> None:
         """
@@ -962,13 +967,16 @@ class Viewer:
             instance_bytes=instances * INSTANCE_SIZE,
             size=stage.size,
             samples=(
-                min(self.look.samples, stage.pipeline.limit)
-                if self.look.is_studio else self.look.samples
+                self.look.samples
+                if Pipeline.landing_samples(
+                    self.look, self.presentation.material,
+                    self.presentation.scenery,
+                )
+                else min(self.look.samples, stage.pipeline.limit)
             ),
-            draw_calls=(
-                CUBE_DRAW_CALLS
-                + int(self.show_axes)
-                + (STUDIO_DRAW_CALLS if self.look.is_studio else 0)
+            draw_calls=int(self.show_axes) + draw_calls(
+                self.look, self.presentation.material,
+                self.presentation.scenery,
             ),
             context=f'{ info["renderer"] } - { info["version"] }',
         )
@@ -994,7 +1002,10 @@ class Viewer:
         """
         stage = self.require_stage()
         target = OffscreenTarget.create(
-            stage.context, stage.size, Pipeline.landing_samples(self.look),
+            stage.context, stage.size, Pipeline.landing_samples(
+                self.look, self.presentation.material,
+                self.presentation.scenery,
+            ),
         )
 
         image = Pipeline(stage.context)

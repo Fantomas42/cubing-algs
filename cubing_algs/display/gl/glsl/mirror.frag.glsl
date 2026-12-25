@@ -1,0 +1,29 @@
+flat in mat3 v_frame;
+in vec3 v_local;
+in vec3 v_place;
+in vec3 v_facing;
+in vec3 v_world;
+
+uniform vec3 camera_position;
+
+out vec4 f_color;
+
+// A reflection is too faint for the highlights and the shadows of what
+// it shows to be told: the dome lights it, and a share of the main light.
+const float MIRROR_KEY = 0.3;
+
+void main()
+{
+    float seen = mirrored(v_world);
+    vec3 normal = normalize(v_frame * v_facing);
+    Surface made = surface(v_local, v_place, max(
+        dot(normal, normalize(camera_position - v_world)), 0.0
+    ));
+
+    vec3 light = dome(normal) * ambient
+        + MIRROR_KEY * max(dot(normal, light_direction), 0.0);
+
+    f_color = vec4(
+        to_linear(made.paint) * light * exposure + made.glow, 1.0
+    ) * seen;
+}

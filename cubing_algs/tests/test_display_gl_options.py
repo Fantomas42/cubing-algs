@@ -43,6 +43,9 @@ from cubing_algs.vcube import VCube
 
 SEXY = "R U R' U'"
 
+# How many tests share the combinations of an output.
+PARTS = 4
+
 # The sizes the plan of the library is heading for, and then some.
 WIDE = {
     'material': [f'material-{ index }' for index in range(12)],
@@ -118,17 +121,26 @@ class TestPairwise(unittest.TestCase):
 class TestMatrix(unittest.TestCase):
     """Tests drawing every output with every pair of options."""
 
-    def test_every_output_takes_every_pair(self) -> None:
-        """Test that no combination of two values breaks an output."""
-        for output in OUTPUTS:
-            for options in pairwise(axes_of(output.kind)):
-                with (
-                        self.subTest(output=output.name, options=options),
-                        TemporaryDirectory() as directory,
-                ):
-                    self.assertTrue(
-                        output.draw(dict(options), Path(directory)),
-                    )
+    def check_every_pair(self, number: int, part: int) -> None:
+        """
+        Draw a share of the combinations of an output.
+
+        One test each, for the workers of a parallel run to share them:
+        together they were a third of the time the whole suite takes.
+
+        Args:
+            number: The place of the output in ``OUTPUTS``.
+            part: Which share of its combinations, out of ``PARTS``.
+
+        """
+        output = OUTPUTS[number]
+
+        for options in pairwise(axes_of(output.kind))[part::PARTS]:
+            with (
+                    self.subTest(output=output.name, options=options),
+                    TemporaryDirectory() as directory,
+            ):
+                self.assertTrue(output.draw(dict(options), Path(directory)))
 
     def test_the_default_values_change_nothing(self) -> None:
         """Test that the defaults named are the defaults left out."""
@@ -147,6 +159,35 @@ class TestMatrix(unittest.TestCase):
                     output.draw({}, Path(plain)),
                     output.draw(defaults, Path(named)),
                 )
+
+
+def every_pair(number: int, part: int) -> Callable[[TestMatrix], None]:
+    """
+    Write the test of a share of the combinations of an output.
+
+    Args:
+        number: The place of the output in ``OUTPUTS``.
+        part: Which share of its combinations.
+
+    Returns:
+        The test, a method of ``TestMatrix``.
+
+    """
+    def test(case: TestMatrix) -> None:
+        """Test that no combination of two values breaks an output."""
+        case.check_every_pair(number, part)
+
+    return test
+
+
+# Written from the outputs, so that a new one is tried by being listed
+for index, listed in enumerate(OUTPUTS):
+    for share in range(PARTS):
+        setattr(
+            TestMatrix,
+            f'test_{ listed.name.replace(" ", "_") }_takes_pairs_{ share }',
+            every_pair(index, share),
+        )
 
 
 @dataclass(frozen=True, slots=True)

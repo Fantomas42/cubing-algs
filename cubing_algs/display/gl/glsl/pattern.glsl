@@ -1,6 +1,6 @@
 /*
  * What is drawn in the mass of a material: veins, molten rock, a galaxy,
- * a film of oil. It is computed from a place carved in the piece, which
+ * a film of oil, or the light a color gives. It is computed from a place carved in the piece, which
  * goes wherever the piece does, and never from where the piece stands.
  */
 uniform int material_pattern;
@@ -13,6 +13,7 @@ const int MARBLE = 1;
 const int IRIDESCENT = 2;
 const int LAVA = 3;
 const int GALAXY = 4;
+const int NEON = 5;
 
 // How many units of a pattern half a cube is long.
 const float PATTERN_SCALE = 1.5;
@@ -131,6 +132,9 @@ void adorn(inout Surface made, vec3 place, float facing)
             color * pow(cloud, 2.4) * 2.1 + vec3(0.9, 0.95, 1.0) * star
         ) * material_glow;
         color = vec3(0.006, 0.007, 0.014);
+    } else if (material_pattern == NEON) {
+        made.glow = color * material_glow;
+        color *= 0.05;
     }
 
     made.paint = to_screen(color);

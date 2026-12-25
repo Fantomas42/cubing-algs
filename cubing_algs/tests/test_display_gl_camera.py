@@ -358,6 +358,23 @@ class TestOrbitCamera(unittest.TestCase):
         self.assertEqual(camera.distance, CAMERA_MAX_DISTANCE)
 
 
+class TestFill(unittest.TestCase):
+    """Tests for the room a camera leaves around a cube."""
+
+    def test_a_filled_share_leaves_room_around(self) -> None:
+        """Test that the cube is drawn as small as it is asked to be."""
+        whole = OrbitCamera.from_rotation()
+
+        for aspect in (1.0, 0.5):
+            camera = OrbitCamera.from_rotation(aspect=aspect, fill=0.5)
+
+            with self.subTest(aspect=aspect):
+                self.assertAlmostEqual(
+                    math.tan(camera.fov / 2) * aspect,
+                    math.tan(whole.fov / 2) * 2,
+                )
+
+
 class TestSvgAgreement(unittest.TestCase):
     """
     Tests that the camera frames exactly like the SVG backend.

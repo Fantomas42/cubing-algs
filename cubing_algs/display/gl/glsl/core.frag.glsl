@@ -8,6 +8,7 @@ uniform float core_specular_power;
 uniform float core_rim_strength;
 uniform float core_rim_power;
 uniform float core_metalness;
+uniform float exposure;
 
 in vec3 v_normal;
 in vec3 v_world;
@@ -66,5 +67,5 @@ void main()
         lit += environment * fresnel * core_metalness;
     }
 
-    f_color = vec4(pow(max(lit, 0.0), vec3(1.0 / gamma)), 1.0);
+    f_color = vec4(pow(max(lit * exposure, 0.0), vec3(1.0 / gamma)), 1.0);
 }

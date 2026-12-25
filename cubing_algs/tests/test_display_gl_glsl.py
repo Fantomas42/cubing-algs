@@ -13,19 +13,25 @@ from cubing_algs.display.gl.glsl import PROGRAMS
 from cubing_algs.display.gl.glsl import assemble
 from cubing_algs.display.gl.glsl import program_sources
 from cubing_algs.display.gl.glsl import read_chunk
-from cubing_algs.display.gl.renderer import look_uniforms
-from cubing_algs.display.gl.renderer import material_uniforms
-from cubing_algs.display.gl.renderer import scene_uniforms
 from cubing_algs.display.gl.scene import build_scene
+from cubing_algs.display.gl.staging import UNITS
+from cubing_algs.display.gl.uniforms import look_uniforms
+from cubing_algs.display.gl.uniforms import material_uniforms
+from cubing_algs.display.gl.uniforms import scene_uniforms
 from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.vcube import VCube
 
 # What is written to a program on its own, outside of the three mappings:
-# the framing, and the samplers left on the first unit.
+# the framing, the samplers, what a pass is told of the others, and the
+# ground. A program refuses a name it does not have, not one left out.
 WRITTEN_ALONE = {
-    'camera_position', 'lit', 'picture', 'pieces', 'straight',
-    'view_projection', 'world',
-}
+    'behind', 'blur_along', 'blur_size', 'blur_width', 'camera_position',
+    'floor_height', 'floor_spread', 'ground_color', 'ground_shadow',
+    'ground_shine', 'ground_spill', 'grounded', 'halo', 'lit', 'mapped',
+    'mirroring', 'see_through', 'shadow_extent', 'shadow_projection',
+    'shadow_reach', 'shining', 'straight', 'veil', 'view_projection',
+    'view_rays', 'world',
+} | UNITS.keys()
 
 UNIFORM = re.compile(r'^uniform \w+ (\w+);', re.MULTILINE)
 

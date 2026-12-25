@@ -204,6 +204,10 @@ STICKER_MARGIN = 0.08
 ROUNDED_GAP = 0.015
 ROUNDING = 0.17
 
+# The gap of the pieces made of light: seen through one another, they are
+# only told apart when they stand apart.
+LIGHT_GAP = 0.14
+
 # How many times the arc between a face and the edge it rounds into is
 # cut. Its normals are interpolated, so this only decides how smooth the
 # silhouette is: at two, a chord misses its circle by a third of a pixel

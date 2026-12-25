@@ -134,7 +134,10 @@ reportMissingImports = true
 reportMissingTypeStubs = false
 
 [tool.pytest]
-addopts = ["--cov=cubing_algs"]
+# Only read with -n: a worker done with its share takes from the others.
+# The tests of the 3D rendering, long and next to one another, all went to
+# a single worker otherwise.
+addopts = ["--cov=cubing_algs", "--dist=worksteal"]
 
 [tool.coverage.run]
 branch = true

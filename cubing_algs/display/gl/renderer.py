@@ -14,23 +14,18 @@ framebuffer of a window and into an offscreen one, which is the whole
 point of the backend. moderngl is imported lazily, as everywhere else in
 this sub-module.
 """
-import math
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
-from collections.abc import Mapping
 from contextlib import ExitStack
 from contextlib import contextmanager
 from dataclasses import dataclass
 from dataclasses import field
-from dataclasses import fields
 from typing import TYPE_CHECKING
 from typing import Self
-from typing import cast
 
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
-from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.context import create_standalone_context
@@ -46,9 +41,12 @@ from cubing_algs.display.gl.geometry import VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import VERTEX_FORMAT
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import build_core_mesh
+from cubing_algs.display.gl.geometry import cavity_radius
 from cubing_algs.display.gl.geometry import core_radius
 from cubing_algs.display.gl.geometry import pack_axes
 from cubing_algs.display.gl.geometry import pack_core
+from cubing_algs.display.gl.pipeline import LIGHT_TYPE
+from cubing_algs.display.gl.pipeline import SCREEN_VERTICES
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.pipeline import build_program
@@ -64,13 +62,21 @@ from cubing_algs.display.gl.scene import PLACELESS_FORMAT
 from cubing_algs.display.gl.scene import PLAIN_ATTRIBUTES
 from cubing_algs.display.gl.scene import PLAIN_FORMAT
 from cubing_algs.display.gl.scene import Scene
+from cubing_algs.display.gl.staging import Shot
+from cubing_algs.display.gl.staging import paint
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
-from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.gl.uniforms import Framing
+from cubing_algs.display.gl.uniforms import look_uniforms
+from cubing_algs.display.gl.uniforms import material_uniforms
+from cubing_algs.display.gl.uniforms import scene_uniforms
+from cubing_algs.display.gl.uniforms import uniform
+from cubing_algs.display.gl.uniforms import write_uniforms
 from cubing_algs.display.look import CLASSIC
 from cubing_algs.display.look import STUDIO
 from cubing_algs.display.options import DEFAULT_MATERIAL
-from cubing_algs.display.options import PATTERNS
+from cubing_algs.display.options import GLASS
+from cubing_algs.display.options import LIGHT
 from cubing_algs.display.options import Material
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -94,6 +100,27 @@ DEPTH = 'depth'
 PLAIN = 'piece'
 PATTERNED = 'patterned'
 
+# The programs of the pieces drawn for the ground they stand on.
+SHADOW = 'shadow'
+MIRROR = 'mirror'
+
+# The program of the pieces, and of the core, made of light.
+HOLOGRAM = 'hologram'
+
+# How opaque the two layers seen through a glass cube are: the sides
+# closing it at the back, then the walls right behind the ones in front.
+FAR_VEIL = 0.80
+WALL_VEIL = 0.16
+
+# The most samples what is seen through a piece is drawn with, being
+# bent, dyed and covered afterwards.
+BEHIND_SAMPLES = 4
+
+# The core of a cube seen through leaves room for the pieces, where the
+# other one sinks into them. A cube with nothing inside has none.
+HEART_SHARE = 0.9
+HOLLOW_SIZE = 3
+
 # What the programs drawing the pieces read of the vertex buffer, and of
 # the instance one: the plain painting ones by default.
 PAINTED_LAYOUT = (
@@ -113,173 +140,14 @@ LAYOUTS = {
         (POSITION_FORMAT, *POSITION_ATTRIBUTES),
         (MODEL_FORMAT, *MODEL_ATTRIBUTES),
     ),
+    SHADOW: (
+        (POSITION_FORMAT, *POSITION_ATTRIBUTES),
+        (MODEL_FORMAT, *MODEL_ATTRIBUTES),
+    ),
+    f'{ MIRROR }-{ PATTERNED }': PATTERNED_LAYOUT,
     f'{ PATTERNED }-{ CLASSIC }': PATTERNED_LAYOUT,
     f'{ PATTERNED }-{ STUDIO }': PATTERNED_LAYOUT,
 }
-
-# Terms of a look which are no uniform of a shader: what is built from
-# them, or nothing at all.
-UNLIT = frozenset({'shading', 'light_direction', 'samples'})
-
-# The same for a material.
-UNPAINTED = frozenset({'name', 'pattern'})
-
-
-def uniform(program: 'moderngl.Program', name: str) -> 'moderngl.Uniform':
-    """
-    Fetch a uniform of a program by name.
-
-    Args:
-        program: The program holding the uniform.
-        name: Name of the uniform, as the shader declares it.
-
-    Returns:
-        The uniform, ready to be written to.
-
-    """
-    return cast('moderngl.Uniform', program[name])
-
-
-def write_uniforms(
-        program: 'moderngl.Program',
-        values: 'Mapping[str, object]',
-) -> None:
-    """
-    Hand values over to a program, the ones it has no use for left out.
-
-    Args:
-        program: The program to write to.
-        values: The values, by the name a shader declares each under.
-
-    """
-    for name, value in values.items():
-        if name in program:
-            uniform(program, name).value = value
-
-
-def look_uniforms(look: Look) -> dict[str, object]:
-    """
-    Read what the shaders are given of a look.
-
-    Every term under its own name, plus the two built from the direction
-    of the light: its unit vector, and how far the studio has turned
-    around the cube to follow it.
-
-    Args:
-        look: How the light falls on the cube.
-
-    Returns:
-        The value of every uniform.
-
-    """
-    light = Vec3(*look.light_direction).normalized()
-    home = STUDIO_LOOK.light_direction
-    turn = math.atan2(light.x, light.z) - math.atan2(home[0], home[2])
-
-    return {
-        term.name: getattr(look, term.name)
-        for term in fields(look)
-        if term.name not in UNLIT
-    } | {
-        'light_direction': tuple(light),
-        'studio_turn': (math.cos(turn), math.sin(turn)),
-    }
-
-
-def material_uniforms(material: Material) -> dict[str, object]:
-    """
-    Read what the shaders are given of a material.
-
-    Args:
-        material: What the pieces are made of.
-
-    Returns:
-        The value of every uniform.
-
-    """
-    return {
-        f'material_{ term.name }': getattr(material, term.name)
-        for term in fields(material)
-        if term.name not in UNPAINTED
-    } | {'material_pattern': PATTERNS.index(material.pattern)}
-
-
-def scene_uniforms(scene: Scene) -> dict[str, object]:
-    """
-    Read what the shaders are given of a scene, beside its instances.
-
-    Args:
-        scene: The cube to draw.
-
-    Returns:
-        The value of every uniform.
-
-    """
-    geometry = scene.geometry
-    turning = scene.turning
-    angle = turning.angle if turning else 0.0
-
-    return {
-        'plastic_color': scene.plastic,
-        'scene_time': scene.time,
-        'cubie_half': geometry.half,
-        'cubie_rounding': geometry.rounding,
-        'grid_size': float(geometry.size),
-        'core_radius': core_radius(geometry.size),
-        'core_apart': scene.apart,
-        'turning_axis': turning.axis if turning else -1,
-        'turning_layers': (turning.low, turning.high) if turning else (0, 0),
-        'turning_spin': (math.cos(angle), math.sin(angle)),
-        'pierced': len(scene.instances) != len(geometry.cubies),
-    }
-
-
-@dataclass(frozen=True, slots=True)
-class Framing:
-    """
-    Where the cube is looked at from, packed once for every program.
-
-    The cube, its core and its axes are three programs drawing the same
-    picture: they read the very same camera and the very same hold of
-    the cube, and building those two matrices in pure Python is the
-    heaviest thing a frame of a still cube does - fourteen microseconds,
-    where the whole draw call is twenty. Each program used to build them
-    for itself.
-    """
-
-    view_projection: bytes
-    world: bytes
-    position: Vec3
-
-    @classmethod
-    def of(cls, camera: OrbitCamera, orientation: Quat = IDENTITY) -> Self:
-        """
-        Read the framing of one frame.
-
-        Args:
-            camera: The camera looking at the cube.
-            orientation: How the whole cube is held.
-
-        Returns:
-            The matrices every program of that frame is given.
-
-        """
-        return cls(
-            view_projection=camera.view_projection().pack(),
-            world=orientation.to_matrix().pack(),
-            position=camera.position,
-        )
-
-    def write(self, program: 'moderngl.Program') -> None:
-        """
-        Hand the framing over to a program.
-
-        Args:
-            program: The program to write to.
-
-        """
-        uniform(program, 'view_projection').write(self.view_projection)
-        uniform(program, 'world').write(self.world)
 
 
 @dataclass(slots=True)
@@ -321,7 +189,7 @@ class Brush:
         program = self.program
 
         framing.write(program)
-        uniform(program, 'camera_position').value = framing.position
+        write_uniforms(program, {'camera_position': framing.position})
 
         if look is not self.look:
             write_uniforms(program, look_uniforms(look))
@@ -382,18 +250,19 @@ class CoreRenderer:
             index_buffer=context.buffer(mesh.pack_indices()),
         )
 
-    def brush(self, look: Look) -> Brush:
+    def brush(self, kind: str) -> Brush:
         """
-        Pick the program a look is drawn with, built on its first use.
+        Give a program bound to the mesh, built on its first use.
 
         Args:
-            look: How the light falls on the core.
+            kind: What the core is drawn as, the shading of a look for
+                instance.
 
         Returns:
             The program and its vertex array.
 
         """
-        name = f'core-{ look.shading }'
+        name = f'core-{ kind }'
 
         if name not in self.brushes:
             program = build_program(self.context, name)
@@ -441,7 +310,7 @@ class CoreRenderer:
         """
         import moderngl
 
-        brush = self.brush(look)
+        brush = self.brush(look.shading)
         brush.write(framing, look, material, scene)
 
         self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
@@ -478,6 +347,9 @@ class Renderer:
     places: 'moderngl.Texture3D'
     core: CoreRenderer
 
+    heart: CoreRenderer | None = field(init=False, default=None)
+    behind: OffscreenTarget | None = field(init=False, default=None)
+    copy: 'moderngl.VertexArray | None' = field(init=False, default=None)
     brushes: dict[str, Brush] = field(init=False, default_factory=dict)
     uploaded: Scene | None = field(init=False, default=None)
     packed: list[bytes] = field(init=False, default_factory=list)
@@ -593,6 +465,261 @@ class Renderer:
         brush.vertex_array.render(instances=instances)
         framebuffer.color_mask = mask
 
+    def draw_shadow(self, scene: Scene, framing: Framing) -> None:
+        """
+        Draw how far over the ground the lowest part of a cube is.
+
+        Args:
+            scene: The cube.
+            framing: The ground, as the light sees it.
+
+        """
+        import moderngl
+
+        self.write_instances(scene)
+
+        # The light comes through the ground: no side is the front one
+        self.context.enable_only(moderngl.DEPTH_TEST)
+
+        pieces = self.brush(SHADOW)
+        framing.write(pieces.program)
+        pieces.vertex_array.render(instances=len(scene.instances))
+
+        core = self.core.brush(SHADOW)
+        framing.write(core.program)
+        core.vertex_array.render()
+
+    def draw_mirror(
+            self,
+            scene: Scene,
+            framing: Framing,
+            look: Look,
+            material: Material,
+            height: float,
+    ) -> None:
+        """
+        Draw a cube as the ground it stands on reflects it.
+
+        Args:
+            scene: The cube.
+            framing: The reflection of the camera, under the ground.
+            look: How the light falls on the cube.
+            material: What its pieces are made of.
+            height: Where the ground is.
+
+        """
+        import moderngl
+
+        self.write_instances(scene)
+
+        if material.body == LIGHT:
+            self.draw_light(scene, framing, look, material, {
+                'floor_height': height, 'mirroring': True,
+            })
+            return
+
+        self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        # A reflection is inside out
+        self.context.front_face = 'cw'
+
+        pieces = self.brush(
+            f'{ MIRROR }-{ PATTERNED if material.pattern else PLAIN }',
+        )
+        core = self.core.brush(MIRROR)
+
+        for brush, instances in ((pieces, len(scene.instances)), (core, 1)):
+            brush.write(framing, look, material, scene)
+            write_uniforms(brush.program, {'floor_height': height})
+            brush.vertex_array.render(instances=instances)
+
+        self.context.front_face = 'ccw'
+
+    def inner_core(self) -> CoreRenderer | None:
+        """
+        Give the core of a cube seen through, built on its first use.
+
+        Returns:
+            The renderer of a smaller ball, or nothing for a cube with
+            no room for one.
+
+        """
+        size = self.geometry.size
+
+        if self.heart is None and size >= HOLLOW_SIZE:
+            self.heart = CoreRenderer.create(
+                self.context, HEART_SHARE * cavity_radius(size),
+            )
+
+        return self.heart
+
+    def draw_light(
+            self,
+            scene: Scene,
+            framing: Framing,
+            look: Look,
+            material: Material,
+            mirror: dict[str, object],
+    ) -> None:
+        """
+        Draw a cube made of light, all of its sides adding up.
+
+        Args:
+            scene: The cube.
+            framing: Where it is looked at from.
+            look: How the light falls on it, of which only the color of
+                the core is read.
+            material: What its pieces are made of.
+            mirror: Whether it is a reflection, and in which ground.
+
+        """
+        import moderngl
+
+        # Nothing hides nothing, so nothing has to come first
+        self.context.enable_only(moderngl.BLEND)
+        self.context.blend_func = moderngl.ONE, moderngl.ONE
+
+        drawn = [(self.brush(HOLOGRAM), len(scene.instances))]
+
+        if (heart := self.inner_core()) is not None:
+            drawn.append((heart.brush(HOLOGRAM), 1))
+
+        for brush, instances in drawn:
+            brush.write(framing, look, material, scene)
+            write_uniforms(brush.program, mirror)
+            brush.vertex_array.render(instances=instances)
+
+        self.context.blend_func = (
+            moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA,
+        )
+
+    def draw_behind(
+            self,
+            scene: Scene,
+            framing: Framing,
+            look: Look,
+            material: Material,
+    ) -> OffscreenTarget:
+        """
+        Draw what is seen through a glass cube, on its own.
+
+        Two layers of it, whatever the size of the cube: the sides
+        closing it at the back, which are the furthest ones, and the
+        walls right behind the front. Each is picked by its depth, so
+        that nothing has to be sorted when the cube turns.
+
+        Args:
+            scene: The cube.
+            framing: Where it is looked at from.
+            look: How the light falls on it.
+            material: What its pieces are made of.
+
+        Returns:
+            The picture, its samples resolved.
+
+        """
+        import moderngl
+
+        context = self.context
+        size = (context.viewport[2], context.viewport[3])
+        instances = len(scene.instances)
+
+        if self.behind is None or self.behind.size != size:
+            if self.behind is not None:
+                self.behind.release()
+
+            self.behind = OffscreenTarget.create(
+                context, size,
+                min(context.fbo.samples, BEHIND_SAMPLES), LIGHT_TYPE,
+            )
+            texture = self.behind.texture
+            texture.repeat_x = texture.repeat_y = False
+
+        target = self.behind.framebuffer
+        target.use()
+        target.clear(depth=0.0)
+
+        brush = self.brush(f'{ GLASS }-far')
+        brush.write(framing, look, material, scene)
+
+        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        context.cull_face = 'front'
+        context.depth_func = '>'
+        uniform(brush.program, 'veil').value = FAR_VEIL
+        brush.vertex_array.render(instances=instances)
+
+        context.depth_func = '<'
+        target.color_mask = (False, False, False, False)
+        target.clear(depth=1.0)
+        target.color_mask = (True, True, True, True)
+
+        if (heart := self.inner_core()) is not None:
+            context.cull_face = 'back'
+            core = heart.brush(STUDIO)
+            core.write(framing, look, material, scene)
+            core.vertex_array.render()
+            context.cull_face = 'front'
+
+        self.draw_depth(framing, instances)
+
+        context.enable(moderngl.BLEND)
+        context.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+        context.depth_func = '<='
+        uniform(brush.program, 'veil').value = WALL_VEIL
+        brush.vertex_array.render(instances=instances)
+
+        context.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        context.depth_func = '<'
+        context.cull_face = 'back'
+
+        return self.behind
+
+    def draw_glass(
+            self,
+            scene: Scene,
+            framing: Framing,
+            look: Look,
+            material: Material,
+    ) -> None:
+        """
+        Draw a glass cube over what is seen through it.
+
+        Args:
+            scene: The cube.
+            framing: Where it is looked at from.
+            look: How the light falls on it.
+            material: What its pieces are made of.
+
+        """
+        import moderngl
+
+        context = self.context
+        landing = context.fbo
+        viewport = context.viewport
+
+        behind = self.draw_behind(scene, framing, look, material)
+
+        landing.use()
+        context.viewport = viewport
+        behind.resolve()
+        behind.texture.use()
+
+        # What shows through a hole, no piece being in front of it
+        if self.copy is None:
+            self.copy = context.vertex_array(build_program(context, 'copy'), [])
+
+        context.enable_only(moderngl.NOTHING)
+        self.copy.render(moderngl.TRIANGLES, vertices=SCREEN_VERTICES)
+
+        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        self.draw_depth(framing, len(scene.instances))
+        context.depth_func = '<='
+
+        brush = self.brush(GLASS)
+        brush.write(framing, look, material, scene)
+        brush.vertex_array.render(instances=len(scene.instances))
+
+        context.depth_func = '<'
+
     def write_instances(self, scene: Scene) -> None:
         """
         Hand the instances of a scene over, unless they are already there.
@@ -649,7 +776,8 @@ class Renderer:
         an offscreen render own theirs, and only they know what to do
         with it once the cube is drawn. A studio look answers with light
         rather than with colors, and is drawn inside
-        ``Pipeline.picture()``, which turns the one into the other.
+        ``Pipeline.picture()``, which turns the one into the other. So
+        does a material seen through, which ``paint()`` takes care of.
 
         Args:
             scene: The cube to draw.
@@ -666,6 +794,17 @@ class Renderer:
         framing = Framing.of(camera, orientation)
 
         self.write_instances(scene)
+
+        if material.body == GLASS:
+            self.draw_glass(scene, framing, look, material)
+            return
+
+        if material.body == LIGHT:
+            self.draw_light(
+                scene, framing, look, material, {'mirroring': False},
+            )
+            return
+
         self.places.use()
 
         instances = len(scene.instances)
@@ -688,6 +827,18 @@ class Renderer:
     def release(self) -> None:
         """Give every GPU resource of the renderer back."""
         self.core.release()
+
+        if self.heart is not None:
+            self.heart.release()
+
+        if self.behind is not None:
+            self.behind.release()
+
+        if self.copy is not None:
+            self.copy.program.release()
+            self.copy.release()
+
+        self.heart = self.behind = self.copy = None
 
         for brush in self.brushes.values():
             brush.release()
@@ -876,8 +1027,8 @@ def render_frames(
         scenes: The cubes to draw, all of the same geometry.
         camera: The camera looking at them.
         presentation: The picture to make. The image size, the look, the
-            material and the orientation are read here: the palette, the
-            mode and the mask were spent building the scenes.
+            material, the scenery and the orientation are read here: the
+            palette, the mode and the mask were spent building the scenes.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 
@@ -891,15 +1042,15 @@ def render_frames(
         yield lambda: ()
         return
 
-    look = presentation.look
-
     with ExitStack() as built:
         if context is None:
             context = create_standalone_context()
             built.callback(context.release)
 
         target = OffscreenTarget.create(
-            context, presentation.size, Pipeline.landing_samples(look),
+            context, presentation.size, Pipeline.landing_samples(
+                presentation.look, presentation.material, presentation.scenery,
+            ),
         )
         built.callback(target.release)
 
@@ -919,11 +1070,10 @@ def render_frames(
             """
             target.use()
 
-            with pipeline.picture(look, straight=True):
-                renderer.draw(
-                    scene, camera, look, presentation.orientation,
-                    presentation.material,
-                )
+            paint(pipeline, renderer, Shot(
+                scene, camera, presentation.look, presentation.orientation,
+                presentation.material, presentation.scenery,
+            ), straight=True)
 
             return target.read()
 
@@ -944,7 +1094,7 @@ def render_scene(
         scene: The cube to draw.
         camera: The camera looking at it.
         presentation: The picture to make, of which the image size, the
-            look, the material and the orientation are read.
+            look, the material, the scenery and the orientation are read.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 

@@ -13,6 +13,7 @@ uniform float rim_power;
 uniform float specular_strength;
 uniform float specular_power;
 uniform float sticker_grain;
+uniform float exposure;
 
 // Scale the local coordinates are sampled at to draw the grain: fine
 // enough to read as a texture, coarse enough to survive downsampling.
@@ -82,5 +83,5 @@ vec3 lamp(
         (ambient + (1.0 - ambient) * diffuse) * occlusion + rim
     ) + gloss * occlusion * occlusion;
 
-    return pow(max(lit, 0.0), vec3(1.0 / gamma));
+    return pow(max(lit * exposure, 0.0), vec3(1.0 / gamma));
 }

@@ -37,7 +37,14 @@ from cubing_algs.exceptions import UnknownOptionError
 
 # What may be drawn in the mass of a material, nothing coming first. The
 # shader knows a pattern by its place here.
-PATTERNS = ('', 'marble', 'iridescent', 'lava', 'galaxy')
+PATTERNS = ('', 'marble', 'iridescent', 'lava', 'galaxy', 'neon')
+
+# What the mass of a piece does to the light: stop it, let it through, or
+# be nothing but light itself.
+SOLID = 'solid'
+GLASS = 'glass'
+LIGHT = 'light'
+BODIES = (SOLID, GLASS, LIGHT)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +69,15 @@ class Material:
     The classic lighting has no studio to reflect: a shinier material has
     a sharper highlight there, and ``scatter`` means nothing. Stickers
     with no pattern keep the lamp they always had, whatever the rest.
+
+    ``body``, one of ``BODIES``, says what is seen through a piece:
+    nothing when it is ``solid``, the other side of the cube when it is
+    ``glass``, and everything when it is made of ``light``, every side of
+    every piece adding up. ``halo`` is how much what is bright spills
+    around it, over the background and the ground. ``lit`` is the share
+    of the lighting falling on the cube, which something shining by
+    itself is better seen without, and ``shadow`` how dark a shadow it
+    casts on a ground.
     """
 
     name: str
@@ -75,17 +91,25 @@ class Material:
     pattern: str = ''
     glow: float = 1.0
     flow: float = 0.0
+    body: str = SOLID
+    halo: float = 0.0
+    lit: float = 1.0
+    shadow: float = 1.0
 
     def __post_init__(self) -> None:
         """
-        Refuse a pattern nobody knows how to draw.
+        Refuse a pattern or a body nobody knows how to draw.
 
         Raises:
-            UnknownOptionError: When there is no such pattern.
+            UnknownOptionError: When there is no such one.
 
         """
         if self.pattern not in PATTERNS:
             msg = unknown_name('pattern', self.pattern, PATTERNS[1:])
+            raise UnknownOptionError(msg)
+
+        if self.body not in BODIES:
+            msg = unknown_name('body', self.body, BODIES)
             raise UnknownOptionError(msg)
 
 
@@ -98,9 +122,22 @@ class Shape:
 
 @dataclass(frozen=True, slots=True)
 class Scenery:
-    """What a cube stands on, and what is seen behind it."""
+    """
+    What a cube stands on, and what is seen behind it.
+
+    ``ground`` is the color of both, ``#rrggbb``, the ground melting into
+    the background as it goes away; empty, there is neither. ``key`` is
+    what the lighting of the cube is multiplied by, ``shine`` how much of
+    the cube the ground reflects, from 0 to 1, and ``fill`` how much of
+    the picture the cube takes, one being all it can: the rest is left to
+    its shadow and its reflection.
+    """
 
     name: str
+    ground: str = ''
+    key: float = 1.0
+    shine: float = 0.0
+    fill: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,17 +178,34 @@ MATERIALS: dict[str, Material] = {
         'clay', roughness=1.0, coat=0.0,
         tint=(0.55, 0.5, 0.46), tinted=0.18,
     ),
-    'lava': Material(
-        'lava', roughness=0.8, coat=0.25, pattern='lava', flow=1.0,
+    'glass': Material(
+        'glass', roughness=0.05, body=GLASS, shadow=0.55,
     ),
-    'galaxy': Material('galaxy', roughness=0.08, pattern='galaxy', flow=1.0),
+    'hologram': Material('hologram', body=LIGHT, halo=1.0, shadow=0.0),
+    'neon': Material(
+        'neon', printed=True, roughness=0.3, coat=0.6, pattern='neon',
+        halo=1.0, lit=0.22,
+    ),
+    'lava': Material(
+        'lava', roughness=0.8, coat=0.25, pattern='lava', flow=1.0, halo=1.0,
+    ),
+    'galaxy': Material(
+        'galaxy', roughness=0.08, pattern='galaxy', flow=1.0, halo=1.0,
+    ),
     'iridescent': Material(
         'iridescent', roughness=0.16, metalness=0.4, pattern='iridescent',
     ),
     'marble': Material('marble', roughness=0.12, pattern='marble'),
 }
 SHAPES: dict[str, Shape] = {'cube': Shape('cube')}
-SCENERIES: dict[str, Scenery] = {'none': Scenery('none')}
+SCENERIES: dict[str, Scenery] = {
+    'none': Scenery('none'),
+    'day': Scenery('day', '#b9c4cf', key=1.0, shine=0.16, fill=0.74),
+    'night': Scenery('night', '#0d1014', key=0.62, shine=0.45, fill=0.74),
+    'red': Scenery('red', '#b3262b', key=1.0, shine=0.2, fill=0.74),
+    'water': Scenery('water', '#24505c', key=0.9, shine=0.8, fill=0.74),
+    'rose': Scenery('rose', '#e6a3b4', key=1.05, shine=0.25, fill=0.74),
+}
 DRAWINGS: dict[str, Drawing] = {'photo': Drawing('photo')}
 OVERLAYS: dict[str, Overlay] = {'none': Overlay('none')}
 QUALITIES: dict[str, str] = {'realtime': 'realtime'}
@@ -195,13 +249,23 @@ class CubeOptions(TypedDict, total=False):
       or a ``Material``. ``stickerless``, the default, is plastic molded
       in the colors; ``stickers`` is black plastic wearing colored
       stickers. ``frosted`` is a translucent plastic, ``metal`` anodized
-      aluminium and ``clay`` dull and bare. ``marble`` is veined and
+      aluminium and ``clay`` dull and bare. ``glass`` shows the other
+      side of the cube through the near one, slightly bent: a drawing of
+      glass, not a computation of it. ``hologram`` is made of light
+      alone, every side of every piece seen through the others, the holes
+      of a mask staying holes. ``neon`` is a cube of lit stickers in a
+      dark room, whatever the lighting. ``marble`` is veined and
       ``iridescent`` covered with a film of oil. ``lava`` glows through
       the cracks of a dark crust and ``galaxy`` holds a cloud of stars:
       both live in an animation, and in a window even when nothing
       turns. A pattern goes with its piece when it turns; an image
       always holds the same one, drawn as if the cube had never been
-      turned. The patterns are dearer to draw than the plain materials.
+      turned. The patterns are dearer to draw than the plain materials,
+      and so is ``glass``, which is drawn three times over.
+      ``hologram``, ``neon``, ``lava`` and ``galaxy`` spill a halo around
+      them, half transparent where there is no scenery: it is right over
+      any background, brightest over a dark one. A GIF, which knows no
+      half transparency, only keeps it on a scenery.
       All of them work under either lighting, the classic one having
       nothing for them to reflect.
     - ``shape``: the form of the pieces, a name of ``SHAPES`` or a
@@ -234,7 +298,14 @@ class PictureOptions(CubeOptions, total=False):
       the palette; with ``material='stickers'`` it is the rendering
       that was the only one before ``studio``.
     - ``scenery``: what surrounds the cube, a name of ``SCENERIES`` or a
-      ``Scenery``. ``none`` leaves the background transparent.
+      ``Scenery``. ``none`` leaves the background transparent. ``day``,
+      ``night``, ``red``, ``water`` and ``rose`` stand the cube on a
+      ground of that color, which takes its shadow and reflects it, more
+      or less, and make the image opaque. The cube is drawn smaller, to
+      leave them some room. The ground stays where it is when a layer
+      turns, follows a cube held or opened, never hides any part of it,
+      and is gone once looked at from below. Over a transparent window,
+      only the shadow and the reflection are drawn, over the desktop.
     - ``drawing``: the graphic style of the image, a name of
       ``DRAWINGS`` or a ``Drawing``. ``photo`` adds nothing to what the
       light does.

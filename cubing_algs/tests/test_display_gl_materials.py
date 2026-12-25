@@ -276,6 +276,13 @@ class TestMaterial(unittest.TestCase):
         ):
             replace(MATERIALS['marble'], pattern='marbel')
 
+    def test_an_unknown_body_is_refused(self) -> None:
+        """Test that a mass nobody can draw is told at once."""
+        with self.assertRaisesRegex(
+                UnknownOptionError, 'did you mean "glass"',
+        ):
+            replace(MATERIALS['glass'], body='glas')
+
     def test_every_pattern_has_a_material(self) -> None:
         """Test that nothing the shader draws is out of reach."""
         self.assertEqual(
@@ -508,6 +515,7 @@ class TestMaterialPicture(StudioTestCase):
             {
                 'depth', 'piece-studio', 'patterned-studio',
                 'piece-classic', 'patterned-classic',
+                'glass', 'glass-far', 'hologram',
             },
         )
 

@@ -42,8 +42,6 @@ from cubing_algs.display.gl.transforms import ORIGIN
 from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
-from cubing_algs.display.gl.viewer import CUBE_DRAW_CALLS
-from cubing_algs.display.gl.viewer import STUDIO_DRAW_CALLS
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.gl.viewer import key_notation
@@ -1398,13 +1396,11 @@ class TestViewerMonitoring(AttachedViewerTestCase):
         """Test that showing the axes shows in the draw calls."""
         self.attach()
 
-        self.assertEqual(self.viewer.profile().draw_calls, CUBE_DRAW_CALLS)
+        self.assertEqual(self.viewer.profile().draw_calls, 2)
 
         self.viewer.show_axes = True
 
-        self.assertEqual(
-            self.viewer.profile().draw_calls, CUBE_DRAW_CALLS + 1,
-        )
+        self.assertEqual(self.viewer.profile().draw_calls, 3)
 
     def test_a_studio_is_counted_as_it_is_drawn(self) -> None:
         """Test that its passes and its samples reach the report."""
@@ -1414,9 +1410,7 @@ class TestViewerMonitoring(AttachedViewerTestCase):
 
         profile = self.viewer.profile()
 
-        self.assertEqual(
-            profile.draw_calls, CUBE_DRAW_CALLS + STUDIO_DRAW_CALLS,
-        )
+        self.assertEqual(profile.draw_calls, 4)
         self.assertEqual(profile.samples, WINDOW_SAMPLES)
 
     def test_a_profile_needs_a_stage(self) -> None:

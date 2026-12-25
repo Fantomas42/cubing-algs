@@ -139,6 +139,7 @@ class OrbitCamera:
             distance: float = 0.0,
             radius: float = BOUNDING_RADIUS,
             aspect: float = 1.0,
+            fill: float = 1.0,
     ) -> Self:
         """
         Build the camera framing a scene, as the SVG backend does.
@@ -150,9 +151,11 @@ class OrbitCamera:
                 library default.
             radius: Radius of the bounding sphere of the scene.
             aspect: Width over height ratio of the viewport.
+            fill: How much of the picture the sphere takes, one at most.
 
         Returns:
-            A camera looking at the origin, framing the sphere exactly.
+            A camera looking at the origin, framing the sphere exactly
+            when it fills the picture.
 
         """
         yaw, pitch, roll = parse_rotation(rotation)
@@ -163,7 +166,11 @@ class OrbitCamera:
             pitch=pitch,
             roll=roll,
             distance=distance,
-            fov=fit_aspect(fit_fov(radius, distance), aspect),
+            # Leaving some room around widens what is seen exactly as a
+            # viewport too narrow does
+            fov=fit_aspect(
+                fit_aspect(fit_fov(radius, distance), fill), aspect,
+            ),
             aspect=aspect,
         )
 

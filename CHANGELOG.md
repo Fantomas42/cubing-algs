@@ -54,8 +54,8 @@ is described in [RELEASING.md](RELEASING.md).
   `cubing_algs.display.options`, for every method and subcommand drawing
   a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
   for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-  `shape`, `scenery`, `drawing`, `overlay`, `quality`, `feel` and `camera`
-  have a single value each for now, the current rendering.
+  `shape`, `drawing`, `overlay`, `quality`, `feel` and `camera` have a
+  single value each for now, the current rendering.
 - `lighting='studio'`: a dome, three softboxes reflected by the plastic, a
   main light with soft shadows, layers turning included, and a tone
   mapping. `Look` gains `shading`, `key_strength` and `exposure`.
@@ -67,6 +67,18 @@ is described in [RELEASING.md](RELEASING.md).
   lightings. A pattern goes with its piece when a layer turns, and `lava`
   and `galaxy` change with time, in a window at rest too. A `Material`
   also says `scatter`, `tint`, `tinted`, `pattern`, `glow` and `flow`.
+- `scenery`: `day`, `night`, `red`, `water` and `rose` stand the cube on a
+  colored ground, with its shadow and its reflection, which never hides
+  the cube and is gone once looked at from below. The cube is then drawn
+  smaller and the image is opaque; in a transparent window, only the
+  shadow and the reflection are drawn over the desktop. `none`, the
+  default, changes nothing. A `Scenery` says `ground`, `key`, `shine` and
+  `fill`.
+- Three materials one sees into, or by: `glass`, `hologram`, whose hidden
+  faces all show, and `neon`. The last two, `lava` and `galaxy` spill a
+  halo around them. A `Material` also says `body`, `halo`, `lit` and
+  `shadow`.
+- The `exposure` of a `Look` acts on the classic lighting too.
 - Palette `studio`, saturated colors made for the studio lighting, for
   every output taking a palette.
 - `Algorithm.render()`, `.view()` and `.animate()` take a `mask`, which

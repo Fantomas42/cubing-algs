@@ -30,6 +30,7 @@ from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import HOLD_END
 from cubing_algs.display.gl.constants import HOLD_START
+from cubing_algs.display.gl.constants import LIGHT_GAP
 from cubing_algs.display.gl.constants import LOOP_LIMIT
 from cubing_algs.display.gl.constants import MOVE_DURATION
 from cubing_algs.display.gl.constants import RENDER_SIZE
@@ -46,6 +47,8 @@ from cubing_algs.display.options import DEFAULT_OVERLAY
 from cubing_algs.display.options import DEFAULT_QUALITY
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import LIGHT
+from cubing_algs.display.options import SOLID
 from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import Drawing
@@ -144,7 +147,8 @@ class Presentation:
         Printed stickers under the classic lighting are a mesh of their
         own, their edges cut, unless something is drawn in them.
         Everything else is drawn on rounded edges, the ones a studio has
-        something to be reflected in.
+        something to be reflected in. The pieces made of light stand
+        apart, being seen through one another.
 
         Args:
             size: Size of the cube.
@@ -159,7 +163,9 @@ class Presentation:
                 self.look.is_studio
                 or not self.material.printed
                 or bool(self.material.pattern)
+                or self.material.body != SOLID
             ),
+            gap=LIGHT_GAP if self.material.body == LIGHT else 0.0,
         )
 
     def camera(self, radius: float) -> OrbitCamera:
@@ -178,11 +184,12 @@ class Presentation:
             radius: Radius of the bounding sphere of the scene.
 
         Returns:
-            A camera looking at the origin, framing the sphere exactly.
+            A camera looking at the origin, framing the sphere exactly,
+            or leaving around it the room its scenery needs.
 
         """
         return OrbitCamera.from_rotation(
-            self.rotation, self.distance, radius,
+            self.rotation, self.distance, radius, fill=self.scenery.fill,
         )
 
 

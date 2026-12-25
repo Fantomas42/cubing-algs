@@ -144,7 +144,7 @@ class TestPresentationPieces(unittest.TestCase):
         self.assertIn(STUDIO_PALETTE, PALETTES)
 
     def test_only_classic_stickers_keep_the_chamfer(self) -> None:
-        """Test that every other pair is drawn with rounded pieces."""
+        """Test that anything else is drawn with rounded pieces."""
         for look in (CLASSIC_LOOK, STUDIO_LOOK):
             for material in MATERIALS.values():
                 presentation = Presentation(look=look, material=material)
@@ -152,7 +152,9 @@ class TestPresentationPieces(unittest.TestCase):
                 with self.subTest(look=look.shading, material=material.name):
                     self.assertEqual(
                         presentation.geometry(3).rounded,
-                        look.is_studio or not material.printed,
+                        look.is_studio
+                        or not material.printed
+                        or bool(material.pattern),
                     )
 
 

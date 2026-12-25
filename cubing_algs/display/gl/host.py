@@ -304,7 +304,12 @@ class GlfwHost:
         if self.transparent or not self.msaa:
             return 0
 
-        return Pipeline.landing_samples(self.viewer.look)
+        viewer = self.viewer
+
+        return Pipeline.landing_samples(
+            viewer.look,
+            viewer.presentation.material, viewer.presentation.scenery,
+        )
 
     def open(self) -> Stage:
         """
