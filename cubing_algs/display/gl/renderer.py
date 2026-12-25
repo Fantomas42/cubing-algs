@@ -24,6 +24,7 @@ from dataclasses import field
 from typing import TYPE_CHECKING
 from typing import Self
 
+from cubing_algs.display.gl import poster
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import Look
@@ -50,6 +51,7 @@ from cubing_algs.display.gl.pipeline import SCREEN_VERTICES
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.pipeline import build_program
+from cubing_algs.display.gl.poster import share_paths
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.scene import INSTANCE_ATTRIBUTES
@@ -654,6 +656,31 @@ class Renderer:
             brush.vertex_array.render()
             framebuffer.color_mask = mask
 
+    def draw_hiding(
+            self,
+            scene: Scene,
+            framing: Framing,
+            material: Material,
+    ) -> None:
+        """
+        Draw what hides what is about to be drawn, and none of its color.
+
+        Args:
+            scene: The cube.
+            framing: Where it is looked at from.
+            material: What its pieces are made of, light hiding nothing.
+
+        """
+        import moderngl
+
+        if scene.hidden or material.body == LIGHT:
+            return
+
+        self.write_instances(scene)
+        self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        self.draw_depth(framing, len(scene.instances))
+        self.draw_core_depth(framing, material)
+
     def draw_shadow(self, scene: Scene, framing: Framing) -> None:
         """
         Draw how far over the ground the lowest part of a cube is.
@@ -783,6 +810,21 @@ class Renderer:
 
         self.context.front_face = 'ccw'
 
+    @property
+    def heart_radius(self) -> float:
+        """
+        Size the core of a cube seen through.
+
+        Returns:
+            Its radius, in world units, zero for a cube with no room for
+            one.
+
+        """
+        if self.geometry.size < HOLLOW_SIZE:
+            return 0.0
+
+        return HEART_SHARE * self.geometry.cavity
+
     def inner_core(self) -> CoreRenderer | None:
         """
         Give the core of a cube seen through, built on its first use.
@@ -792,10 +834,8 @@ class Renderer:
             no room for one.
 
         """
-        if self.heart is None and self.geometry.size >= HOLLOW_SIZE:
-            self.heart = CoreRenderer.create(
-                self.context, HEART_SHARE * self.geometry.cavity,
-            )
+        if self.heart is None and self.heart_radius:
+            self.heart = CoreRenderer.create(self.context, self.heart_radius)
 
         return self.heart
 
@@ -1260,6 +1300,7 @@ def render_film(
         presentation: Presentation = DEFAULT_PRESENTATION,
         *,
         context: 'moderngl.Context | None' = None,
+        paths: int = 0,
 ) -> Generator[Callable[[], Iterable[bytes]]]:
     """
     Render a series of frames offscreen, and read the pixels back.
@@ -1286,6 +1327,8 @@ def render_film(
             the scenes.
         context: A context to draw with. A headless one is created, and
             released, when left out.
+        paths: How many samples a pixel is given when the light is
+            followed, zero for the ones of a frame of an animation.
 
     Yields:
         What draws the series: one frame per entry, as rows of RGBA
@@ -1326,8 +1369,12 @@ def render_film(
                     scene, camera, presentation.look, presentation.orientation,
                     presentation.material, presentation.scenery,
                     presentation.drawing,
+                    tracing=share_paths(
+                        presentation.quality, paths or poster.FRAME_PATHS,
+                        number, len(frame),
+                    ),
                 )
-                for scene, camera in frame
+                for number, (scene, camera) in enumerate(frame)
             ], straight=True)
 
             return target.read()
@@ -1342,6 +1389,7 @@ def render_frames(
         presentation: Presentation = DEFAULT_PRESENTATION,
         *,
         context: 'moderngl.Context | None' = None,
+        paths: int = 0,
 ) -> Generator[Callable[[], Iterable[bytes]]]:
     """
     Render a series of scenes offscreen, and read the pixels back.
@@ -1358,6 +1406,8 @@ def render_frames(
             the scenes.
         context: A context to draw with. A headless one is created, and
             released, when left out.
+        paths: How many samples a pixel is given when the light is
+            followed, zero for the ones of a frame of an animation.
 
     Yields:
         What draws the series: one frame per scene, as rows of RGBA
@@ -1375,6 +1425,7 @@ def render_frames(
 
     with render_film(
             film, ordered[0].geometry, presentation, context=context,
+            paths=paths,
     ) as frames:
         yield frames
 
@@ -1404,6 +1455,7 @@ def render_scene(
     """
     with render_frames(
             [scene], camera, presentation, context=context,
+            paths=poster.IMAGE_PATHS,
     ) as frames:
         pixels, = frames()
 

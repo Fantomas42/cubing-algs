@@ -998,6 +998,17 @@ cube.render(drawing='blueprint', material='glass')    # Its hidden edges too
 algo.animate('sprite.gif', drawing='pixel')
 ```
 
+`quality='poster'` follows the light from one bounce to the next, for a picture to
+be printed: glass truly bends what is behind it, colors spill on one another and
+shadows are soft. It takes seconds where the rest takes milliseconds, some
+fifteen for glass at 1024 pixels. A window refines its picture once nothing
+moves, and every frame of an animation is computed that way, with fewer samples:
+
+```python
+cube.render(quality='poster', material='glass', scenery='day')
+cube.view(quality='poster')
+```
+
 An `overlay` paints what the moves did on the stickers: `mobility` counts how
 often each was carried, `impact` how far it ended from where it was, `cycles`
 tells apart the cycles its piece goes round in, and `ergonomics` adds up the

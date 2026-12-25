@@ -1,7 +1,9 @@
 /*
  * What a point of a piece is made of: the color of a side, or the
  * plastic. It is read off the place of the point in its piece, never off
- * the mesh, so any form of piece is painted the same way. What the
+ * the mesh, so any form of piece is painted the same way, by any way of
+ * drawing it: another chunk gives the colors of its sides, ``v_colors_low``
+ * and ``v_colors_high``, and its place in the grid, ``v_cell``. What the
  * material draws in its color is left to ``adorn()``, which another chunk
  * writes.
  */
@@ -13,10 +15,6 @@ uniform float material_metalness;
 uniform float material_coat;
 uniform vec3 material_tint;
 uniform float material_tinted;
-
-flat in mat3 v_colors_low;
-flat in mat3 v_colors_high;
-flat in vec3 v_cell;
 
 struct Surface {
     vec3 paint;
@@ -71,7 +69,7 @@ Surface surface(vec3 local, vec3 place, float facing)
 
     // Borders drawn inside a triangle get nothing from multisampling:
     // each one is blended over the width of a pixel instead.
-    vec3 pixel = max(fwidth(local), vec3(1e-5));
+    vec3 pixel = max(across(local), vec3(1e-5));
 
     int first = widest(reach);
     float depth = reach[first];

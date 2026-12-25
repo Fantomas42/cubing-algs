@@ -33,6 +33,7 @@ from typing import cast
 
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.display.constants import DISTANCE
+from cubing_algs.display.gl import poster
 from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.camera import fit_aspect
@@ -68,6 +69,8 @@ from cubing_algs.display.gl.overlay import Legend
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.pipeline import is_staged
+from cubing_algs.display.gl.poster import Tracing
+from cubing_algs.display.gl.poster import share_paths
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
@@ -92,6 +95,7 @@ from cubing_algs.display.options import DEFAULT_QUALITY
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import DEFAULT_SHAPE
 from cubing_algs.display.options import DIRECTOR
+from cubing_algs.display.options import POSTER
 from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Feel
 from cubing_algs.display.options import Material
@@ -1040,12 +1044,45 @@ class Viewer:
                     self.presentation.material, self.presentation.scenery,
                     self.presentation.drawing,
                     see_through=not stage.background[3],
+                    tracing=self.tracing(
+                        number, len(moments), live=image is None,
+                    ),
                 )
-                for placed, seen_from in moments
+                for number, (placed, seen_from) in enumerate(moments)
             ],
             straight=image is not None,
             axes=stage.axes if self.show_axes else None,
         )
+
+    def tracing(
+            self,
+            number: int,
+            moments: int,
+            *,
+            live: bool,
+    ) -> Tracing | None:
+        """
+        Tell what is spent on following the light of a picture.
+
+        Args:
+            number: The number of the moment of it.
+            moments: How many there are.
+            live: Whether it is a frame of the window, where only a few
+                samples are drawn at once, and none of what is moving.
+
+        Returns:
+            What the moment is given, nothing in real time.
+
+        """
+        quality = self.presentation.quality
+
+        if not live:
+            return share_paths(quality, poster.IMAGE_PATHS, number, moments)
+
+        if quality != POSTER or moments > 1:
+            return None
+
+        return Tracing(poster.WINDOW_PATHS, budget=poster.WINDOW_BUDGET)
 
     def frame(self, delta: float) -> None:
         """

@@ -10,7 +10,7 @@ float tone_of(float lit)
     // Multisampling sees no border inside a triangle: each one is
     // blended over the width of a pixel
     vec2 passed = clamp(
-        (lit - TONE_ENDS) / max(fwidth(lit), 1e-4) + 0.5, 0.0, 1.0
+        (lit - TONE_ENDS) / max(across(lit), 1e-4) + 0.5, 0.0, 1.0
     );
 
     return mix(mix(TONES.x, TONES.y, passed.x), TONES.z, passed.y);

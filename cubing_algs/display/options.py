@@ -450,7 +450,7 @@ OVERLAYS: dict[str, Overlay] = {
     'cycles': Overlay('cycles', CYCLES, HUES, 'Cycles', 'cycles'),
     'ergonomics': Overlay('ergonomics', ERGONOMICS, HEAT, 'Effort'),
 }
-QUALITIES: dict[str, str] = {'realtime': 'realtime'}
+QUALITIES: dict[str, str] = {'realtime': 'realtime', 'poster': 'poster'}
 FEELS: dict[str, Feel] = {
     'smooth': Feel('smooth', ease),
     'magnetic': Feel('magnetic', magnetic),
@@ -465,6 +465,7 @@ DEFAULT_SHAPE = SHAPES['cube']
 DEFAULT_SCENERY = SCENERIES['none']
 DEFAULT_DRAWING = DRAWINGS['photo']
 DEFAULT_OVERLAY = OVERLAYS['none']
+POSTER = QUALITIES['poster']
 DEFAULT_QUALITY = QUALITIES['realtime']
 DEFAULT_FEEL = FEELS['smooth']
 DEFAULT_CAMERA = CAMERAS['fixed']
@@ -501,9 +502,9 @@ class CubeOptions(TypedDict, total=False):
       stickers. ``frosted`` is a translucent plastic, ``metal`` anodized
       aluminium and ``clay`` dull and bare. ``glass`` shows the other
       side of the cube through the near one, slightly bent: a drawing of
-      glass, not a computation of it. ``hologram`` is made of light
-      alone, every side of every piece seen through the others, the holes
-      of a mask staying holes. ``neon`` is a cube of lit stickers in a
+      glass, which the ``poster`` quality computes. ``hologram`` is made
+      of light alone, every side of every piece seen through the others,
+      the holes of a mask staying holes. ``neon`` is a cube of lit stickers in a
       dark room, whatever the lighting. ``marble`` is veined and
       ``iridescent`` covered with a film of oil. ``lava`` glows through
       the cracks of a dark crust and ``galaxy`` holds a cloud of stars:
@@ -611,7 +612,25 @@ class FingerprintOptions(CubeOptions, total=False):
       ``blueprint``, which has no color. It costs nothing to draw.
       ``cubing_algs.display.gl.legend()`` gives the ramp and its bounds.
     - ``quality``: how the image is computed, a name of ``QUALITIES``.
-      ``realtime`` takes milliseconds.
+      ``realtime`` takes milliseconds. ``poster`` follows the light from
+      one bounce to the next: ``glass`` bends and dyes what is behind it,
+      a color spills on the ones next to it, the shadows are soft.
+      It takes seconds, and grows with the number of pixels: some 2 for
+      an image of 512 pixels, 4 in ``glass``, 15 for the same at 1024,
+      35 on a 7x7x7 and a minute or two once ``pillow`` or ``twisted``,
+      measured on integrated graphics, whose desktop stays usable
+      meanwhile. A driver new to it takes a second or two more. The same
+      picture comes out every time on the same machine.
+      Every frame of an animation is a poster, with an eighth of the
+      samples, hence some grain: on a scenery, 0.15 second each at
+      320 pixels and 0.25 in ``glass``, hence 4 and 8 seconds for four
+      moves. A GIF takes twice that, drawing them twice.
+      A window shows the real time as long as something moves, and lets
+      the poster take its place in a few seconds once nothing does; a
+      material living by itself, ``lava`` or ``galaxy``, always moves.
+      A ``drawing`` in flat tones has no light to follow, and is the same
+      in both. Glass with no scenery behind it is half transparent, and
+      shows the studio it stands in.
     """
 
     image_size: int

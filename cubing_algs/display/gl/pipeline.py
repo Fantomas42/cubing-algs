@@ -39,6 +39,8 @@ from cubing_algs.display.options import Scenery
 if TYPE_CHECKING:  # pragma: no cover
     import moderngl
 
+    from cubing_algs.display.gl.poster import Tracer
+
 # How a channel of light is stored: sixteen bits of floating point, which
 # hold a highlight many times brighter than white.
 LIGHT_TYPE = 'f2'
@@ -247,7 +249,7 @@ class Pipeline:
     kept for the next one: the size of a window hardly ever changes.
     ``limit`` is the most samples a pixel is given, whatever the look asks
     for: a window has a frame to draw before the next refresh, an image
-    has not.
+    has not. ``tracer`` is there once a picture was traced.
     """
 
     context: 'moderngl.Context'
@@ -260,6 +262,7 @@ class Pipeline:
     targets: dict[str, OffscreenTarget] = field(
         init=False, default_factory=dict[str, OffscreenTarget],
     )
+    tracer: 'Tracer | None' = field(init=False, default=None)
 
     @staticmethod
     def landing_samples(
@@ -398,6 +401,24 @@ class Pipeline:
 
         return target
 
+    def pass_of(self, name: str) -> 'moderngl.VertexArray':
+        """
+        Give a pass over the whole picture, built on its first use.
+
+        Args:
+            name: The name of its program.
+
+        Returns:
+            What draws it.
+
+        """
+        if name not in self.covers:
+            self.covers[name] = self.context.vertex_array(
+                build_program(self.context, name), [],
+            )
+
+        return self.covers[name]
+
     def cover(
             self,
             name: str,
@@ -419,12 +440,7 @@ class Pipeline:
         """
         import moderngl
 
-        if name not in self.covers:
-            self.covers[name] = self.context.vertex_array(
-                build_program(self.context, name), [],
-            )
-
-        cover = self.covers[name]
+        cover = self.pass_of(name)
         write_uniforms(cover.program, values)
 
         self.context.enable_only(
@@ -479,6 +495,9 @@ class Pipeline:
             cover.program.release()
             cover.release()
 
-        self.light = None
+        if self.tracer is not None:
+            self.tracer.release()
+
+        self.light = self.tracer = None
         self.targets.clear()
         self.covers.clear()

@@ -126,7 +126,7 @@ void adorn(inout Surface made, vec3 place, float facing)
             * (0.6 + 0.4 * sin(time * 3.0 + cloud * 40.0));
 
         // A star smaller than a pixel would blink at the least movement
-        star *= clamp(2.0 - 34.0 * length(fwidth(point)), 0.0, 1.0);
+        star *= clamp(2.0 - 34.0 * length(across(point)), 0.0, 1.0);
 
         made.glow = (
             color * pow(cloud, 2.4) * 2.1 + vec3(0.9, 0.95, 1.0) * star

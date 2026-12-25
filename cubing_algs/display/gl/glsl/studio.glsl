@@ -75,6 +75,18 @@ vec3 dome(vec3 world)
 }
 
 /*
+ * What is seen of the dome in a direction, by what gathers its light one
+ * ray at a time: together, the rays leaving a surface bring it ``dome()``.
+ */
+vec3 open_dome(vec3 world)
+{
+    vec3 direction = in_studio(world);
+
+    return vec3(0.58, 0.595, 0.63) + vec3(0.42, 0.4275, 0.435) * direction.y
+        + vec3(0.36, 0.45, 0.60) * pow(max(-direction.x, 0.0), 4.0);
+}
+
+/*
  * Light a point under the studio.
  *
  * ``color`` is linear, ``gloss`` the strength of the reflections and

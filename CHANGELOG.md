@@ -64,7 +64,10 @@ is described in [RELEASING.md](RELEASING.md).
   `cubing_algs.display.options`, for every method and subcommand drawing
   a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
   for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-  `quality` has a single value for now, the current rendering.
+- `quality='poster'` follows the light from one bounce to the next, in
+  every 3D output: true refraction in `glass`, colors spilling on one
+  another, soft shadows. An image takes seconds rather than milliseconds;
+  a window refines what it shows once nothing moves.
 - `overlay` paints an analysis of the moves on the stickers: `mobility`
   (how often each was carried), `impact` (how far it went), `cycles` (the
   cycle its piece belongs to) or `ergonomics` (the effort of the moves

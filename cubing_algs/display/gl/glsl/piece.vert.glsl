@@ -18,18 +18,6 @@ out vec3 v_place;
 out vec3 v_facing;
 out vec3 v_world;
 
-/*
- * Where a point of the cube at rest was when its piece was given its
- * pattern. Each axis of then is one of now, its number from 1 to 3, read
- * backwards when it is negative: a piece only ever makes quarter turns.
- */
-vec3 anchored(vec3 point)
-{
-    ivec3 axis = ivec3(abs(in_anchor) - 0.5);
-
-    return sign(in_anchor) * vec3(point[axis.x], point[axis.y], point[axis.z]);
-}
-
 void main()
 {
     v_colors_low = in_colors_low;
@@ -47,7 +35,7 @@ void main()
 
     v_local = in_position / cubie_half;
     v_facing = in_normal;
-    v_place = anchored(place + in_position);
+    v_place = anchored(in_anchor, place + in_position);
 
     vec4 position = stand();
     v_world = position.xyz;

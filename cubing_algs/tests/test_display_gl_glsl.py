@@ -13,7 +13,10 @@ from cubing_algs.display.gl.glsl import PROGRAMS
 from cubing_algs.display.gl.glsl import assemble
 from cubing_algs.display.gl.glsl import program_sources
 from cubing_algs.display.gl.glsl import read_chunk
+from cubing_algs.display.gl.poster import SUMS
+from cubing_algs.display.gl.poster import TABLES
 from cubing_algs.display.gl.scene import build_scene
+from cubing_algs.display.gl.staging import FADE_UNITS
 from cubing_algs.display.gl.staging import INK_UNITS
 from cubing_algs.display.gl.staging import TRACES
 from cubing_algs.display.gl.staging import TRAIL_UNITS
@@ -37,9 +40,16 @@ WRITTEN_ALONE = {
     'ground_shine', 'ground_spill', 'grounded', 'halo', 'lit', 'mapped',
     'mirroring', 'see_through', 'shadow_extent', 'shadow_projection',
     'opaque', 'shadow_reach', 'share', 'shining', 'straight', 'trail_share',
-    'veil',
+    'veil', 'bounces', 'box_count', 'faded_paths', 'glassy', 'lamplit',
+    'picture_size', 'sample_index',
     'view_projection', 'view_rays', 'world',
-} | UNITS.keys() | INK_UNITS.keys() | TRACES.keys() | TRAIL_UNITS.keys()
+} | {
+    name
+    for units in (
+        UNITS, INK_UNITS, TRACES, TRAIL_UNITS, FADE_UNITS, SUMS, TABLES,
+    )
+    for name in units
+}
 
 UNIFORM = re.compile(r'^uniform \w+ (\w+);', re.MULTILINE)
 

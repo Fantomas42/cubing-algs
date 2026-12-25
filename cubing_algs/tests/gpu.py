@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 from cubing_algs.display.gl import pipeline
+from cubing_algs.display.gl import poster
 from cubing_algs.display.gl.context import create_standalone_context
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -82,6 +83,8 @@ def shared_context() -> Generator[None]:
     """
     Draw every image on a single context, its programs compiled once.
 
+    A poster is given next to no sample.
+
     Yields:
         Nothing: whoever entered draws as usual.
 
@@ -92,6 +95,9 @@ def shared_context() -> Generator[None]:
         patches.callback(context.release)
         patches.enter_context(shared_programs(context))
         patches.enter_context(mock.patch.object(context, 'release'))
+        patches.enter_context(mock.patch.multiple(
+            poster, IMAGE_PATHS=2, FRAME_PATHS=1,
+        ))
 
         for door in DOORS:
             patches.enter_context(mock.patch(door, return_value=context))

@@ -36,6 +36,13 @@ from cubing_algs.display.gl.drawing import trace_scale
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.pipeline import is_staged
+from cubing_algs.display.gl.poster import BOUNCES
+from cubing_algs.display.gl.poster import FADED_PATHS
+from cubing_algs.display.gl.poster import LAYER_BOUNCES
+from cubing_algs.display.gl.poster import SUMS
+from cubing_algs.display.gl.poster import Tracer
+from cubing_algs.display.gl.poster import Tracing
+from cubing_algs.display.gl.poster import pack_tables
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scenery import Ground
 from cubing_algs.display.gl.scenery import dimmed_look
@@ -46,6 +53,7 @@ from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.uniforms import Framing
 from cubing_algs.display.gl.uniforms import is_light
 from cubing_algs.display.gl.uniforms import look_uniforms
+from cubing_algs.display.gl.uniforms import material_uniforms
 from cubing_algs.display.gl.uniforms import scene_uniforms
 from cubing_algs.display.options import DEFAULT_DRAWING
 from cubing_algs.display.options import DEFAULT_MATERIAL
@@ -113,6 +121,9 @@ GLOW = (256, 2.67)
 # Where the pass laying the trails reads what it is given.
 TRAIL_UNITS = {'picture': 0, 'ribbons': 1, 'glow': 2}
 
+# The same for the one having a poster take the place of a live picture.
+FADE_UNITS = {'before': 0, 'after': 1}
+
 # The same for the pass finishing a drawing, and what finds its edges.
 INK_UNITS = {'picture': 0, 'inks': 1}
 TRACES = {'traces': 0}
@@ -124,7 +135,8 @@ class Shot:
     Everything one picture shows, and where it is seen from.
 
     ``see_through`` lays it over a desktop: a ground is then its shadow
-    and its reflection alone.
+    and its reflection alone. ``tracing`` has its light followed from one
+    bounce to the next, which is what makes a poster of it.
     """
 
     scene: Scene
@@ -135,6 +147,42 @@ class Shot:
     scenery: Scenery = DEFAULT_SCENERY
     drawing: Drawing = DEFAULT_DRAWING
     see_through: bool = False
+    tracing: Tracing | None = None
+
+    @property
+    def traced(self) -> Tracing | None:
+        """
+        Tell what is spent on following the light of the picture.
+
+        Returns:
+            Nothing when there is no light to follow: flat tones are none,
+            and trails alone are no cube.
+
+        """
+        if self.drawing.flat or self.scene.hidden:
+            return None
+
+        return self.tracing
+
+    @property
+    def light(self) -> Look:
+        """
+        Tell the light truly falling on the cube.
+
+        Returns:
+            The look, as the drawing, the material and the scenery leave
+            it. The very same object every time.
+
+        """
+        look = self.look
+
+        if self.drawing.flat:
+            look = flat_look(look)
+
+        if (self.material.lit, self.scenery.key) != (1.0, 1.0):
+            look = dimmed_look(look, self.material, self.scenery)
+
+        return look
 
 
 def draw_calls(
@@ -207,13 +255,15 @@ def paint(
             they are shown.
 
     """
-    look = shot.look
+    look = shot.light
 
-    if shot.drawing.flat:
-        look = flat_look(look)
+    if tracing := shot.traced:
+        if tracing.budget:
+            refine(pipeline, renderer, shot, axes)
+        else:
+            follow(pipeline, renderer, shot, straight=straight, axes=axes)
 
-    if (shot.material.lit, shot.scenery.key) != (1.0, 1.0):
-        look = dimmed_look(look, shot.material, shot.scenery)
+        return
 
     def draw() -> None:
         """Draw the cube, and what goes along with it."""
@@ -237,12 +287,7 @@ def paint(
     landing = context.fbo
     viewport = context.viewport
     size = (viewport[2], viewport[3])
-    values: dict[str, object] = {
-        'straight': straight,
-        'halo': shot.material.halo,
-        'grounded': bool(shot.scenery.ground),
-        'see_through': shot.see_through,
-    }
+    values: dict[str, object] = {}
 
     try:
         if shot.scenery.ground:
@@ -265,18 +310,299 @@ def paint(
         'shining': shot.material.body == LIGHT,
     })
 
-    if shot.material.halo:
-        cube.texture.build_mipmaps()
-
-        for name, (height, width) in HALOS.items():
-            blur(pipeline, cube, name, height, width).texture.use(UNITS[name])
-
-    cube.texture.use(UNITS['picture'])
     renderer.places.use(UNITS['pieces'])
 
     landing.use()
     context.viewport = viewport
-    pipeline.cover('compose', values | UNITS, over=not straight)
+    compose(pipeline, shot, cube, values | UNITS, straight=straight)
+
+
+def compose(
+        pipeline: Pipeline,
+        shot: Shot,
+        cube: OffscreenTarget,
+        values: dict[str, object],
+        *,
+        straight: bool,
+) -> None:
+    """
+    Put what is around a cube around it, and land the whole of it.
+
+    Args:
+        pipeline: What the blurs of the halo are kept in.
+        shot: The picture being made.
+        cube: The cube alone, in the colors of a screen.
+        values: What the last pass is given of the ground.
+        straight: Whether the framebuffer in use is empty, and read back
+            as an image.
+
+    """
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+
+    if shot.material.halo:
+        cube.texture.build_mipmaps()
+
+        for halo, (height, width) in HALOS.items():
+            blur(pipeline, cube, halo, height, width).texture.use(UNITS[halo])
+
+        landing.use()
+        context.viewport = viewport
+
+    cube.texture.use(UNITS['picture'])
+    pipeline.cover(
+        'poster-compose' if shot.traced else 'compose',
+        values | {
+            'straight': straight,
+            'halo': shot.material.halo,
+            'grounded': bool(shot.scenery.ground),
+            'see_through': shot.see_through,
+        },
+        over=not straight,
+    )
+
+
+def follow(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shot: Shot,
+        *,
+        straight: bool,
+        axes: 'AxesRenderer | None',
+) -> None:
+    """
+    Make a picture whose light is followed, with the samples there are.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube, here the depth its axes go behind.
+        shot: The picture to make.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube, when they are shown.
+
+    """
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+    size = (viewport[2], viewport[3])
+    values = traced_values(renderer, shot, size)
+    tracing = shot.tracing or Tracing(0)
+    tracer = tracer_of(pipeline, shot.material)
+    key = traced_key(shot, size)
+
+    try:
+        if key != tracer.key or not tracing.budget:
+            tracer.begin(key, size, pack_tables(
+                shot.scene, shot.orientation.to_matrix(),
+            ), tracing)
+
+        tracer.add(values, tracing.budget)
+
+        cube = pipeline.aside('cube', size)
+        cube.use()
+        tracer.read()
+        pipeline.cover('poster-develop', values | SUMS)
+
+        if axes is not None:
+            lay_axes(pipeline, renderer, shot, axes, cube)
+    finally:
+        landing.use()
+        context.viewport = viewport
+
+    # A blur reads its picture where one of the sums is bound
+    compose(pipeline, shot, cube, values | UNITS | SUMS, straight=straight)
+
+
+def tracer_of(pipeline: Pipeline, material: Material) -> Tracer:
+    """
+    Give the tracer of a pipeline, set up on its first use.
+
+    Args:
+        pipeline: The passes.
+        material: What the pieces are made of, which tells the program.
+
+    Returns:
+        What adds up the samples of its pictures.
+
+    """
+    if pipeline.tracer is None:
+        pipeline.tracer = Tracer(pipeline)
+
+    if material.body == LIGHT:
+        program = 'poster-light'
+    elif material.pattern:
+        program = 'poster-patterned'
+    else:
+        program = 'poster-plain'
+
+    pipeline.tracer.warm(program)
+
+    return pipeline.tracer
+
+
+def traced_key(shot: Shot, size: tuple[int, int]) -> object:
+    """
+    Tell a picture whose light is followed from any other.
+
+    Args:
+        shot: The picture.
+        size: Its width and height, in pixels.
+
+    Returns:
+        What only is the same for a picture whose samples are the same.
+
+    """
+    return (
+        shot.scene, Framing.of(shot.camera, shot.orientation), shot.light,
+        shot.material, shot.scenery, shot.tracing, size,
+    )
+
+
+def refine(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shot: Shot,
+        axes: 'AxesRenderer | None',
+) -> None:
+    """
+    Make a picture of a window, whose light is followed once it is still.
+
+    What moves is drawn in real time. As soon as the same picture is asked
+    for again, its samples start coming in, a few at every frame, and take
+    the place of the one that was there.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube.
+        shot: The picture to make.
+        axes: What draws the axes of the cube, when they are shown.
+
+    """
+    tracer = tracer_of(pipeline, shot.material)
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+    size = (viewport[2], viewport[3])
+    traced = traced_key(shot, size)
+    key = (traced, axes is None)
+    live = replace(shot, tracing=None)
+
+    if traced == tracer.key and tracer.done >= FADED_PATHS:
+        follow(pipeline, renderer, shot, straight=False, axes=axes)
+        return
+
+    if key != tracer.watched:
+        tracer.watched, tracer.leaving = key, None
+        paint(pipeline, renderer, live, axes=axes)
+        return
+
+    before = pipeline.aside('before', size, min(
+        pipeline.limit, Pipeline.landing_samples(
+            shot.look, shot.material, shot.scenery, shot.drawing,
+        ),
+    ))
+    after = pipeline.aside('after', size)
+
+    try:
+        # Nothing moves: the picture leaving is drawn once
+        if key != tracer.leaving:
+            tracer.leaving = key
+            before.use()
+            paint(pipeline, renderer, live, axes=axes)
+            before.resolve()
+
+        after.use()
+        follow(pipeline, renderer, shot, straight=False, axes=axes)
+    finally:
+        landing.use()
+        context.viewport = viewport
+
+    tracer.read()
+    before.texture.use(FADE_UNITS['before'])
+    after.texture.use(FADE_UNITS['after'])
+    pipeline.cover(
+        'refine', FADE_UNITS | SUMS | {'faded_paths': float(FADED_PATHS)},
+        over=True,
+    )
+
+
+def traced_values(
+        renderer: 'Renderer',
+        shot: Shot,
+        size: tuple[int, int],
+) -> dict[str, object]:
+    """
+    Tell the passes of a poster all they are given of a picture.
+
+    Args:
+        renderer: What knows the core of a cube seen through.
+        shot: The picture.
+        size: Width and height of the picture, in pixels.
+
+    Returns:
+        The value of every uniform, the sums and the tables left out.
+
+    """
+    material, scene, scenery = shot.material, shot.scene, shot.scenery
+    look = shot.light
+    solid = material.body == SOLID
+    ground = Ground.under(scene, look, shot.orientation)
+    values = (
+        look_uniforms(look) | material_uniforms(material)
+        | scene_uniforms(scene)
+    )
+
+    if not solid:
+        values['core_radius'] = renderer.heart_radius
+
+    return values | {
+        'bounces': BOUNCES + LAYER_BOUNCES * max(scene.size - 3, 0),
+        'camera_position': shot.camera.position,
+        'floor_height': ground.height,
+        'glassy': material.body == GLASS,
+        'ground_color': ground_color(scenery),
+        'ground_shadow': material.shadow if solid else 1.0,
+        'ground_shine': scenery.shine * (material.shadow or 1.0),
+        'ground_spill': SPILL * material.halo,
+        'grounded': bool(scenery.ground),
+        'lamplit': not is_light(look, material),
+        'picture_size': size,
+        'shining': material.body == LIGHT,
+        'view_rays': view_rays(shot.camera),
+        'world': shot.orientation.to_matrix().values,
+    }
+
+
+def lay_axes(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shot: Shot,
+        axes: 'AxesRenderer',
+        cube: OffscreenTarget,
+) -> None:
+    """
+    Lay the axes of a cube over a picture of it made without them.
+
+    Args:
+        pipeline: What they are drawn in.
+        renderer: What draws the depth of the pieces they go behind.
+        shot: The picture.
+        axes: What draws them.
+        cube: The cube alone, in the colors of a screen.
+
+    """
+    light = pipeline.fit(cube.size, min(shot.look.samples, pipeline.limit))
+    light.use()
+    renderer.draw_hiding(
+        shot.scene, Framing.of(shot.camera, shot.orientation), shot.material,
+    )
+    axes.draw(shot.camera, shot.orientation)
+    light.resolve()
+    light.texture.use()
+    cube.framebuffer.use()
+    pipeline.cover('copy', {}, over=True)
 
 
 def expose(

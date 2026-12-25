@@ -31,6 +31,12 @@ edges are found by ``ink`` in what ``trace`` tells of the pieces, and one
 program per style, ``comic``, ``blueprint``, ``riso`` and ``pixel``, then
 finishes the picture.
 
+``poster-plain`` and ``poster-patterned`` follow the light from one bounce
+to the next through the same cube, a sample of every pixel at a time, and
+``poster-light`` goes straight through one made of light: ``poster-develop`` and
+``poster-compose`` then do for it what ``develop`` and ``compose`` do, and
+``refine`` has it take the place of the picture a window was showing.
+
 ``trail`` draws the ribbons an algorithm leaves, on their own, and
 ``lay-trails`` lays them over the finished picture.
 
@@ -71,72 +77,55 @@ class Shaders(NamedTuple):
     fragment: tuple[str, ...]
 
 
+# What every program painting a piece starts with.
+PIECE = ('cube', 'shape', 'stand', 'piece.vert')
+PAINT = ('cube', 'tones', 'carried', 'footprint', 'surface')
+
+# The same for the ones following the light, before and after the chunk
+# saying what is drawn in a material.
+FOLLOWED = ('cube', 'tones', 'told', 'surface')
+MET = ('shape', 'studio', 'chance', 'bodies', 'ground', 'follow')
+
 PROGRAMS: dict[str, Shaders] = {
     'cube': Shaders(('cube.vert',), ('lamp', 'cube.frag')),
     'piece-classic': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        ('cube', 'tones', 'surface', 'plain', 'lamp', 'piece_classic.frag'),
+        PIECE, (*PAINT, 'plain', 'lamp', 'piece_classic.frag'),
     ),
     'piece-studio': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        (
-            'cube', 'tones', 'surface', 'plain', 'shape', 'grid',
-            'studio', 'piece_studio.frag',
-        ),
+        PIECE,
+        (*PAINT, 'plain', 'shape', 'grid', 'studio', 'piece_studio.frag'),
     ),
     'patterned-classic': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        ('cube', 'tones', 'surface', 'pattern', 'lamp', 'piece_classic.frag'),
+        PIECE, (*PAINT, 'pattern', 'lamp', 'piece_classic.frag'),
     ),
     'patterned-studio': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        (
-            'cube', 'tones', 'surface', 'pattern', 'shape', 'grid',
-            'studio', 'piece_studio.frag',
-        ),
+        PIECE,
+        (*PAINT, 'pattern', 'shape', 'grid', 'studio', 'piece_studio.frag'),
     ),
-    'piece-flat': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        ('cube', 'tones', 'surface', 'plain', 'tint', 'piece_flat.frag'),
-    ),
+    'piece-flat': Shaders(PIECE, (*PAINT, 'plain', 'tint', 'piece_flat.frag')),
     'patterned-flat': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        ('cube', 'tones', 'surface', 'pattern', 'tint', 'piece_flat.frag'),
+        PIECE, (*PAINT, 'pattern', 'tint', 'piece_flat.frag'),
     ),
     'glass': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        (
-            'cube', 'tones', 'surface', 'plain', 'studio', 'tint',
-            'glass.frag',
-        ),
+        PIECE, (*PAINT, 'plain', 'studio', 'tint', 'glass.frag'),
     ),
     'glass-far': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        (
-            'cube', 'tones', 'surface', 'plain', 'studio', 'tint', 'wire',
-            'glass_far.frag',
-        ),
+        PIECE, (*PAINT, 'plain', 'studio', 'tint', 'wire', 'glass_far.frag'),
     ),
     'hologram': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
+        PIECE,
         (
-            'cube', 'tones', 'surface', 'plain', 'mirror', 'hologram',
-            'wire', 'hologram.frag',
+            *PAINT, 'plain', 'wire', 'shine', 'side', 'mirror', 'hologram',
+            'hologram.frag',
         ),
     ),
     'mirror-piece': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        (
-            'cube', 'tones', 'surface', 'plain', 'studio', 'tint', 'mirror',
-            'mirror.frag',
-        ),
+        PIECE,
+        (*PAINT, 'plain', 'studio', 'tint', 'mirror', 'mirror.frag'),
     ),
     'mirror-patterned': Shaders(
-        ('cube', 'shape', 'stand', 'piece.vert'),
-        (
-            'cube', 'tones', 'surface', 'pattern', 'studio', 'tint',
-            'mirror', 'mirror.frag',
-        ),
+        PIECE,
+        (*PAINT, 'pattern', 'studio', 'tint', 'mirror', 'mirror.frag'),
     ),
     'depth': Shaders(
         ('cube', 'shape', 'stand', 'depth.vert'), ('depth.frag',),
@@ -149,14 +138,19 @@ PROGRAMS: dict[str, Shaders] = {
         ('core.vert',),
         ('cube', 'shape', 'grid', 'tones', 'studio', 'core_studio.frag'),
     ),
-    'core-flat': Shaders(('core.vert',), ('tones', 'tint', 'core_flat.frag')),
+    'core-flat': Shaders(
+        ('core.vert',), ('tones', 'footprint', 'tint', 'core_flat.frag'),
+    ),
     'core-hologram': Shaders(
         ('core.vert',),
-        ('cube', 'tones', 'mirror', 'hologram', 'core_hologram.frag'),
+        (
+            'cube', 'tones', 'shine', 'mirror', 'hologram',
+            'core_hologram.frag',
+        ),
     ),
     'core-mirror': Shaders(
         ('core.vert',),
-        ('tones', 'studio', 'tint', 'mirror', 'core_mirror.frag'),
+        ('tones', 'studio', 'footprint', 'tint', 'mirror', 'core_mirror.frag'),
     ),
     'core-shadow': Shaders(('core.vert',), ('shadow.frag',)),
     'trace': Shaders(
@@ -171,8 +165,32 @@ PROGRAMS: dict[str, Shaders] = {
     'blur': Shaders(('screen.vert',), ('blur.frag',)),
     'compose': Shaders(
         ('screen.vert',),
-        ('cube', 'shape', 'grid', 'tones', 'tint', 'ground', 'compose.frag'),
+        (
+            'cube', 'shape', 'grid', 'tones', 'footprint', 'tint', 'ground',
+            'cast', 'compose.frag',
+        ),
     ),
+    'poster-plain': Shaders(
+        ('screen.vert',), (*FOLLOWED, 'plain', *MET, 'poster.frag'),
+    ),
+    'poster-patterned': Shaders(
+        ('screen.vert',), (*FOLLOWED, 'pattern', *MET, 'poster.frag'),
+    ),
+    'poster-light': Shaders(
+        ('screen.vert',),
+        (
+            *FOLLOWED, 'plain', *MET, 'wire', 'shine', 'side',
+            'poster_light.frag',
+        ),
+    ),
+    'poster-develop': Shaders(
+        ('screen.vert',), ('tones', 'poster_develop.frag'),
+    ),
+    'poster-compose': Shaders(
+        ('screen.vert',),
+        ('tones', 'ground', 'poster_ground', 'compose.frag'),
+    ),
+    'refine': Shaders(('screen.vert',), ('refine.frag',)),
     'ink': Shaders(('screen.vert',), ('ink.frag',)),
     'comic': Shaders(('screen.vert',), ('drawing', 'comic.frag')),
     'blueprint': Shaders(('screen.vert',), ('drawing', 'blueprint.frag')),
