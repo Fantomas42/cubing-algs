@@ -88,7 +88,7 @@ class TestDeclarations(unittest.TestCase):
     def test_the_help_lists_the_values(self) -> None:
         """Test that a value added to a registry is in the help."""
         with mock.patch.dict(MATERIALS, {'gold': Material('gold')}):
-            self.assertIn('stickers, gold', OPTIONS['material'].help)
+            self.assertIn('marble, gold', OPTIONS['material'].help)
 
         self.assertNotIn('gold', OPTIONS['material'].help)
         self.assertEqual(OPTIONS['mask'].help, 'Display mask')

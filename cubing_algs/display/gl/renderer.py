@@ -61,11 +61,16 @@ from cubing_algs.display.gl.scene import MODEL_ATTRIBUTES
 from cubing_algs.display.gl.scene import MODEL_FORMAT
 from cubing_algs.display.gl.scene import PLACELESS_ATTRIBUTES
 from cubing_algs.display.gl.scene import PLACELESS_FORMAT
+from cubing_algs.display.gl.scene import PLAIN_ATTRIBUTES
+from cubing_algs.display.gl.scene import PLAIN_FORMAT
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.look import CLASSIC
+from cubing_algs.display.look import STUDIO
 from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import PATTERNS
 from cubing_algs.display.options import Material
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -84,9 +89,18 @@ CHAMFERED = 'cube'
 # Name of the program writing the depth of the pieces and nothing else.
 DEPTH = 'depth'
 
+# The programs painting the pieces, by whether something is drawn in
+# their material: one for each lighting.
+PLAIN = 'piece'
+PATTERNED = 'patterned'
+
 # What the programs drawing the pieces read of the vertex buffer, and of
-# the instance one: the painting ones by default.
+# the instance one: the plain painting ones by default.
 PAINTED_LAYOUT = (
+    (FACELESS_FORMAT, *FACELESS_ATTRIBUTES),
+    (PLAIN_FORMAT, *PLAIN_ATTRIBUTES),
+)
+PATTERNED_LAYOUT = (
     (FACELESS_FORMAT, *FACELESS_ATTRIBUTES),
     (INSTANCE_FORMAT, *INSTANCE_ATTRIBUTES),
 )
@@ -99,11 +113,16 @@ LAYOUTS = {
         (POSITION_FORMAT, *POSITION_ATTRIBUTES),
         (MODEL_FORMAT, *MODEL_ATTRIBUTES),
     ),
+    f'{ PATTERNED }-{ CLASSIC }': PATTERNED_LAYOUT,
+    f'{ PATTERNED }-{ STUDIO }': PATTERNED_LAYOUT,
 }
 
 # Terms of a look which are no uniform of a shader: what is built from
 # them, or nothing at all.
 UNLIT = frozenset({'shading', 'light_direction', 'samples'})
+
+# The same for a material.
+UNPAINTED = frozenset({'name', 'pattern'})
 
 
 def uniform(program: 'moderngl.Program', name: str) -> 'moderngl.Uniform':
@@ -181,8 +200,8 @@ def material_uniforms(material: Material) -> dict[str, object]:
     return {
         f'material_{ term.name }': getattr(material, term.name)
         for term in fields(material)
-        if term.name != 'name'
-    }
+        if term.name not in UNPAINTED
+    } | {'material_pattern': PATTERNS.index(material.pattern)}
 
 
 def scene_uniforms(scene: Scene) -> dict[str, object]:
@@ -202,6 +221,7 @@ def scene_uniforms(scene: Scene) -> dict[str, object]:
 
     return {
         'plastic_color': scene.plastic,
+        'scene_time': scene.time,
         'cubie_half': geometry.half,
         'cubie_rounding': geometry.rounding,
         'grid_size': float(geometry.size),
@@ -502,7 +522,8 @@ class Renderer:
 
         The chamfered mesh carries stickers of its own, which the classic
         lighting reads off it. Everything else is painted by the shader,
-        on whichever mesh the renderer holds.
+        on whichever mesh the renderer holds, by a program of its own
+        when something is drawn in the material.
 
         Args:
             look: How the light falls on the cube.
@@ -512,6 +533,9 @@ class Renderer:
             The name of the program.
 
         """
+        if material.pattern:
+            return f'{ PATTERNED }-{ look.shading }'
+
         if (
                 material.printed
                 and not look.is_studio
@@ -519,7 +543,7 @@ class Renderer:
         ):
             return CHAMFERED
 
-        return f'piece-{ look.shading }'
+        return f'{ PLAIN }-{ look.shading }'
 
     def brush(self, name: str) -> Brush:
         """
@@ -580,10 +604,11 @@ class Renderer:
         on the processor.
 
         Compared by identity, which is exactly the question being asked
-        - is this the scene already on the GPU? A ``Scene`` is frozen, so
-        the one that was not replaced cannot have changed, and an effect
-        describing a picture of its own through ``replace()`` hands over
-        a new one, which is uploaded as it must be.
+        - are these the pieces already on the GPU? They are frozen, so
+        the ones that were not replaced cannot have changed, and an
+        effect moving some through ``replace()`` hands over new ones,
+        which are uploaded as they must be. The pieces and not the scene,
+        which is another one at every frame when its material lives.
 
         The places left empty go with them, which only a mask changes.
 
@@ -591,7 +616,10 @@ class Renderer:
             scene: The cube to draw.
 
         """
-        if scene is self.uploaded:
+        if (
+                self.uploaded is not None
+                and scene.instances is self.uploaded.instances
+        ):
             return
 
         packed = scene.pack_instances(self.uploaded, self.packed)

@@ -14,6 +14,7 @@ from cubing_algs.display.gl.scene import FACE_LAYOUTS
 from cubing_algs.display.gl.scene import INSTANCE_SIZE
 from cubing_algs.display.gl.scene import PLASTIC_KEY
 from cubing_algs.display.gl.scene import SIDE_NUMBER
+from cubing_algs.display.gl.scene import UNTURNED
 from cubing_algs.display.gl.scene import CubieInstance
 from cubing_algs.display.gl.scene import axis_direction
 from cubing_algs.display.gl.scene import build_color
@@ -449,13 +450,15 @@ class TestPackPiece(unittest.TestCase):
             for index in range(SIDE_NUMBER)
         )
 
-        values = struct.unpack('<21f', pack_piece(colors, 0, 1, 2))
+        values = struct.unpack(
+            '<24f', pack_piece(colors, (0, 1, 2), (3, 2, -1)),
+        )
 
         self.assertEqual(
             values,
             (
                 *(channel for color in colors for channel in color),
-                0.0, 1.0, 2.0,
+                0.0, 1.0, 2.0, 3.0, 2.0, -1.0,
             ),
         )
 
@@ -463,10 +466,12 @@ class TestPackPiece(unittest.TestCase):
         """Test that a piece keeping its colors keeps its bytes."""
         colors = tuple((0.5, 0.25, 0.125) for _ in range(SIDE_NUMBER))
 
-        packed = pack_piece(colors, 0, 0, 0)
+        place = (0, 0, 0)
+        packed = pack_piece(colors, place, UNTURNED)
 
-        self.assertIs(pack_piece(tuple(colors), 0, 0, 0), packed)
-        self.assertNotEqual(pack_piece(colors, 0, 0, 1), packed)
+        self.assertIs(pack_piece(tuple(colors), place, UNTURNED), packed)
+        self.assertNotEqual(pack_piece(colors, (0, 0, 1), UNTURNED), packed)
+        self.assertNotEqual(pack_piece(colors, place, (1, 3, -2)), packed)
 
 
 class TestScenePlaces(unittest.TestCase):
@@ -542,18 +547,20 @@ class TestCubieInstance(unittest.TestCase):
             cubie=Cubie(0, 1, 2, ORIGIN),
             model=Mat4.translation(Vec3(1.0, 2.0, 3.0)),
             colors=tuple((0.5, 0.25, 0.125) for _ in range(SIDE_NUMBER)),
+            anchor=(3, 2, -1),
         )
 
         packed = instance.pack()
 
         self.assertEqual(len(packed), INSTANCE_SIZE)
 
-        values = struct.unpack('<37f', packed)
+        values = struct.unpack('<40f', packed)
 
         self.assertEqual(values[:16], tuple(instance.model.values))
         self.assertEqual(values[16:19], (0.5, 0.25, 0.125))
         self.assertEqual(values[31:34], (0.5, 0.25, 0.125))
-        self.assertEqual(values[34:], (0.0, 1.0, 2.0))
+        self.assertEqual(values[34:37], (0.0, 1.0, 2.0))
+        self.assertEqual(values[37:], (3.0, 2.0, -1.0))
 
 
 class TestBuildScene(unittest.TestCase):

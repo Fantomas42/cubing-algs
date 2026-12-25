@@ -147,7 +147,8 @@ class TestStudioColors(StudioTestCase):
 
     def test_a_facelet_keeps_the_hue_of_its_color(self) -> None:
         """Test that white, red and green are still what they are."""
-        for material in MATERIALS.values():
+        for name in ('stickerless', 'stickers', 'frosted'):
+            material = MATERIALS[name]
             pixels = self.draw(replace(PLAIN, material=material))
             white = pixel_at(pixels, TOP)
             red = pixel_at(pixels, RIGHT)

@@ -142,8 +142,9 @@ class Presentation:
         Build the pieces of a cube of a given size.
 
         Printed stickers under the classic lighting are a mesh of their
-        own, their edges cut. Everything else is drawn on rounded edges,
-        the ones a studio has something to be reflected in.
+        own, their edges cut, unless something is drawn in them.
+        Everything else is drawn on rounded edges, the ones a studio has
+        something to be reflected in.
 
         Args:
             size: Size of the cube.
@@ -154,7 +155,11 @@ class Presentation:
         """
         return build_cube_geometry(
             size,
-            rounded=self.look.is_studio or not self.material.printed,
+            rounded=(
+                self.look.is_studio
+                or not self.material.printed
+                or bool(self.material.pattern)
+            ),
         )
 
     def camera(self, radius: float) -> OrbitCamera:

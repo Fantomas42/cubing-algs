@@ -79,10 +79,12 @@ vec3 dome(vec3 world)
  *
  * ``color`` is linear, ``gloss`` the strength of the reflections and
  * ``rim`` the light its outline catches, tinted by its own color.
+ * ``scatter`` is the share of the light wandering inside the material
+ * before it leaves it, which no shadow stops.
  */
 vec3 studio(
     vec3 color, float roughness, float metalness, float gloss, float rim,
-    vec3 normal, vec3 view, Exposed exposed
+    float scatter, vec3 normal, vec3 view, Exposed exposed
 )
 {
     float facing = max(dot(normal, view), 0.0);
@@ -91,6 +93,16 @@ vec3 studio(
     vec3 diffuse = (dome(normal) * ambient + rim) * sky
         + vec3(1.02, 1.0, 0.96) * key_strength
         * max(dot(normal, light_direction), 0.0) * exposed.light;
+
+    if (scatter > 0.0) {
+        float wrapped = max((dot(normal, light_direction) + 0.6) / 1.6, 0.0);
+        vec3 wandering = vec3(
+            0.55 * ambient + 0.88 * key_strength * wrapped
+            + 0.5 * pow(1.0 - facing, 2.0)
+        );
+
+        diffuse = mix(diffuse, wandering, scatter);
+    }
 
     // Schlick: whatever the material, a grazing look sees a mirror
     vec3 base = mix(vec3(0.04), color, metalness);

@@ -48,7 +48,8 @@ void main()
     f_color = vec4(
         studio(
             to_linear(core_color), roughness, core_metalness,
-            core_specular_strength / PLAIN_STRENGTH, rim, normal, view, exposed
+            core_specular_strength / PLAIN_STRENGTH, rim, 0.0,
+            normal, view, exposed
         ),
         1.0
     );

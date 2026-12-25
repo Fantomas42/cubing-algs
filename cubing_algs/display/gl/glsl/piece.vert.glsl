@@ -12,6 +12,7 @@ in mat4 in_model;
 in mat3 in_colors_low;
 in mat3 in_colors_high;
 in vec3 in_cell;
+in vec3 in_anchor;
 
 flat out mat3 v_colors_low;
 flat out mat3 v_colors_high;
@@ -19,10 +20,23 @@ flat out mat3 v_frame;
 flat out vec3 v_cell;
 flat out float v_apart;
 out vec3 v_local;
+out vec3 v_place;
 out vec3 v_facing;
 out vec3 v_world;
 
 invariant gl_Position;
+
+/*
+ * Where a point of the cube at rest was when its piece was given its
+ * pattern. Each axis of then is one of now, its number from 1 to 3, read
+ * backwards when it is negative: a piece only ever makes quarter turns.
+ */
+vec3 anchored(vec3 point)
+{
+    ivec3 axis = ivec3(abs(in_anchor) - 0.5);
+
+    return sign(in_anchor) * vec3(point[axis.x], point[axis.y], point[axis.z]);
+}
 
 void main()
 {
@@ -41,6 +55,7 @@ void main()
 
     v_local = in_position / cubie_half;
     v_facing = in_normal;
+    v_place = anchored(home + in_position);
 
     vec4 position = model * vec4(in_position, 1.0);
     v_world = position.xyz;

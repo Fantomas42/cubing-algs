@@ -62,6 +62,11 @@ is described in [RELEASING.md](RELEASING.md).
 - `material='stickerless'`, plastic colored in the mass, beside
   `'stickers'`; both work under both lightings. A `Material` says
   `printed`, `roughness`, `metalness` and `coat`.
+- Seven more materials: `frosted`, `metal`, `clay`, `marble`,
+  `iridescent`, `lava` and `galaxy`, for every 3D output and under both
+  lightings. A pattern goes with its piece when a layer turns, and `lava`
+  and `galaxy` change with time, in a window at rest too. A `Material`
+  also says `scatter`, `tint`, `tinted`, `pattern`, `glow` and `flow`.
 - Palette `studio`, saturated colors made for the studio lighting, for
   every output taking a palette.
 - `Algorithm.render()`, `.view()` and `.animate()` take a `mask`, which

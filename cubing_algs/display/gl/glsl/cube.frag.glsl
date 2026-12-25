@@ -12,7 +12,8 @@ void main()
 {
     f_color = vec4(
         lamp(
-            v_color, v_face > -1, float(v_face), v_local,
+            v_color, v_face > -1, float(v_face),
+            vec2(specular_strength, specular_power), v_local,
             normalize(v_normal), normalize(camera_position - v_world)
         ),
         1.0

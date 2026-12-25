@@ -945,6 +945,15 @@ cube.render(material='stickers')                        # Stickers in the studio
 cube.render(palette='default')                          # The former colors
 ```
 
+The pieces can be made of something else: `frosted`, `metal`, `clay`, `marble`,
+`iridescent`, `lava` or `galaxy`. A vein or a crack stays on the piece it is on
+when a layer turns, and the last two live even on a cube at rest:
+
+```python
+cube.view(material='lava')
+algo.animate('marble.gif', material='marble')
+```
+
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for
 `.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
 

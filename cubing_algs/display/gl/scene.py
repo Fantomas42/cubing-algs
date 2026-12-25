@@ -46,6 +46,16 @@ if TYPE_CHECKING:  # pragma: no cover
 # A color of the scene, as three channels running from 0 to 1.
 type Color = tuple[float, float, float]
 
+# Where the axes of a piece were when its pattern was carved in it: one
+# number per axis of that moment, naming the axis of the cube it now lies
+# along, from 1 to 3, negative when it points the other way. A piece only
+# ever makes quarter turns, so this says how it has turned, exactly and
+# however many moves were played.
+type Anchor = tuple[int, int, int]
+
+# The anchor of a piece that never turned.
+UNTURNED: Anchor = (1, 2, 3)
+
 # Number of sides of a cubie, one color each.
 SIDE_NUMBER = len(FACE_BASES)
 
@@ -64,22 +74,27 @@ MASK_HIDDEN = '3'
 
 # Layout of an instance in the buffer, as moderngl reads it: model
 # matrix, then the six colors as two mat3, three colors per matrix, then
-# the place of the piece on the grid. GLSL 3.30 forbids an array of
-# vertex inputs; a matrix is the portable way to hand several vectors
-# over in one attribute.
-INSTANCE_FORMAT = '16f 9f 9f 3f/i'
+# the place of the piece on the grid, then the anchor of its pattern.
+# GLSL 3.30 forbids an array of vertex inputs; a matrix is the portable
+# way to hand several vectors over in one attribute.
+INSTANCE_FORMAT = '16f 9f 9f 3f 3f/i'
 INSTANCE_ATTRIBUTES = (
-    'in_model', 'in_colors_low', 'in_colors_high', 'in_cell',
+    'in_model', 'in_colors_low', 'in_colors_high', 'in_cell', 'in_anchor',
 )
-INSTANCE_PACKING = f'<{ SIDE_NUMBER * 3 + 3 }f'
+INSTANCE_PACKING = f'<{ SIDE_NUMBER * 3 + 6 }f'
+
+# The same buffer, for a material nothing is drawn in: a compiler drops
+# the anchor of a pattern there is none of.
+PLAIN_FORMAT = '16f 9f 9f 3f 12x/i'
+PLAIN_ATTRIBUTES = INSTANCE_ATTRIBUTES[:-1]
 
 # The same buffer, as read by the program of the chamfered cube, which
 # has no use for the place of a piece.
-PLACELESS_FORMAT = '16f 9f 9f 12x/i'
-PLACELESS_ATTRIBUTES = INSTANCE_ATTRIBUTES[:-1]
+PLACELESS_FORMAT = '16f 9f 9f 24x/i'
+PLACELESS_ATTRIBUTES = INSTANCE_ATTRIBUTES[:-2]
 
 # The same buffer again, for what asks where a piece stands and no more.
-MODEL_FORMAT = '16f 84x/i'
+MODEL_FORMAT = '16f 96x/i'
 MODEL_ATTRIBUTES = INSTANCE_ATTRIBUTES[:1]
 
 # Size of one instance in the buffer.
@@ -389,13 +404,17 @@ def cubie_colors(
 
 
 @lru_cache(maxsize=PIECE_PACKING_CACHE)
-def pack_piece(colors: tuple[Color, ...], x: int, y: int, z: int) -> bytes:
+def pack_piece(
+        colors: tuple[Color, ...],
+        place: tuple[int, int, int],
+        anchor: Anchor,
+) -> bytes:
     """
-    Serialize the six colors of a cubie and its place, once for each.
+    Serialize what a cubie carries beside its matrix, once for each.
 
     A turning layer hands over a new instance on every frame, of the
     same piece, hence of the same colors: what moves is the model
-    matrix, and packing eighteen floats behind it again was half of
+    matrix, and packing two dozen floats behind it again was half of
     what an animated frame spent on the processor. Keyed by the colors
     themselves rather than by the instance carrying them, so nothing
     can go stale.
@@ -403,18 +422,18 @@ def pack_piece(colors: tuple[Color, ...], x: int, y: int, z: int) -> bytes:
     Args:
         colors: The six colors of a cubie, in the order of
             ``FACE_ORDER``.
-        x: Index of the cubie on the grid along the X axis.
-        y: Index of the cubie along the Y axis.
-        z: Index of the cubie along the Z axis.
+        place: The three indices of the cubie on the grid.
+        anchor: How the cubie has turned since its pattern was carved.
 
     Returns:
-        The colors and the place, laid out as ``INSTANCE_PACKING``
-        describes them.
+        The colors, the place and the anchor, laid out as
+        ``INSTANCE_PACKING`` describes them.
 
     """
     return struct.pack(
         INSTANCE_PACKING,
-        *(channel for color in colors for channel in color), x, y, z,
+        *(channel for color in colors for channel in color),
+        *place, *anchor,
     )
 
 
@@ -435,11 +454,17 @@ class Turning(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class CubieInstance:
-    """One cubie of the scene: where it stands, and how it is colored."""
+    """
+    One cubie of the scene: where it stands, and how it is colored.
+
+    ``anchor`` says how it has turned since the pattern of its material
+    was carved in it, a cube at rest being the default.
+    """
 
     cubie: Cubie
     model: Mat4
     colors: tuple[Color, ...]
+    anchor: Anchor = UNTURNED
 
     def pack(self) -> bytes:
         """
@@ -452,7 +477,7 @@ class CubieInstance:
         cubie = self.cubie
 
         return self.model.pack() + pack_piece(
-            self.colors, cubie.x, cubie.y, cubie.z,
+            self.colors, (cubie.x, cubie.y, cubie.z), self.anchor,
         )
 
 
@@ -464,12 +489,16 @@ class Scene:
     Everything a backend needs is here, and nothing else: the geometry
     holds the mesh uploaded once, the instances hold what changes from
     one cubie, one state or one mask to the next.
+
+    ``time`` is how long the cube has been there, in seconds, which only
+    a material changing by itself is drawn from.
     """
 
     geometry: CubeGeometry
     instances: tuple[CubieInstance, ...]
     plastic: Color
     turning: Turning | None = None
+    time: float = 0.0
 
     # The very same cube with no piece in it, built once and handed
     # back as itself afterwards. A renderer skips the upload of a scene
@@ -525,6 +554,25 @@ class Scene:
             return self
 
         return replace(self, instances=placed)
+
+    def anchored(self, anchors: Mapping[Cubie, Anchor]) -> 'Scene':
+        """
+        Tell how every piece has turned since its pattern was carved.
+
+        Args:
+            anchors: The anchor of the piece standing at each place.
+
+        Returns:
+            The same cube, its patterns turned along with its pieces.
+
+        """
+        return replace(self, instances=tuple([
+            CubieInstance(
+                instance.cubie, instance.model, instance.colors,
+                anchors[instance.cubie],
+            )
+            for instance in self.instances
+        ]))
 
     def emptied(self) -> 'Scene':
         """
@@ -661,6 +709,7 @@ class Scene:
             else instance.model.pack() + kept[MODEL_SIZE:]
             if instance.colors is known.colors
             and instance.cubie is known.cubie
+            and instance.anchor is known.anchor
             else instance.pack()
             for instance, known, kept in zip(
                 self.instances, previous.instances, packed, strict=True,

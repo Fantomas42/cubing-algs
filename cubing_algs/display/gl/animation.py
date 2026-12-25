@@ -27,7 +27,9 @@ move into the queue as it arrives.
 from collections import deque
 from collections.abc import Iterable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import replace
 from operator import is_
 from typing import TYPE_CHECKING
 
@@ -45,6 +47,8 @@ from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import Cubie
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Presentation
+from cubing_algs.display.gl.scene import UNTURNED
+from cubing_algs.display.gl.scene import Anchor
 from cubing_algs.display.gl.scene import CubieInstance
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import Turning
@@ -136,6 +140,71 @@ class Turn:
 
         """
         return ROTATION_BUILDERS[self.axis](self.angle * progress)
+
+    @property
+    def quarters(self) -> int:
+        """
+        Count the quarter turns of the move, the way its axis goes.
+
+        Returns:
+            Their number, from 1 to 3, a turn the other way being three
+            of them.
+
+        """
+        return round(self.angle / QUARTER_TURN) % 4
+
+
+def turned_anchors(
+        anchors: Mapping[Cubie, Anchor],
+        turn: Turn,
+        size: int,
+) -> dict[Cubie, Anchor]:
+    """
+    Follow the pieces a move carries, and how they turned with it.
+
+    What lets a pattern go with its piece: once a move has landed the
+    cube is built again from its colors alone, which say nothing of the
+    piece that came to a place, nor of how it lies there - a center that
+    turned on itself least of all.
+
+    Args:
+        anchors: The anchor of the piece standing at each place.
+        turn: The rotation the move applied.
+        size: Size of the cube.
+
+    Returns:
+        The anchors once the move has landed.
+
+    """
+    places = {cubie[:3]: cubie for cubie in anchors}
+    first, second = (turn.axis + 1) % 3, (turn.axis + 2) % 3
+
+    # Where a quarter turn takes each axis, and each way along it
+    taken = {
+        turn.axis + 1: turn.axis + 1,
+        first + 1: second + 1,
+        second + 1: -first - 1,
+    }
+    taken |= {-axis: -reached for axis, reached in taken.items()}
+
+    moved = dict(anchors)
+
+    for cubie, held in anchors.items():
+        if not turn.carries(cubie):
+            continue
+
+        place = [cubie.x, cubie.y, cubie.z]
+        x, y, z = held
+
+        for _ in range(turn.quarters):
+            place[first], place[second] = (
+                size - 1 - place[second], place[first],
+            )
+            x, y, z = taken[x], taken[y], taken[z]
+
+        moved[places[place[0], place[1], place[2]]] = (x, y, z)
+
+    return moved
 
 
 def turn_coordinates(move: Move, size: int) -> frozenset[int]:
@@ -233,6 +302,7 @@ def turned_scene(scene: Scene, turn: Turn, progress: float) -> Scene:
     placed = tuple([
         CubieInstance(
             instance.cubie, rotation @ instance.model, instance.colors,
+            instance.anchor,
         )
         if instance.cubie[axis] in layers
         else instance
@@ -250,7 +320,7 @@ def turned_scene(scene: Scene, turn: Turn, progress: float) -> Scene:
         angle=turn.angle * progress,
     )
 
-    return Scene(scene.geometry, placed, scene.plastic, turning)
+    return Scene(scene.geometry, placed, scene.plastic, turning, scene.time)
 
 
 class Animation:
@@ -329,6 +399,10 @@ class Animation:
         self.move: Move | None = None
         self.date: float | None = None
 
+        # How the piece at each place has turned, for its pattern to follow
+        self.anchors: dict[Cubie, Anchor] = dict.fromkeys(
+            self.geometry.cubies, UNTURNED,
+        )
         self.resting = self.build_scene()
 
         self.extend(moves)
@@ -339,15 +413,21 @@ class Animation:
         Build the scene of the cube as it stands right now.
 
         Returns:
-            The scene of the current state of the cube.
+            The scene of the current state of the cube, its patterns
+            where the moves have taken them.
 
         """
-        return build_scene(
+        scene = build_scene(
             self.cube,
             self.presentation.colors,
             self.geometry,
             mask=self.mask,
         )
+
+        if not self.presentation.material.pattern:
+            return scene
+
+        return scene.anchored(self.anchors)
 
     @property
     def following(self) -> float | None:
@@ -542,21 +622,26 @@ class Animation:
         A move waiting behind a pause is loaded before its turn comes,
         with a negative elapsed time: the very same resting scene is
         handed back frame after frame, which is what the instance cache
-        of the renderer reads.
+        of the renderer reads. A material changing by itself is another
+        picture at every moment, hence another scene, holding the very
+        same pieces.
 
         Returns:
             The cube, the layers of the move under way turned as far as
             they have gone.
 
         """
-        if self.turn is None or self.elapsed <= 0.0:
-            return self.resting
+        scene = self.resting
 
-        return turned_scene(
-            self.resting,
-            self.turn,
-            ease(self.elapsed / self.step),
-        )
+        if self.turn is not None and self.elapsed > 0.0:
+            scene = turned_scene(
+                scene, self.turn, ease(self.elapsed / self.step),
+            )
+
+        if self.presentation.material.flow:
+            return replace(scene, time=self.clock)
+
+        return scene
 
     def land(self, move: Move) -> None:
         """
@@ -572,6 +657,11 @@ class Animation:
         """
         self.cube.rotate(move)
         self.end = self.clock - self.elapsed
+
+        if self.turn is not None and self.presentation.material.pattern:
+            self.anchors = turned_anchors(
+                self.anchors, self.turn, self.cube.size,
+            )
 
         self.resting = self.build_scene()
         self.load()

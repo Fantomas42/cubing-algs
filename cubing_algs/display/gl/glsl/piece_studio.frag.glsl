@@ -2,10 +2,12 @@ uniform vec3 camera_position;
 uniform float rim_strength;
 uniform float rim_power;
 uniform float specular_strength;
+uniform float material_scatter;
 
 flat in mat3 v_frame;
 flat in float v_apart;
 in vec3 v_local;
+in vec3 v_place;
 in vec3 v_facing;
 in vec3 v_world;
 
@@ -16,7 +18,9 @@ void main()
     vec3 view = normalize(camera_position - v_world);
     vec3 facing = normalize(v_facing);
     vec3 normal = normalize(v_frame * facing);
-    Surface made = surface(v_local);
+    Surface made = surface(
+        v_local, v_place, max(dot(normal, view), 0.0)
+    );
 
     // What hides the light is looked for where the piece belongs, in the
     // frame of its own layers: directions go back there with it.
@@ -76,8 +80,8 @@ void main()
         studio(
             to_linear(made.paint), made.roughness, made.metalness,
             max(made.coat, made.metalness) * specular_strength, rim,
-            normal, view, exposed
-        ),
+            material_scatter * made.painted, normal, view, exposed
+        ) + made.glow,
         1.0
     );
 }

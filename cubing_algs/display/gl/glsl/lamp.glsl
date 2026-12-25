@@ -46,7 +46,8 @@ float hash(vec3 point)
 }
 
 /*
- * Light a point of a piece.
+ * Light a point of a piece. ``shine`` is the strength of its highlight,
+ * then how sharp it is.
  *
  * A sticker is glossy and printed, the plastic underneath is neither.
  * Letting the highlight reach the body would light the chamfers buried
@@ -54,7 +55,8 @@ float hash(vec3 point)
  * reads as a defect rather than as gloss.
  */
 vec3 lamp(
-    vec3 paint, bool printed, float seed, vec3 local, vec3 normal, vec3 view
+    vec3 paint, bool printed, float seed, vec2 shine, vec3 local,
+    vec3 normal, vec3 view
 )
 {
     vec3 half_vector = normalize(light_direction + view);
@@ -73,8 +75,7 @@ vec3 lamp(
         color *= 1.0 + sticker_grain
             * (2.0 * hash(local * GRAIN_SCALE + seed) - 1.0);
 
-        gloss = specular_strength
-            * pow(max(dot(normal, half_vector), 0.0), specular_power);
+        gloss = shine.x * pow(max(dot(normal, half_vector), 0.0), shine.y);
     }
 
     vec3 lit = color * (

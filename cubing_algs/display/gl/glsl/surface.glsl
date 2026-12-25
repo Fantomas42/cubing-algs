@@ -1,13 +1,17 @@
 /*
  * What a point of a piece is made of: the color of a side, or the
  * plastic. It is read off the place of the point in its piece, never off
- * the mesh, so any form of piece is painted the same way.
+ * the mesh, so any form of piece is painted the same way. What the
+ * material draws in its color is left to ``adorn()``, which another chunk
+ * writes.
  */
 uniform vec3 plastic_color;
 uniform bool material_printed;
 uniform float material_roughness;
 uniform float material_metalness;
 uniform float material_coat;
+uniform vec3 material_tint;
+uniform float material_tinted;
 
 flat in mat3 v_colors_low;
 flat in mat3 v_colors_high;
@@ -20,7 +24,10 @@ struct Surface {
     float roughness;
     float metalness;
     float coat;
+    vec3 glow;
 };
+
+void adorn(inout Surface made, vec3 place, float facing);
 
 // Lower than any place on a piece.
 const float NOWHERE = -1000.0;
@@ -60,7 +67,11 @@ vec3 side_color(int side)
     return side < 3 ? v_colors_low[side] : v_colors_high[side - 3];
 }
 
-Surface surface(vec3 local)
+/*
+ * ``local`` is the place of the point in its piece, ``place`` the one its
+ * pattern is read at, and ``facing`` how much it is seen face on.
+ */
+Surface surface(vec3 local, vec3 place, float facing)
 {
     // Only the sides on the outside of the cube carry a color. The other
     // ones are pushed out of the comparison.
@@ -107,12 +118,24 @@ Surface surface(vec3 local)
         painted = clamp((depth - COLOR_DEPTH) / pixel[first] + 0.5, 0.0, 1.0);
     }
 
-    return Surface(
-        mix(plastic_color, color, painted),
-        painted,
-        float(side),
-        mix(PLASTIC_ROUGHNESS, material_roughness, painted),
-        material_metalness * painted,
-        mix(PLASTIC_COAT, material_coat, painted)
+    if (material_tinted > 0.0) {
+        color = to_screen(
+            mix(to_linear(color), material_tint, material_tinted)
+        );
+    }
+
+    Surface made = Surface(
+        color, painted, float(side), material_roughness,
+        material_metalness, material_coat, vec3(0.0)
     );
+    adorn(made, place, facing);
+
+    // Whatever it is made of, the color stops where the plastic starts
+    made.paint = mix(plastic_color, made.paint, painted);
+    made.roughness = mix(PLASTIC_ROUGHNESS, made.roughness, painted);
+    made.metalness *= painted;
+    made.coat = mix(PLASTIC_COAT, made.coat, painted);
+    made.glow *= painted;
+
+    return made;
 }

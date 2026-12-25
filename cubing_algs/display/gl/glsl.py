@@ -7,14 +7,17 @@ what a piece is made of. A chunk names no version and no precision, so
 that the very same text is compiled for a desktop, in GLSL 3.30, and for
 a browser, in GLSL ES 3.00: only the header differs.
 
-Two programs draw the pieces under the classic lighting, and one under
+Three programs draw the pieces under the classic lighting, and two under
 the studio. ``cube`` is the original one, which reads the color of a
 vertex off its mesh, and stays exactly what it was; ``piece-classic``
 and ``piece-studio`` read it off the place of a fragment in its piece,
-hence draw any mesh; ``depth`` draws them unpainted beforehand, so that
-the studio, which is dear, only lights what is seen. The ball core has
-one program per lighting, the axes have one of their own, and ``tone``
-turns the light of a picture into the colors of a screen.
+hence draw any mesh. ``patterned-classic`` and ``patterned-studio`` are
+the same two for the materials something is drawn in: what that takes is
+not paid by the plain ones. ``depth`` draws the pieces unpainted
+beforehand, so that the studio, which is dear, only lights what is seen.
+The ball core has one program per lighting, the axes have one of their
+own, and ``tone`` turns the light of a picture into the colors of a
+screen.
 
 The look is entirely driven by uniforms, so that two variants can be
 compared within a single run: every one of them comes from a ``Look``,
@@ -56,12 +59,25 @@ class Shaders(NamedTuple):
 PROGRAMS: dict[str, Shaders] = {
     'cube': Shaders(('cube.vert',), ('lamp', 'cube.frag')),
     'piece-classic': Shaders(
-        ('piece.vert',), ('cube', 'surface', 'lamp', 'piece_classic.frag'),
+        ('piece.vert',),
+        ('cube', 'tones', 'surface', 'plain', 'lamp', 'piece_classic.frag'),
     ),
     'piece-studio': Shaders(
         ('piece.vert',),
         (
-            'cube', 'surface', 'grid', 'tones', 'studio', 'piece_studio.frag',
+            'cube', 'tones', 'surface', 'plain', 'grid', 'studio',
+            'piece_studio.frag',
+        ),
+    ),
+    'patterned-classic': Shaders(
+        ('piece.vert',),
+        ('cube', 'tones', 'surface', 'pattern', 'lamp', 'piece_classic.frag'),
+    ),
+    'patterned-studio': Shaders(
+        ('piece.vert',),
+        (
+            'cube', 'tones', 'surface', 'pattern', 'grid', 'studio',
+            'piece_studio.frag',
         ),
     ),
     'depth': Shaders(('depth.vert',), ('depth.frag',)),

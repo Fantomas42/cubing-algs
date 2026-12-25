@@ -35,6 +35,10 @@ from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.display.rotation import rotation_argument
 from cubing_algs.exceptions import UnknownOptionError
 
+# What may be drawn in the mass of a material, nothing coming first. The
+# shader knows a pattern by its place here.
+PATTERNS = ('', 'marble', 'iridescent', 'lava', 'galaxy')
+
 
 @dataclass(frozen=True, slots=True)
 class Material:
@@ -46,7 +50,18 @@ class Material:
     how the colored part takes the light of a studio, from 0 to 1: how
     ``roughness`` blurs what it reflects, how much ``metalness`` gives
     the reflections its color, and how strong ``coat``, the varnish, is.
-    The classic lighting reads ``printed`` alone.
+    ``scatter`` is the share of the light wandering inside before it
+    comes out, which softens the shadows. The color of a piece is mixed
+    with ``tint``, given in linear light, by a share of ``tinted``.
+
+    ``pattern``, one of ``PATTERNS``, is drawn in the colored part and
+    goes wherever the piece does. ``glow`` is how much of its own light
+    it gives, and ``flow`` the pace it changes at, zero for a pattern
+    that stands still: anything else is drawn again on every frame.
+
+    The classic lighting has no studio to reflect: a shinier material has
+    a sharper highlight there, and ``scatter`` means nothing. Stickers
+    with no pattern keep the lamp they always had, whatever the rest.
     """
 
     name: str
@@ -54,6 +69,24 @@ class Material:
     roughness: float = 0.34
     metalness: float = 0.0
     coat: float = 1.0
+    scatter: float = 0.0
+    tint: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    tinted: float = 0.0
+    pattern: str = ''
+    glow: float = 1.0
+    flow: float = 0.0
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a pattern nobody knows how to draw.
+
+        Raises:
+            UnknownOptionError: When there is no such pattern.
+
+        """
+        if self.pattern not in PATTERNS:
+            msg = unknown_name('pattern', self.pattern, PATTERNS[1:])
+            raise UnknownOptionError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +132,23 @@ LIGHTINGS: dict[str, Look] = {
 MATERIALS: dict[str, Material] = {
     'stickerless': Material('stickerless'),
     'stickers': Material('stickers', printed=True, roughness=0.22),
+    'frosted': Material('frosted', roughness=0.62, coat=0.7, scatter=0.55),
+    'metal': Material(
+        'metal', roughness=0.2, metalness=0.85,
+        tint=(0.9, 0.9, 0.9), tinted=0.18,
+    ),
+    'clay': Material(
+        'clay', roughness=1.0, coat=0.0,
+        tint=(0.55, 0.5, 0.46), tinted=0.18,
+    ),
+    'lava': Material(
+        'lava', roughness=0.8, coat=0.25, pattern='lava', flow=1.0,
+    ),
+    'galaxy': Material('galaxy', roughness=0.08, pattern='galaxy', flow=1.0),
+    'iridescent': Material(
+        'iridescent', roughness=0.16, metalness=0.4, pattern='iridescent',
+    ),
+    'marble': Material('marble', roughness=0.12, pattern='marble'),
 }
 SHAPES: dict[str, Shape] = {'cube': Shape('cube')}
 SCENERIES: dict[str, Scenery] = {'none': Scenery('none')}
@@ -144,7 +194,16 @@ class CubeOptions(TypedDict, total=False):
     - ``material``: what the pieces are made of, a name of ``MATERIALS``
       or a ``Material``. ``stickerless``, the default, is plastic molded
       in the colors; ``stickers`` is black plastic wearing colored
-      stickers. Both cost the same, and work under either lighting.
+      stickers. ``frosted`` is a translucent plastic, ``metal`` anodized
+      aluminium and ``clay`` dull and bare. ``marble`` is veined and
+      ``iridescent`` covered with a film of oil. ``lava`` glows through
+      the cracks of a dark crust and ``galaxy`` holds a cloud of stars:
+      both live in an animation, and in a window even when nothing
+      turns. A pattern goes with its piece when it turns; an image
+      always holds the same one, drawn as if the cube had never been
+      turned. The patterns are dearer to draw than the plain materials.
+      All of them work under either lighting, the classic one having
+      nothing for them to reflect.
     - ``shape``: the form of the pieces, a name of ``SHAPES`` or a
       ``Shape``. ``cube`` is the plain one.
     """
