@@ -94,6 +94,14 @@ is described in [RELEASING.md](RELEASING.md).
 - `display.gl.identicon(text)` and the subcommand `identicon` make the
   cube standing for a text: a scramble and options picked by its hash,
   from tables frozen by `version`. An option given to an output wins.
+- `display.gl.Mosaic.from_image(path, width=44)` and the subcommand
+  `mosaic` draw a photo with a wall of cubes, reduced to the colors of a
+  palette: `render()` and `view()`, with the options of a picture that
+  mean something on a wall, and `algorithm(row, column)`, the moves
+  showing the face of a cube. `groups` gathers the cubes alike, and
+  `assembly()` goes through them with what is done so far. Pillow reads
+  the photo; `Mosaic.from_pixels()` and `Mosaic(faces)` do without. A
+  `MosaicError` refuses what makes no wall.
 - A `Stage` takes a `corner`, for a viewer to draw in a part of a
   framebuffer and leave the rest alone.
 - `feel`: `magnetic`, `spring` and `robot` turn the layers some other way
@@ -212,6 +220,9 @@ is described in [RELEASING.md](RELEASING.md).
   the moves pushed: the ones pushed before it, not drawn yet, were played
   on top of it. One put from another thread while the viewer loads the
   one before is no longer lost.
+- `quality='poster'` solves the rounded edges of a piece from where the
+  light meets its box: some were missed from afar, which left wrong
+  pixels along the edges of a cube.
 
 ## 1.0.21 - 2026-12-20
 

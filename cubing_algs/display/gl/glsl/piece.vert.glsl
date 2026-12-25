@@ -1,6 +1,7 @@
 // A piece whose colors are painted by the fragment, on any mesh: nothing
 // is read from the vertex but where it is and where it faces.
 uniform float cubie_half;
+uniform float wall_apart;
 
 in vec3 in_normal;
 
@@ -28,7 +29,8 @@ void main()
     // ray: a layer turning keeps every distance to the center, a cube
     // opening up does not.
     vec3 place = home();
-    v_apart = abs(length(in_model[3].xyz) / max(length(place), 1e-6) - 1.0);
+    v_apart = wall_extent.x > 0.0 ? wall_apart
+        : abs(length(in_model[3].xyz) / max(length(place), 1e-6) - 1.0);
 
     mat4 model = world * in_model;
     v_frame = mat3(model);

@@ -34,6 +34,7 @@ from cubing_algs.display.gl.film import Frame
 from cubing_algs.display.gl.film import Moment
 from cubing_algs.display.gl.film import timetable
 from cubing_algs.display.gl.font import wrap_text
+from cubing_algs.display.gl.overlay import Gauge
 from cubing_algs.display.gl.overlay import Legend
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
@@ -49,6 +50,7 @@ from cubing_algs.display.gl.sheet import caption_scale
 from cubing_algs.display.gl.sheet import write_band
 from cubing_algs.display.options import DIRECTOR
 from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import Overlay
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import check_options
@@ -496,6 +498,29 @@ class Duel:
             Contender.of(self.second, self.labels[1], size, pace),
         )
 
+    def scale(self, overlay: Overlay) -> float:
+        """
+        Tell the scale both cubes are painted on.
+
+        A color stands for the same value on the two of them, hence the
+        legend under each one is the same.
+
+        Args:
+            overlay: What is painted.
+
+        Returns:
+            The highest value either algorithm leads to, zero for an
+            overlay which paints nothing.
+
+        """
+        if not overlay.measure:
+            return 0.0
+
+        return max(
+            Gauge(overlay, self.cube.size, moves).bound
+            for moves in (self.first, self.second)
+        )
+
     def render(self, **options: Unpack[PictureOptions]) -> bytes:
         """
         Draw the moment the first of the two is done.
@@ -515,11 +540,12 @@ class Duel:
         presentation = Presentation.from_options(options)
         sides = self.contenders()
         done = min(side.time for side in sides)
+        scale = self.scale(presentation.overlay)
         animations = [
-            Animation(
+            Film(
                 self.cube.held(options), side.moves, presentation,
-                duration=side.duration,
-            )
+                Playback(duration=side.duration), scale,
+            ).animation()
             for side in sides
         ]
         geometry = animations[0].geometry
@@ -575,10 +601,11 @@ class Duel:
         kind = animation_format(path, playback)
         cube = self.cube.held(options)
         sides = self.contenders(options.get('move_duration'))
+        scale = self.scale(presentation.overlay)
         first, second = (
             Film(
                 cube, side.moves, presentation,
-                replace(playback, duration=side.duration),
+                replace(playback, duration=side.duration), scale,
             )
             for side in sides
         )

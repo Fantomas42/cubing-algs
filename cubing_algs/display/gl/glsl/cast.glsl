@@ -76,9 +76,15 @@ vec4 ground(vec2 place)
     if (fade > 0.0) {
         // An open cube is the closed one, seen from closer
         vec3 near = untwisted(point * mat3(world)) / floor_spread;
-        float gap = cube_distance(near, false, UNKNOWN);
+        float gap;
 
-        if (shape_pillow.y > 0.0) {
+        if (wall_extent.x > 0.0) {
+            gap = length(max(abs(near) - wall_extent, 0.0));
+        } else {
+            gap = cube_distance(near, false, UNKNOWN);
+        }
+
+        if (shape_pillow.y > 0.0 && wall_extent.x == 0.0) {
             gap = max(gap, length(near) - shape_pillow.y);
         }
 

@@ -407,6 +407,22 @@ class Animation:
         )
         self.resting = self.build_scene()
 
+    def level(self, scale: float) -> None:
+        """
+        Read an overlay on the scale of another animation.
+
+        To be called before any move is added.
+
+        Args:
+            scale: The highest value of the scale, unless this animation
+                leads to a higher one.
+
+        """
+        if self.gauge is not None:
+            self.gauge.floor = scale
+            # Told as such while the first move is waited for
+            self.gauge.bound = max(scale, self.gauge.bound)
+
     @property
     def following(self) -> float | None:
         """

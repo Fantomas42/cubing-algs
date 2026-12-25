@@ -28,12 +28,17 @@ from cubing_algs.cli import main
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.duel_viewer import DuelViewer
+from cubing_algs.display.gl.encode import encode_png
+from cubing_algs.display.gl.mosaic import Mosaic
+from cubing_algs.display.gl.mosaic_viewer import MosaicViewer
 from cubing_algs.display.gl.seal import identicon
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
+from cubing_algs.display.options import MosaicOptions
+from cubing_algs.display.options import MosaicWindowOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
@@ -56,6 +61,13 @@ SEALED = 'cubing-algs'
 
 type Options = dict[str, Any]
 
+# Two values of two options, each with its name.
+type Pairing = frozenset[tuple[str, Any]]
+
+# The faces of a wall, and the side of the photo of another, in pixels.
+WALL = (('UURRFFDDL', 'BLBLULRFD'),)
+PHOTO = 6
+
 # Values to try of the options no registry names, the default first.
 NUMBERS: dict[str, list[Any]] = {
     'shutter': [0.0, 0.5], 'speed': [1.0, 2.0], 'trails': ['', 'R U'],
@@ -74,7 +86,8 @@ class Output:
     ``chosen`` tells that it picks options by itself, where the others
     draw the defaults of the library. ``relayed`` tells that it hands its
     options to another output, which is where they meet in pairs: every
-    value is tried once there, and no more.
+    value is tried once there, and no more. ``refused`` are the values it
+    takes one at a time, and says so when it is given both.
     """
 
     name: str
@@ -82,6 +95,7 @@ class Output:
     draw: Callable[[Options, Path], bytes]
     chosen: bool = False
     relayed: bool = False
+    refused: frozenset[Pairing] = frozenset()
 
     def combinations(self) -> list[Options]:
         """
@@ -94,15 +108,23 @@ class Output:
         axes = axes_of(self.kind)
 
         if not self.relayed:
-            return pairwise(axes)
+            return pairwise(axes, self.refused)
 
-        return [
+        picked = [
             {
                 name: values[number % len(values)]
                 for name, values in axes.items()
             }
             for number in range(max(map(len, axes.values())))
         ]
+
+        for options in picked:
+            for pairing in self.refused:
+                if pairing <= options.items():
+                    name = min(name for name, _ in pairing)
+                    options[name] = axes[name][0]
+
+        return picked
 
 
 def scrambled() -> VCube:
@@ -247,6 +269,59 @@ def draw_identicon(options: Options, _directory: Path) -> bytes:
 
     """
     return identicon(SEALED).render(**{'image_size': SMALL, **options})
+
+
+def draw_mosaic(options: Options, _directory: Path) -> bytes:
+    """
+    Draw a wall of cubes.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    return Mosaic(WALL).render(**{'image_size': SMALL, **options})
+
+
+def draw_mosaic_window(options: Options, directory: Path) -> bytes:
+    """
+    Draw the frame the window of a wall shows after a while.
+
+    Returns:
+        The bytes of a screenshot.
+
+    """
+    viewer = MosaicViewer(
+        Mosaic(WALL),
+        cast('MosaicWindowOptions', {'image_size': SMALL, **options}),
+    )
+
+    return shown(viewer, 0.0, directory)
+
+
+def draw_command_mosaic(options: Options, directory: Path) -> bytes:
+    """
+    Draw a photo with cubes from the command line.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    photo = directory / 'photo.png'
+    photo.write_bytes(encode_png(
+        bytes(
+            channel
+            for number in range(PHOTO ** 2)
+            for channel in (40 * number % 256, 9 * number % 256, 90, 255)
+        ),
+        (PHOTO, PHOTO),
+    ))
+    run_command(
+        'mosaic', str(photo), '--width', '2',
+        '--render', str(directory / 'mosaic.png'), *arguments(options),
+    )
+    photo.unlink()
+
+    return written(directory)
 
 
 def shown(viewer: Viewer, start: float, directory: Path) -> bytes:
@@ -436,6 +511,12 @@ def draw_command_identicon(options: Options, directory: Path) -> bytes:
     return written(directory)
 
 
+# The light is not followed on a wall whose cubes are bent.
+BENT_POSTERS: frozenset[Pairing] = frozenset(
+    frozenset({('quality', 'poster'), ('shape', shape)})
+    for shape in ('pillow', 'twisted')
+)
+
 # Every output there is. A new one is added here, and nowhere else, to
 # be tried with everything.
 OUTPUTS: tuple[Output, ...] = (
@@ -447,7 +528,9 @@ OUTPUTS: tuple[Output, ...] = (
     Output(
         'command fingerprint', FingerprintOptions, draw_command_fingerprint,
     ),
-    Output('command animate', AnimationOptions, draw_command_animate),
+    Output(
+        'command animate', AnimationOptions, draw_command_animate,
+    ),
     Output('strip', StripOptions, draw_strip),
     Output('duel', PictureOptions, draw_duel),
     Output(
@@ -457,6 +540,15 @@ OUTPUTS: tuple[Output, ...] = (
     Output(
         'identicon', PictureOptions, draw_identicon,
         chosen=True, relayed=True,
+    ),
+    Output('mosaic', MosaicOptions, draw_mosaic, refused=BENT_POSTERS),
+    Output(
+        'mosaic window', MosaicWindowOptions, draw_mosaic_window,
+        refused=BENT_POSTERS,
+    ),
+    Output(
+        'command mosaic', MosaicOptions, draw_command_mosaic,
+        relayed=True, refused=BENT_POSTERS,
     ),
     Output('command strip', StripOptions, draw_command_strip, relayed=True),
     Output('command duel', PictureOptions, draw_command_duel, relayed=True),
@@ -486,7 +578,10 @@ def axes_of(kind: type) -> dict[str, list[Any]]:
     }
 
 
-def pairwise(axes: Mapping[str, Sequence[Any]]) -> list[Options]:
+def pairwise(
+        axes: Mapping[str, Sequence[Any]],
+        refused: frozenset[Pairing] = frozenset(),
+) -> list[Options]:
     """
     Pick combinations in which every two values meet at least once.
 
@@ -496,6 +591,7 @@ def pairwise(axes: Mapping[str, Sequence[Any]]) -> list[Options]:
 
     Args:
         axes: The values of every axis, by name.
+        refused: The pairs which are not to meet.
 
     Returns:
         The combinations, one value per axis each.
@@ -512,6 +608,7 @@ def pairwise(axes: Mapping[str, Sequence[Any]]) -> list[Options]:
         frozenset({(first, one), (second, other)})
         for first, second in combinations(axes, 2)
         for one, other in product(axes[first], axes[second])
+        if frozenset({(first, one), (second, other)}) not in refused
     )
     picked: list[Options] = []
 
@@ -522,14 +619,21 @@ def pairwise(axes: Mapping[str, Sequence[Any]]) -> list[Options]:
             if name in chosen:
                 continue
 
+            allowed = [
+                value for value in values
+                if not any(
+                    frozenset({(name, value), pair}) in refused
+                    for pair in chosen.items()
+                )
+            ]
             met = [
                 sum(
                     frozenset({(name, value), pair}) in missing
                     for pair in chosen.items()
                 )
-                for value in values
+                for value in allowed
             ]
-            chosen[name] = values[met.index(max(met))]
+            chosen[name] = allowed[met.index(max(met))]
 
         for pair in combinations(chosen.items(), 2):
             missing.pop(frozenset(pair), None)

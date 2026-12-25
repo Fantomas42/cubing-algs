@@ -15,6 +15,7 @@ from cubing_algs.display.gl.clock import MoveClock
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.film import timetable
+from cubing_algs.display.gl.mosaic import Mosaic
 from cubing_algs.display.gl.overlay import Legend
 from cubing_algs.display.gl.overlay import legend
 from cubing_algs.display.gl.presentation import Playback
@@ -33,6 +34,7 @@ __all__ = [
     'Identicon',
     'Legend',
     'Look',
+    'Mosaic',
     'MoveClock',
     'OrientationTracker',
     'Playback',

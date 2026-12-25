@@ -12,13 +12,14 @@ Exposes the most common library operations as subcommands of
 - ``strip``: draw every move of an algorithm, one after the other
 - ``duel``: play two algorithms side by side
 - ``identicon``: draw the cube standing for a text
+- ``mosaic``: draw a photo with a wall of cubes
 - ``transform``: apply named transforms to an algorithm
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
 - ``cases``: list case collections or the cases of a collection
 - ``case``: show the details of a single case
 - ``info``: export the complete analysis of an algorithm as JSON
 
-``apply``, ``case``, ``duel`` and ``identicon`` also draw on the GPU
+``apply``, ``case``, ``duel``, ``identicon`` and ``mosaic`` draw on the GPU
 rendering backend, which the ``opengl`` extra ships: ``--view`` opens an
 interactive window, and ``--render`` writes a PNG. Both say so plainly when
 the extra is missing.
@@ -43,15 +44,19 @@ from cubing_algs.cases import get_collection
 from cubing_algs.cases import list_collections
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
+from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
+from cubing_algs.display.options import MosaicOptions
+from cubing_algs.display.options import MosaicWindowOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidOrientationError
+from cubing_algs.exceptions import MosaicError
 from cubing_algs.parsing import parse_moves
 from cubing_algs.structure import compress
 from cubing_algs.transform.auf import remove_auf_moves
@@ -544,6 +549,57 @@ def run_identicon(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_mosaic(args: argparse.Namespace) -> int:
+    """
+    Draw a photo with a wall of cubes, or tell how to make one of them.
+
+    Returns:
+        Process exit code.
+
+    Raises:
+        MosaicError: When the photo cannot be read, or when the wall has
+            no cube at the place asked for.
+
+    """
+    # ruff: ignore[import-outside-top-level]
+    from cubing_algs.display.gl.mosaic import Mosaic
+
+    palette = getattr(args, 'palette', '')
+
+    try:
+        mosaic = Mosaic.from_image(
+            args.photo, args.width, **({'palette': palette} if palette else {}),
+        )
+        made = args.algorithm and mosaic.algorithm(*args.algorithm)
+    except (ImportError, IndexError, OSError) as error:
+        raise MosaicError(str(error)) from error
+
+    columns, rows = mosaic.size
+
+    output(
+        f'Mosaic: { columns } x { rows } cubes, '
+        f'{ len(mosaic.groups) } different faces',
+    )
+
+    if made:
+        output(f'Algorithm: { made.algorithm }')
+
+    kinds = {'render': MosaicOptions, 'view': MosaicWindowOptions}
+    warn_unread_options(
+        args, *(kind for name, kind in kinds.items() if getattr(args, name)),
+    )
+
+    if args.render:
+        path = Path(args.render)
+        path.write_bytes(mosaic.render(**given_options(args, MosaicOptions)))
+        output(f'Rendered: { path }')
+
+    if args.view:
+        mosaic.view(**given_options(args, MosaicWindowOptions))
+
+    return 0
+
+
 def run_transform(args: argparse.Namespace) -> int:
     """
     Apply a chain of named transforms to an algorithm.
@@ -873,6 +929,33 @@ def add_duel_parser(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(handler=run_duel)
 
 
+def add_mosaic_parser(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the mosaic subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument('photo', help='Photo to draw, read by Pillow')
+    parser.add_argument(
+        '--width',
+        type=int,
+        default=MOSAIC_WIDTH,
+        metavar='CUBES',
+        help=f'How many cubes a row holds (default: { MOSAIC_WIDTH })',
+    )
+    parser.add_argument(
+        '--algorithm',
+        type=int,
+        nargs=2,
+        metavar=('ROW', 'COLUMN'),
+        help='Tell the moves making a cube, 0 0 being the top left one',
+    )
+    add_gl_arguments(parser)
+    parser.set_defaults(handler=run_mosaic)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Build the command line argument parser.
@@ -962,6 +1045,12 @@ def build_parser() -> argparse.ArgumentParser:
     identicon_parser.add_argument('text', help='Any text')
     add_gl_arguments(identicon_parser, animate=True)
     identicon_parser.set_defaults(handler=run_identicon)
+
+    add_mosaic_parser(subparsers.add_parser(
+        'mosaic',
+        help='Draw a photo with a wall of cubes',
+        parents=[options_parser(MosaicWindowOptions)],
+    ))
 
     transform_parser = subparsers.add_parser(
         'transform',

@@ -229,6 +229,7 @@ class Film:
     moves: 'Algorithm'
     presentation: Presentation = DEFAULT_PRESENTATION
     playback: Playback = DEFAULT_PLAYBACK
+    scale: float = 0.0
 
     @classmethod
     def of(
@@ -269,6 +270,7 @@ class Film:
             self.cube, '', self.presentation,
             duration=playback.duration, feel=playback.feel,
         )
+        animation.level(self.scale)
         animation.extend(self.moves, at=(
             ANTICIPATION * playback.speed
             if playback.camera == DIRECTOR else None

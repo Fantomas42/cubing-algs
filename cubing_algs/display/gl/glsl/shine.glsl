@@ -19,7 +19,9 @@ const float CORE_SHINE = 1.8;
 // The light coming from a point of a surface, the cube seen from an eye.
 vec4 light_from(vec3 color, vec3 point, vec3 eye)
 {
-    float behind = NEAREST - dot(point, normalize(eye));
+    // A wall is all as near
+    float behind = wall_extent.x > 0.0 ? 0.0
+        : NEAREST - dot(point, normalize(eye));
 
     return vec4(color, SMOKE)
         * exp(-LAYER_FADE * max(behind, 0.0) * grid_size * 0.5);

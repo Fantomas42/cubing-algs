@@ -45,6 +45,7 @@ from cubing_algs.display.gl.constants import ROUNDING
 from cubing_algs.display.gl.constants import ROUNDING_STEPS
 from cubing_algs.display.gl.constants import STICKER_LIFT
 from cubing_algs.display.gl.constants import STICKER_MARGIN
+from cubing_algs.display.gl.shapes import outline
 from cubing_algs.display.gl.shapes import pressed_length
 from cubing_algs.display.gl.transforms import AXIS_X
 from cubing_algs.display.gl.transforms import AXIS_Y
@@ -221,6 +222,10 @@ class CubeGeometry:
     ``corner`` is how far from the center of a piece its farthest point is,
     ``shape`` what the pieces are placed and bent by. A scene stands as far
     open as it says until something moves its pieces.
+
+    ``scale`` is what the pieces are drawn at, and ``extent`` half the
+    sides of what they make when it is no cube: a wall of cubes says both,
+    and is a geometry of its own.
     """
 
     size: int
@@ -230,6 +235,8 @@ class CubeGeometry:
     cubies: tuple[Cubie, ...]
     rounded: bool = False
     shape: Shape = DEFAULT_SHAPE
+    scale: float = 1.0
+    extent: Vec3 = ORIGIN
 
     @property
     def rounding(self) -> float:
@@ -350,6 +357,34 @@ class CubeGeometry:
         return pressed_length(
             reach + self.corner, self.shape,
         ) + reach * spread
+
+    def lowest(self, upward: Vec3, spread: float) -> float:
+        """
+        Find how low the cube goes, its layers at rest.
+
+        Args:
+            upward: Which way is up, as the cube sees it.
+            spread: How far every piece has flown, as a share of the way
+                from the center to it.
+
+        Returns:
+            The height of its lowest point, its center being at zero.
+
+        """
+        middle = CUBE_EXTENT - CUBE_EXTENT / self.size
+        flat = middle + self.half - self.rounding
+
+        if self.shape.deformed:
+            return min(
+                upward.dot(point) for point in outline(
+                    self.shape, flat, self.rounding, middle * spread,
+                )
+            )
+
+        # The lowest point of a rounded box, however it is held
+        lean = sum(map(abs, upward))
+
+        return -(flat + middle * spread) * lean - self.rounding
 
 
 def build_point(assignments: Iterable[tuple[int, float]]) -> Vec3:

@@ -20,11 +20,9 @@ from functools import lru_cache
 from typing import Self
 
 from cubing_algs.display.gl.camera import OrbitCamera
-from cubing_algs.display.gl.geometry import CUBE_EXTENT
 from cubing_algs.display.gl.scene import Color
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_color
-from cubing_algs.display.gl.shapes import outline
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Quat
@@ -158,19 +156,7 @@ class Ground:
         apart = scene.apart if scene.instances else 0.0
         upward = Vec3(*orientation.to_matrix().rows()[1][:3])
 
-        middle = CUBE_EXTENT - CUBE_EXTENT / geometry.size
-        flat = middle + geometry.half - geometry.rounding
-
-        if geometry.shape.deformed:
-            height = min(
-                upward.dot(point) for point in outline(
-                    geometry.shape, flat, geometry.rounding, middle * apart,
-                )
-            )
-        else:
-            # The lowest point of a rounded box, however it is held
-            lean = sum(map(abs, upward))
-            height = -(flat + middle * apart) * lean - geometry.rounding
+        height = geometry.lowest(upward, apart)
 
         light = Vec3(*look.light_direction).normalized()
         rise = max(light.y, LOWEST_LIGHT)

@@ -31,7 +31,7 @@ void main()
     // Where the light seen through the piece leaves it
     vec3 inside = refract(-view, normal, 1.0 / GLASS_INDEX);
     vec4 leaves = view_projection
-        * vec4(v_world + inside * cubie_half * 1.6, 1.0);
+        * vec4(v_world + inside * (cubie_half * piece_scale) * 1.6, 1.0);
     vec4 through = texture(behind, leaves.xy / leaves.w * 0.5 + 0.5);
 
     vec3 color = to_linear(made.paint);

@@ -55,6 +55,9 @@ from cubing_algs.vcube import VCube
 
 SIDE = 64
 
+# The alpha of what hides the background.
+OPAQUE = 255
+
 # How long a tile takes when there is time for more, and when there is not.
 QUICK = 1e-6
 SLOW = 0.5
@@ -415,6 +418,31 @@ class TestPoster(PosterTestCase):
 
             with self.subTest(material=name):
                 self.assertGreater(sum(lit[foot][:3]), sum(dark[foot][:3]))
+
+    def test_no_edge_is_missed_from_afar(self) -> None:
+        """
+        Test that a rounding is met hundreds of pieces away.
+
+        Solved from the camera, it was lost in the squares of the distance:
+        the light went through the edges.
+        """
+        plain, traced = (
+            self.picture(Presentation(image_size=96, distance=300.0), paths)
+            for paths in (0, 4)
+        )
+        row = 96 * COLOR_CHANNELS
+        inside = [
+            place for place in range(
+                row + 2 * COLOR_CHANNELS - 1, len(plain) - row, COLOR_CHANNELS,
+            )
+            if all(
+                plain[place + step] == OPAQUE
+                for step in (0, -COLOR_CHANNELS, COLOR_CHANNELS, -row, row)
+            )
+        ]
+
+        self.assertGreater(len(inside), 4000)
+        self.assertEqual({traced[place] for place in inside}, {OPAQUE})
 
     def test_every_size_is_drawn(self) -> None:
         """Test the cubes with no core, and the ones with many pieces."""

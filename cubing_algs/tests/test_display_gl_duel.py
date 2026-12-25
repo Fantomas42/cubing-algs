@@ -16,11 +16,13 @@ from cubing_algs.display.gl.duel import Board
 from cubing_algs.display.gl.duel import Contender
 from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.duel import DuelFilm
+from cubing_algs.display.gl.duel import legends_of
 from cubing_algs.display.gl.duel_viewer import DUEL_HOLD
 from cubing_algs.display.gl.duel_viewer import DUEL_SIZE
 from cubing_algs.display.gl.duel_viewer import DuelViewer
 from cubing_algs.display.gl.film import Film
 from cubing_algs.display.gl.film import timetable
+from cubing_algs.display.gl.overlay import legend
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
@@ -36,6 +38,7 @@ from cubing_algs.tests.test_display_gl_studio import StudioTestCase
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
+    from cubing_algs.display.gl.overlay import Legend
     from cubing_algs.display.options import WindowOptions
 
 CASE = "F R U' R' U R U R2 F' R U R U' R'"
@@ -246,6 +249,66 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(plain[0], 2 * SMALL)
         self.assertGreater(plain[1], SMALL)
         self.assertEqual(told, (plain[0], plain[1] + 20))
+
+    def test_a_color_is_the_same_value_on_both_sides(self) -> None:
+        """Test that both sides are painted on one scale, everywhere."""
+        duel = t_perm()
+        overlay = 'ergonomics'
+        bounds = [
+            legend(moves, overlay).high for moves in (HUMAN, MACHINE)
+        ]
+        self.assertLess(min(bounds), max(bounds) / 2)
+
+        with mock.patch(
+                'cubing_algs.display.gl.duel.Artist', side_effect=RuntimeError,
+        ) as artist:
+            with self.assertRaises(RuntimeError):
+                duel.render(image_size=SMALL, overlay=overlay)
+
+            with self.assertRaises(RuntimeError):
+                duel.animate('duel.gif', image_size=SMALL, overlay=overlay)
+
+        viewer = DuelViewer(duel, {'overlay': overlay})
+        told = [call.args[3] for call in artist.call_args_list]
+        told.append(legends_of([side.animation for side in viewer.sides]))
+        viewer.advance(1.0)
+        told.append(legends_of([side.animation for side in viewer.sides]))
+        viewer.reset_cube()
+        told.append(legends_of([side.animation for side in viewer.sides]))
+
+        self.assertEqual(len(told), 5)
+
+        for first, second in told:
+            self.assertEqual(first, second)
+            self.assertEqual(cast('Legend', first).high, max(bounds))
+
+    def test_the_scale_is_the_one_painted(self) -> None:
+        """Test that the lighter side never reaches the end of the ramp."""
+        with mock.patch(
+                'cubing_algs.display.gl.duel.Artist.sheet',
+                autospec=True, side_effect=RuntimeError,
+        ) as drawn:
+            for moves in (('R', 'R R R R R'), ('R R R R R', 'R')):
+                with self.assertRaises(RuntimeError):
+                    Duel(VCube(), *moves).render(
+                        image_size=SMALL, overlay='mobility',
+                    )
+
+        painted = [
+            {
+                color
+                for instance in frame[0].scene.instances
+                for color in instance.colors
+            }
+            for call in drawn.call_args_list
+            for frame in call.args[1].frames
+        ]
+
+        # Both are at their first move: one turn is one color
+        self.assertEqual(len(painted), 4)
+
+        for colors in painted[1:]:
+            self.assertEqual(colors, painted[0])
 
     def test_the_side_done_is_solved(self) -> None:
         """Test that the image is the moment the faster one ends."""

@@ -15,6 +15,8 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.cli import main
 from cubing_algs.display.gl.duel import Duel
+from cubing_algs.display.gl.encode import encode_png
+from cubing_algs.display.gl.mosaic import Mosaic
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.seal import Identicon
 from cubing_algs.parsing import parse_moves
@@ -469,6 +471,79 @@ class IdenticonCommandTestCase(CliTestCase):
         self.assertEqual(
             drawn.call_args.kwargs, {'material': 'clay', 'orientation': 'DF'},
         )
+
+
+class MosaicCommandTestCase(CliTestCase):
+    """Tests for the mosaic subcommand."""
+
+    def setUp(self) -> None:
+        """Write a white photo."""
+        self.folder = Path(self.enterContext(TemporaryDirectory()))
+        self.photo = self.folder / 'photo.png'
+        self.photo.write_bytes(encode_png(bytes([255]) * 4 * 48, (8, 6)))
+
+    def test_what_it_is_made_of_is_told(self) -> None:
+        """No output but the wall, and the moves of a cube."""
+        code, out, err = self.run_cli(
+            'mosaic', str(self.photo), '--width', '4',
+            '--algorithm', '2', '3',
+        )
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(
+            out, "Mosaic: 4 x 3 cubes, 1 different faces\nAlgorithm: x'\n",
+        )
+
+    def test_every_output_is_made(self) -> None:
+        """The image and the window are handed their own options."""
+        with mock.patch.multiple(
+                Mosaic, render=mock.DEFAULT, view=mock.DEFAULT,
+        ) as made:
+            made['render'].return_value = b'PNG'
+            path = self.folder / 'mosaic.png'
+            code, out, err = self.run_cli(
+                'mosaic', str(self.photo), '--width', '2',
+                '--palette', 'default', '--render', str(path), '--view',
+                '--speed', '2',
+            )
+            self.assertEqual(path.read_bytes(), b'PNG')
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn(f'Rendered: { path }\n', out)
+        self.assertEqual(
+            made['render'].call_args.kwargs, {'palette': 'default'},
+        )
+        self.assertEqual(
+            made['view'].call_args.kwargs,
+            {'palette': 'default', 'speed': 2.0},
+        )
+
+    def test_an_option_nothing_reads_is_told(self) -> None:
+        """A speed changes nothing when no window is open."""
+        _code, _out, err = self.run_cli(
+            'mosaic', str(self.photo), '--speed', '2', '--width', '2',
+        )
+
+        self.assertIn('--speed', err)
+
+    def test_what_cannot_be_drawn_is_told(self) -> None:
+        """No photo, no such cube, no Pillow: an error, and no trace."""
+        self.assertEqual(
+            self.run_cli('mosaic', str(self.folder / 'none.png'))[0], 1,
+        )
+
+        code, _out, err = self.run_cli(
+            'mosaic', str(self.photo), '--width', '2',
+            '--algorithm', '9', '0',
+        )
+        self.assertEqual(code, 1)
+        self.assertIn('No cube at row 9', err)
+
+        with mock.patch.dict('sys.modules', {'PIL': None}):
+            code, _out, err = self.run_cli('mosaic', str(self.photo))
+
+        self.assertEqual(code, 1)
+        self.assertIn('Pillow', err)
 
 
 class AnimateCommandTestCase(CliTestCase):

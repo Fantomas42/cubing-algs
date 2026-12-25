@@ -1637,6 +1637,25 @@ class TestHostTransparent(HiddenHostTestCase):
             (320, 240),
         )
 
+    def test_a_resized_window_leaves_no_error(self) -> None:
+        """Test that the target given back is no longer the one bound."""
+        self.host.transparent = True
+
+        with mock.patch(
+                'cubing_algs.display.gl.host.transparency_granted',
+                return_value=True,
+        ):
+            context = self.host.open().context
+
+        self.host.refresh_target()
+        self.host.frame(0.0)
+        self.assertEqual(context.error, 'GL_NO_ERROR')
+
+        self.viewer.resize((320, 240))
+        self.host.refresh_target()
+
+        self.assertEqual(context.error, 'GL_NO_ERROR')
+
     def test_nothing_is_resolved_without_a_target(self) -> None:
         """Test that a window drawn into directly has nothing to copy."""
         self.host.open()

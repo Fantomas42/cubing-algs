@@ -776,6 +776,60 @@ class WindowOptions(MotionOptions, total=False):
     show_axes: bool
 
 
+# How many cubes a row of a mosaic holds when nothing is said.
+MOSAIC_WIDTH = 44
+
+
+class MosaicOptions(TypedDict, total=False):
+    """
+    What a wall of cubes looks like, as the options of a picture say it.
+
+    They are the ones of ``PictureOptions`` meaning something on a wall,
+    and mean the same. A cube there is held to show one side, and none is
+    solved or turned: ``mode``, ``mask``, ``orientation``, ``overlay``
+    and ``trails`` are refused.
+
+    - ``palette``: the one the photo was reduced to when left out.
+    - ``shape``: ``balls`` and ``pillow`` make every cube one, ``twisted``
+      bends the whole wall and ``apart`` opens all of it.
+    - ``image_size``: the longest side of the image, 1320 pixels by
+      default; the other one follows the wall.
+    - ``rotation``: the wall is seen from the front by default. It has
+      nothing to show from behind.
+    - ``drawing``: dots, lines and pixels follow the size of the cubes.
+    - ``quality``: a ``poster`` grows with the number of pixels far more
+      than with the one of cubes. It refuses the shapes that bend,
+      ``pillow`` and ``twisted``.
+    """
+
+    palette: str
+    material: str | Material
+    shape: str | Shape
+    image_size: int
+    rotation: str
+    distance: float
+    lighting: str | Look
+    scenery: str | Scenery
+    drawing: str | Drawing
+    quality: str
+
+
+class MosaicWindowOptions(MosaicOptions, total=False):
+    """
+    What belongs to the window of a wall, on top of ``MosaicOptions``.
+
+    Nothing turns in it: what is about moves is refused.
+
+    - ``speed``: how fast the materials that live do, 1 by default.
+    - ``window_size``, ``debug``: as in ``WindowOptions``, the window
+      having the proportions of the wall when no size is said.
+    """
+
+    speed: float
+    window_size: tuple[int, int] | None
+    debug: bool
+
+
 def size_argument(size: str) -> tuple[int, int]:
     """
     Read the size of a window, as a command line writes it.

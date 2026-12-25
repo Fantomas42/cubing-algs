@@ -2,6 +2,13 @@
 uniform float grid_size;
 
 /*
+ * What the pieces are drawn at, and half the sides of the wall of cubes
+ * they make: none when they make a single one, drawn at its own size.
+ */
+uniform float piece_scale;
+uniform vec3 wall_extent;
+
+/*
  * Where a point of the cube at rest was when its piece was given its
  * pattern. Each axis of then is one of now, its number from 1 to 3, read
  * backwards when it is negative: a piece only ever makes quarter turns.

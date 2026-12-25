@@ -294,7 +294,8 @@ class Gauge:
     The values go with the facelets. ``bound`` is the highest one the
     whole of the algorithm leads to, the part still to be played
     included, which ``foresee()`` reads: the scale of an animation is
-    known, and still, from its first image.
+    known, and still, from its first image. It never goes under
+    ``floor``, for two gauges to be read on the same scale.
     """
 
     def __init__(
@@ -316,6 +317,7 @@ class Gauge:
         self.tracker = Tracker(size)
         self.tally: list[float] = [0.0] * len(self.tracker.names)
         self.numbers: dict[int, int] = {}
+        self.floor = 0.0
         self.bound = 0.0
 
         played = parse_moves(moves).transform(unpause_moves, untime_moves)
@@ -354,7 +356,7 @@ class Gauge:
         if self.overlay.measure == CYCLES:
             self.numbers = ahead.numbers = ahead.number_cycles()
 
-        self.bound = max(ahead.values())
+        self.bound = max(self.floor, *ahead.values())
 
     def play(self, move: Move) -> None:
         """

@@ -20,8 +20,13 @@ const int CORE = -2;
 
 const float FAR = 1000.0;
 
-// How far from a surface a ray leaves it.
-const float CLEAR = 0.0015;
+// How far from a surface a ray leaves it, the pieces at their own size.
+const float CLEARANCE = 0.0015;
+#define CLEAR (CLEARANCE * piece_scale)
+
+// How many values a piece is told in, and a box, four at a time.
+const int PIECE_TEXELS = 11;
+const int BOX_TEXELS = 2;
 
 // The rows of the table a piece is told in.
 const int POSE = 0;
@@ -46,9 +51,19 @@ struct Piece {
     vec3 shift;
 };
 
+// A texture is only so high: a long table goes on in its next columns.
+vec4 fetched(sampler2D table, int texels, int texel, int row)
+{
+    int high = textureSize(table, 0).y;
+
+    return texelFetch(
+        table, ivec2(texel + texels * (row / high), row % high), 0
+    );
+}
+
 vec4 told(int body, int row)
 {
-    return texelFetch(piece_table, ivec2(row, body), 0);
+    return fetched(piece_table, PIECE_TEXELS, row, body);
 }
 
 // How the world, or the cube when it is bent, is seen from a piece.
@@ -117,8 +132,11 @@ float enter_box(vec3 from, vec3 ray)
         return FAR;
     }
 
-    // Everything happens in the corner of the box the line comes in by
+    // Everything happens in the corner of the box the line comes in by, and
+    // is solved from there: seen from hundreds of pieces away, as on a
+    // wall, a rounding is lost in the squares of the distance
     vec3 point = from + near * ray;
+    from = point;
     vec3 side = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(point, vec3(0.0)));
     from *= side;
     ray *= side;
@@ -153,7 +171,7 @@ float enter_box(vec3 from, vec3 ray)
         }
     }
 
-    return found;
+    return found < FAR ? near + found : FAR;
 }
 
 // Where a point of a bent cube was, its piece at rest, and how much the
@@ -298,8 +316,8 @@ Course course(vec3 from, vec3 ray)
 bool next_piece(Course way, float limit, inout int node, out Hit hit)
 {
     while (node < box_count) {
-        vec4 low = texelFetch(box_table, ivec2(0, node), 0);
-        vec4 high = texelFetch(box_table, ivec2(1, node), 0);
+        vec4 low = fetched(box_table, BOX_TEXELS, 0, node);
+        vec4 high = fetched(box_table, BOX_TEXELS, 1, node);
         vec2 span = within(low.xyz, high.xyz, way.from, way.slope, limit);
 
         if (span.x > span.y) {

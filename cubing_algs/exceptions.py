@@ -156,6 +156,15 @@ class UnknownOptionError(CubingAlgsError, ValueError):
     """
 
 
+class MosaicError(CubingAlgsError, ValueError):
+    """
+    Exception raised when a mosaic cannot be made, or drawn as asked.
+
+    Its faces make no wall, or an option means nothing with another one
+    on so many cubes.
+    """
+
+
 class DuelError(CubingAlgsError, ValueError):
     """
     Exception raised when a duel opposes what does not compare.

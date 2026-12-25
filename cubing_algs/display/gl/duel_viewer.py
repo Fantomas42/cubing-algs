@@ -78,6 +78,7 @@ class DuelViewer(Viewer):
         fields = viewer_fields(options)
         presentation = Presentation.from_options(options)
         self.contenders = duel.contenders(options.get('move_duration'))
+        self.scale = duel.scale(presentation.overlay)
         cube = duel.cube.held(options)
         side = options.get('image_size') or DUEL_SIZE
         self.band: moderngl.Texture | None = None
@@ -108,6 +109,7 @@ class DuelViewer(Viewer):
         for viewer, contender in zip(
                 self.sides, self.contenders, strict=True,
         ):
+            viewer.animation.level(self.scale)
             viewer.animation.extend(contender.moves, at=self.late)
             viewer.animation.load()
 

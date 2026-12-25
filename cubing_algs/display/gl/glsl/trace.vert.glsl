@@ -6,7 +6,9 @@ out vec3 v_facing;
 
 void main()
 {
-    v_piece = float(gl_InstanceID) + 1.0;
+    // What holds it tells no more of them apart, and two neighbours of a
+    // wall are never that far from one another
+    v_piece = float(gl_InstanceID % 2039) + 1.0;
     v_facing = in_normal;
 
     gl_Position = view_projection * stand();

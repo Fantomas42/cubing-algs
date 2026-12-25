@@ -163,6 +163,9 @@ def shape_uniforms(geometry: CubeGeometry) -> dict[str, object]:
         'shape_twist': shape.twist,
         'shape_pillow': pillow_bounds(shape),
         'round_pieces': geometry.is_round,
+        'piece_scale': geometry.scale,
+        'wall_extent': tuple(geometry.extent),
+        'wall_apart': shape.spread,
     }
 
 

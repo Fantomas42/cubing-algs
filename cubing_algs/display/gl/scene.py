@@ -663,7 +663,7 @@ class Scene:
             return 1.0
 
         first = self.instances[0]
-        home = first.cubie.center.length()
+        home = first.cubie.center.length() * self.geometry.scale
         stands = first.model.transform_point(ORIGIN).length()
 
         return min(abs(stands / home - 1.0), 1.0) if home else 0.0

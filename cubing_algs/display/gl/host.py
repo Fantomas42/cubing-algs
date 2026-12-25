@@ -443,6 +443,8 @@ class GlfwHost:
             return
 
         if self.target is not None:
+            # One released while bound leaves the context an error
+            stage.context.screen.use()
             self.target.release()
 
         self.target = OffscreenTarget.create(

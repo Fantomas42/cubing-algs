@@ -77,6 +77,7 @@ LAYER_BOUNCES = 5
 
 # How a channel is stored where samples are added up, and in the tables.
 SUM_TYPE = 'f4'
+FLOAT_SIZE = 4
 
 # What is told of a piece: how it is seen from, its place, its anchor and
 # its six colors, four values each.
@@ -84,6 +85,10 @@ PIECE_TEXELS = 11
 
 # What is told of a box: its two corners, four values each.
 BOX_TEXELS = 2
+
+# How many rows of a table are one under the other, the next ones going on
+# beside them: a wall of cubes has more than a texture is high.
+TABLE_ROWS = 8192
 
 # How much larger than its corners tell the box of a bent piece is, as a
 # share of half of it: a side is rounder than what they draw.
@@ -332,6 +337,35 @@ def pack_tables(scene: 'Scene', world: Mat4) -> tuple[bytes, bytes]:
     )
 
 
+def folded(table: bytes, texels: int) -> tuple[tuple[int, int], int, bytes]:
+    """
+    Lay a table out in a texture, however long it is.
+
+    Args:
+        table: Its rows.
+        texels: How many texels each one takes.
+
+    Returns:
+        The width and the height of the texture, its channels, and what it
+        holds: ``TABLE_ROWS`` rows at the most, the next ones beside them.
+
+    """
+    row = texels * COLOR_CHANNELS * FLOAT_SIZE
+    rows = max(len(table) // row, 1)
+    columns = math.ceil(rows / TABLE_ROWS)
+    high = min(rows, TABLE_ROWS)
+    table = table.ljust(row * columns * high, bytes(1))
+
+    if columns > 1:
+        table = b''.join(
+            table[start:start + row]
+            for line in range(high)
+            for start in range(line * row, len(table), high * row)
+        )
+
+    return (texels * columns, high), COLOR_CHANNELS, table
+
+
 def next_side(side: int, longest: float, target: float) -> int:
     """
     Tell how large the next tiles are, from the time the last ones took.
@@ -467,8 +501,7 @@ class Tracer:
 
         self.tables = tuple(
             context.texture(
-                (texels, max(len(table) // (texels * 16), 1)), COLOR_CHANNELS,
-                table or bytes(texels * 16), dtype=SUM_TYPE,
+                *folded(table, texels), dtype=SUM_TYPE,
             )
             for texels, table in zip(
                 (PIECE_TEXELS, BOX_TEXELS), tables, strict=True,
