@@ -20,7 +20,9 @@ from cubing_algs.display.options import CubeOptions
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import Material
 from cubing_algs.display.options import ModelOptions
+from cubing_algs.display.options import MosaicPageOptions
 from cubing_algs.display.options import MotionOptions
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import SoundOptions
@@ -39,7 +41,7 @@ KINDS: tuple[type, ...] = (
     FingerprintOptions,
     CubeOptions, PictureOptions, StripOptions, MotionOptions,
     PlayOptions, AnimationOptions, WindowOptions, StillModelOptions,
-    ModelOptions, SoundOptions,
+    ModelOptions, SoundOptions, PageOptions, MosaicPageOptions,
 )
 
 # What a mere import of the library, or of its command line, loads none of

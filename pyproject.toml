@@ -74,6 +74,7 @@ ext-modules = [
 cubing_algs = [
     "cases/*/*.json",
     "display/gl/glsl/*.glsl",
+    "display/gl/web/*",
     "extensions/*.h",
     "extensions/*.pyi",
     "tests/fixtures/*.json",

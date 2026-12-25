@@ -51,6 +51,7 @@ from cubing_algs.display.gl.sheet import write_band
 from cubing_algs.display.options import DIRECTOR
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import Overlay
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import WindowOptions
@@ -63,6 +64,7 @@ from cubing_algs.transform.timing import untime_moves
 
 if TYPE_CHECKING:  # pragma: no cover
     from cubing_algs.algorithm import Algorithm
+    from cubing_algs.display.gl.web import WebPage
     from cubing_algs.vcube import VCube
 
 # How many lines a name takes at the most: the ones of an algorithm it is
@@ -735,6 +737,32 @@ class Duel:
 
         check_options(PlayOptions, options)
         play_duel(self, options)
+
+    def to_html(
+            self,
+            path: str | Path | None = None,
+            **options: Unpack[PageOptions],
+    ) -> 'WebPage':
+        """
+        Put both algorithms playing at once in a web page.
+
+        They share a clock and a camera, and stay side by side on a phone.
+
+        Args:
+            path: Where the page is written, nowhere when left out.
+            options: The options of ``VCube.to_html()``, described in
+                ``cubing_algs.display.options.PageOptions``.
+
+        Returns:
+            The page, which a notebook shows when it is the value of a cell.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.display.gl.web import duel_page
+
+        check_options(PageOptions, options)
+
+        return duel_page(self, options).written(path)
 
     def view(self, **options: Unpack[WindowOptions]) -> None:
         """

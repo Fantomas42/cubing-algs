@@ -39,7 +39,9 @@ from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MosaicOptions
+from cubing_algs.display.options import MosaicPageOptions
 from cubing_algs.display.options import MosaicWindowOptions
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import SoundOptions
@@ -584,6 +586,74 @@ def draw_command_wav(options: Options, directory: Path) -> bytes:
     return written(directory)
 
 
+def draw_html(options: Options, _directory: Path) -> bytes:
+    """
+    Put a cube playing an algorithm in a web page.
+
+    Returns:
+        The bytes of the page.
+
+    """
+    return scrambled().to_html(
+        moves=MOVES, **{'image_size': SMALL, **options},
+    ).html.encode()
+
+
+def draw_duel_html(options: Options, _directory: Path) -> bytes:
+    """
+    Put two algorithms playing at once in a web page.
+
+    Returns:
+        The bytes of the page.
+
+    """
+    return opposed().to_html(
+        **{'image_size': SMALL, **options},
+    ).html.encode()
+
+
+def draw_identicon_html(options: Options, _directory: Path) -> bytes:
+    """
+    Put the seal of a text being made in a web page.
+
+    Returns:
+        The bytes of the page.
+
+    """
+    return identicon(SEALED).to_html(
+        **{'image_size': SMALL, **options},
+    ).html.encode()
+
+
+def draw_mosaic_html(options: Options, _directory: Path) -> bytes:
+    """
+    Put a wall of cubes in a web page.
+
+    Returns:
+        The bytes of the page.
+
+    """
+    return Mosaic(WALL).to_html(
+        **{'image_size': SMALL, **options},
+    ).html.encode()
+
+
+def draw_command_html(options: Options, directory: Path) -> bytes:
+    """
+    Write a web page from the command line.
+
+    Returns:
+        The bytes of the page.
+
+    """
+    run_command(
+        'animate', MOVES, '--setup', SCRAMBLE,
+        '--html', str(directory / 'cube.html'), *arguments(options),
+    )
+
+    return written(directory)
+
+
 def draw_window(options: Options, directory: Path) -> bytes:
     """
     Draw the frame a window shows in the middle of a move.
@@ -812,6 +882,17 @@ OUTPUTS: tuple[Output, ...] = (
         chosen=True, relayed=True,
     ),
     Output('command glb', ModelOptions, draw_command_glb, relayed=True),
+    Output('html', PageOptions, draw_html),
+    Output('duel html', PageOptions, draw_duel_html, relayed=True),
+    Output(
+        'identicon html', PageOptions, draw_identicon_html,
+        chosen=True, relayed=True,
+    ),
+    Output(
+        'mosaic html', MosaicPageOptions, draw_mosaic_html,
+        refused=BENT_POSTERS,
+    ),
+    Output('command html', PageOptions, draw_command_html, relayed=True),
     Output('wav', SoundOptions, draw_wav),
     Output('command wav', SoundOptions, draw_command_wav, relayed=True),
 )

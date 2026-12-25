@@ -118,8 +118,17 @@ is described in [RELEASING.md](RELEASING.md).
   `animate` and `identicon`. Only `marble`, `iridescent`, `lava` and
   `galaxy` need the `opengl` extra. Halos stay out of the file, and what
   USDZ cannot say is approximated.
+- `to_html(path)` on `VCube`, `Algorithm`, `display.gl.Duel`,
+  `display.gl.Mosaic` and `identicon()` writes a web page playing the
+  cube in 3D, with the options of an animation, a `voice` and a `title`:
+  one file of some 100 KiB, which asks nothing of the network and is
+  drawn by the shaders of the library in a browser with WebGL 2. It needs
+  no GPU nor the `opengl` extra to be written. The page of a mosaic is its
+  assembly plan, to print or to tick. A `WebPage` comes back, which a
+  notebook shows; `WebPage.gather()` puts several in one. `--html` does it
+  for `apply`, `animate`, `case`, `duel`, `identicon` and `mosaic`.
 - The subcommand `animate` no longer requires `--out` once it is given
-  `--terminal` or `--model`, and Ctrl-C leaves any subcommand with the
+  `--terminal`, `--model` or `--html`, and Ctrl-C leaves any subcommand with the
   code 130 rather than a traceback.
 - A `Stage` takes a `corner`, for a viewer to draw in a part of a
   framebuffer and leave the rest alone.

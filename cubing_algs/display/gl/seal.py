@@ -22,6 +22,7 @@ from typing import Unpack
 from typing import cast
 
 from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import StillModelOptions
@@ -31,6 +32,7 @@ from cubing_algs.parsing import parse_moves
 
 if TYPE_CHECKING:  # pragma: no cover
     from cubing_algs.algorithm import Algorithm
+    from cubing_algs.display.gl.web import WebPage
     from cubing_algs.vcube import VCube
 
 
@@ -166,8 +168,8 @@ class Identicon:
 
     ``algorithm`` scrambles a solved cube into it and ``options`` are the
     ones it is drawn with. ``render()``, ``animate()``, ``view()``,
-    ``show_3d()``, ``play_3d()`` and ``to_model()`` take the options a cube
-    takes, and one given there wins over its own.
+    ``show_3d()``, ``play_3d()``, ``to_model()`` and ``to_html()`` take the
+    options a cube takes, and one given there wins over its own.
     """
 
     algorithm: 'Algorithm'
@@ -295,6 +297,30 @@ class Identicon:
         asked = cast('StillModelOptions', {**kept, **options})
 
         return self.cube().to_model(path, **asked)
+
+    def to_html(
+            self,
+            path: str | Path | None = None,
+            **options: Unpack[PageOptions],
+    ) -> 'WebPage':
+        """
+        Put the seal being made, from a solved cube, in a web page.
+
+        Args:
+            path: Where the page is written, nowhere when left out.
+            options: The options of ``VCube.to_html()``, described in
+                ``cubing_algs.display.options.PageOptions``.
+
+        Returns:
+            The page, which a notebook shows when it is the value of a cell.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        asked: PageOptions = {**self.options, **options}
+
+        return VCube().to_html(path, self.algorithm, **asked)
 
     def view(self, **options: Unpack[WindowOptions]) -> None:
         """

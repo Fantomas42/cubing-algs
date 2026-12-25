@@ -824,6 +824,31 @@ class AnimationOptions(PlayOptions, total=False):
     dither: bool
 
 
+class PageOptions(PlayOptions, total=False):
+    """
+    What a cube is in a web page, on top of ``PlayOptions``.
+
+    The browser draws it, with the very shaders of the other pictures, as
+    often as its screen changes. What says how a file is compressed,
+    ``lossless`` and ``dither``, means nothing there and is refused.
+
+    - ``image_size``: how wide the cube is at the most, in pixels of the
+      page, 480 by default. It is narrower where there is less room, and as
+      fine as the screen is.
+    - ``frame_rate``: images per second at the most. As many as the screen
+      shows when left out.
+    - ``quality``: a ``poster`` starts still. What is at rest is refined
+      little by little, and what moves is drawn in real time.
+    - ``voice``: the instrument its moves are played on, a name of
+      ``VOICES`` or a ``Voice``, ``music-box`` by default. A page is
+      silent until its button is pressed.
+    - ``title``: what the page is called, its algorithm by default.
+    """
+
+    voice: str | Voice
+    title: str
+
+
 class WindowOptions(MotionOptions, total=False):
     """
     What belongs to a window, on top of ``MotionOptions``.
@@ -951,6 +976,20 @@ class MosaicOptions(TypedDict, total=False):
     quality: str
 
 
+class MosaicPageOptions(MosaicOptions, total=False):
+    """
+    What a wall of cubes is in a web page, on top of ``MosaicOptions``.
+
+    - ``image_size``: the longest side of the wall, in pixels of the page,
+      480 by default.
+    - ``speed``: how fast the materials that live do, 1 by default.
+    - ``title``: what the page is called, the size of the wall by default.
+    """
+
+    speed: float
+    title: str
+
+
 class MosaicWindowOptions(MosaicOptions, total=False):
     """
     What belongs to the window of a wall, on top of ``MosaicOptions``.
@@ -1059,6 +1098,7 @@ OPTIONS: dict[str, Option] = {
     ),
     'camera': Option('Who holds the camera', CAMERAS),
     'voice': Option('What the moves sound like', VOICES),
+    'title': Option('What the page is called', metavar='TEXT'),
     'move_duration': Option(
         'How long a quarter turn lasts', read=float, metavar='SECONDS',
     ),

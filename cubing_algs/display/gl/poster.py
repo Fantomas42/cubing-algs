@@ -1,4 +1,3 @@
-# ruff: file-ignore[import-outside-top-level]
 """
 The picture a cube makes when its light is truly followed.
 
@@ -33,6 +32,7 @@ from typing import TYPE_CHECKING
 from typing import NamedTuple
 from typing import Self
 
+from cubing_algs.display.gl import states
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.shapes import pressed
 from cubing_algs.display.gl.shapes import twisted
@@ -315,6 +315,23 @@ def sort_boxes(boxes: Sequence[Box]) -> list[tuple[Box, int, int]]:
     return nodes
 
 
+def pack_boxes(boxes: Sequence[Box]) -> bytes:
+    """
+    Write the boxes of the pieces for the program to read.
+
+    Args:
+        boxes: The box of every piece.
+
+    Returns:
+        The table, sorted for a ray to go through.
+
+    """
+    return b''.join(
+        struct.pack('<8f', *box.low, following, *box.high, number)
+        for box, following, number in sort_boxes(boxes)
+    )
+
+
 def pack_tables(scene: 'Scene', world: Mat4) -> tuple[bytes, bytes]:
     """
     Write the pieces of a cube, and their boxes, for the program to read.
@@ -348,10 +365,7 @@ def pack_tables(scene: 'Scene', world: Mat4) -> tuple[bytes, bytes]:
         ))
         boxes.append(piece_box(scene, instance, model))
 
-    return b''.join(pieces), b''.join(
-        struct.pack('<8f', *box.low, following, *box.high, number)
-        for box, following, number in sort_boxes(boxes)
-    )
+    return b''.join(pieces), pack_boxes(boxes)
 
 
 def folded(table: bytes, texels: int) -> tuple[tuple[int, int], int, bytes]:
@@ -505,8 +519,6 @@ class Tracer:
             tracing: How much is spent on it.
 
         """
-        import moderngl
-
         context = self.pipeline.context
 
         if self.sums is None or self.sums.size != size:
@@ -526,7 +538,7 @@ class Tracer:
         )
 
         for texture in (*self.tables, *self.layers):
-            texture.filter = moderngl.NEAREST, moderngl.NEAREST
+            texture.filter = states.NEAREST, states.NEAREST
 
         self.sums.use()
         self.sums.clear()

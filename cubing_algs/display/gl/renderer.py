@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 from typing import Self
 
 from cubing_algs.display.gl import poster
+from cubing_algs.display.gl import states
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import Look
@@ -334,12 +335,10 @@ class CoreRenderer:
                 from the light.
 
         """
-        import moderngl
-
         brush = self.brush(look.shading)
         brush.write(framing, look, material, scene)
 
-        self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        self.context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
 
         brush.vertex_array.render()
 
@@ -406,11 +405,9 @@ class RibbonRenderer:
             share: How much of them is added.
 
         """
-        import moderngl
-
         uniform(self.program, 'trail_share').value = share
         self.vertex_array.render(
-            moderngl.TRIANGLE_STRIP, vertices=THREAD_VERTICES * THREADS,
+            states.TRIANGLE_STRIP, vertices=THREAD_VERTICES * THREADS,
             instances=len(self.trails.arcs),
         )
 
@@ -585,8 +582,6 @@ class Renderer:
             share: How much of the ribbons this picture is.
 
         """
-        import moderngl
-
         context, trails = self.context, scene.trails
 
         if trails is None or not trails.arcs:
@@ -603,7 +598,7 @@ class Renderer:
         framebuffer = context.fbo
         framebuffer.color_mask = (False, False, False, False)
         framebuffer.clear(depth=1.0)
-        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
 
         if not scene.hidden:
             self.write_instances(scene)
@@ -614,8 +609,8 @@ class Renderer:
         framebuffer.depth_mask = False
         # The masks of a framebuffer are only read when it is bound
         framebuffer.use()
-        context.enable_only(moderngl.DEPTH_TEST | moderngl.BLEND)
-        context.blend_func = moderngl.ONE, moderngl.ONE
+        context.enable_only(states.DEPTH_TEST | states.BLEND)
+        context.blend_func = states.ONE, states.ONE
 
         framing.write(self.ribbons.program)
         write_uniforms(
@@ -631,7 +626,7 @@ class Renderer:
             self.ribbons.draw(share * through)
             context.depth_func = '<'
 
-        context.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        context.blend_func = states.SRC_ALPHA, states.ONE_MINUS_SRC_ALPHA
         framebuffer.depth_mask = True
         framebuffer.use()
 
@@ -671,13 +666,11 @@ class Renderer:
             material: What its pieces are made of, light hiding nothing.
 
         """
-        import moderngl
-
         if scene.hidden or material.body == LIGHT:
             return
 
         self.write_instances(scene)
-        self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        self.context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
         self.draw_depth(framing, len(scene.instances))
         self.draw_core_depth(framing, material)
 
@@ -690,15 +683,13 @@ class Renderer:
             framing: The ground, as the light sees it.
 
         """
-        import moderngl
-
         self.write_instances(scene)
 
         if scene.hidden:
             return
 
         # The light comes through the ground: no side is the front one
-        self.context.enable_only(moderngl.DEPTH_TEST)
+        self.context.enable_only(states.DEPTH_TEST)
 
         pieces = self.brush(SHADOW)
         framing.write(pieces.program)
@@ -728,15 +719,13 @@ class Renderer:
                 behind them told as well.
 
         """
-        import moderngl
-
         context = self.context
         self.write_instances(scene)
 
         if scene.hidden:
             return
 
-        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
         pieces = self.brush(TRACE)
         framing.write(pieces.program)
         pieces.vertex_array.render(instances=len(scene.instances))
@@ -781,8 +770,6 @@ class Renderer:
             height: Where the ground is.
 
         """
-        import moderngl
-
         self.write_instances(scene)
 
         if scene.hidden:
@@ -794,7 +781,7 @@ class Renderer:
             })
             return
 
-        self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        self.context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
         # A reflection is inside out
         self.context.front_face = 'cw'
 
@@ -859,11 +846,9 @@ class Renderer:
             mirror: Whether it is a reflection, and in which ground.
 
         """
-        import moderngl
-
         # Nothing hides nothing, so nothing has to come first
-        self.context.enable_only(moderngl.BLEND)
-        self.context.blend_func = moderngl.ONE, moderngl.ONE
+        self.context.enable_only(states.BLEND)
+        self.context.blend_func = states.ONE, states.ONE
 
         drawn = [(self.brush(HOLOGRAM), len(scene.instances))]
 
@@ -876,7 +861,7 @@ class Renderer:
             brush.vertex_array.render(instances=instances)
 
         self.context.blend_func = (
-            moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA,
+            states.SRC_ALPHA, states.ONE_MINUS_SRC_ALPHA,
         )
 
     def draw_behind(
@@ -904,8 +889,6 @@ class Renderer:
             The picture, its samples resolved.
 
         """
-        import moderngl
-
         context = self.context
         size = (context.viewport[2], context.viewport[3])
         instances = len(scene.instances)
@@ -928,7 +911,7 @@ class Renderer:
         brush = self.brush(f'{ GLASS }-far')
         brush.write(framing, look, material, scene)
 
-        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
         context.cull_face = 'front'
         context.depth_func = '>'
         uniform(brush.program, 'veil').value = FAR_VEIL
@@ -948,13 +931,13 @@ class Renderer:
 
         self.draw_depth(framing, instances)
 
-        context.enable(moderngl.BLEND)
-        context.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+        context.enable(states.BLEND)
+        context.blend_func = states.ONE, states.ONE_MINUS_SRC_ALPHA
         context.depth_func = '<='
         uniform(brush.program, 'veil').value = WALL_VEIL
         brush.vertex_array.render(instances=instances)
 
-        context.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        context.blend_func = states.SRC_ALPHA, states.ONE_MINUS_SRC_ALPHA
         context.depth_func = '<'
         context.cull_face = 'back'
 
@@ -977,8 +960,6 @@ class Renderer:
             material: What its pieces are made of.
 
         """
-        import moderngl
-
         context = self.context
         landing = context.fbo
         viewport = context.viewport
@@ -994,10 +975,10 @@ class Renderer:
         if self.copy is None:
             self.copy = context.vertex_array(build_program(context, 'copy'), [])
 
-        context.enable_only(moderngl.NOTHING)
-        self.copy.render(moderngl.TRIANGLES, vertices=SCREEN_VERTICES)
+        context.enable_only(states.NOTHING)
+        self.copy.render(states.TRIANGLES, vertices=SCREEN_VERTICES)
 
-        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
         self.draw_depth(framing, len(scene.instances))
         context.depth_func = '<='
 
@@ -1077,8 +1058,6 @@ class Renderer:
             material: What its pieces are made of.
 
         """
-        import moderngl
-
         framing = Framing.of(camera, orientation)
 
         self.write_instances(scene)
@@ -1100,7 +1079,7 @@ class Renderer:
 
         instances = len(scene.instances)
 
-        self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        self.context.enable_only(states.DEPTH_TEST | states.CULL_FACE)
 
         if look.is_studio:
             self.draw_depth(framing, instances)
@@ -1215,14 +1194,12 @@ class AxesRenderer:
                 ``Pipeline.picture()``, rather than among colors.
 
         """
-        import moderngl
-
         Framing.of(camera, orientation).write(self.program)
         uniform(self.program, 'lit').value = lit
 
-        self.context.enable_only(moderngl.DEPTH_TEST)
+        self.context.enable_only(states.DEPTH_TEST)
 
-        self.vertex_array.render(moderngl.LINES)
+        self.vertex_array.render(states.LINES)
 
     def release(self) -> None:
         """Give every GPU resource of the renderer back."""

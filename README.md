@@ -1152,6 +1152,28 @@ one takes, in that order.
 The halo of a material is not part of an object, and a `.usdz`, whose format
 says less, approximates glass and films.
 
+### Web Pages
+
+```python
+from cubing_algs import VCube
+from cubing_algs.display.gl import WebPage
+from cubing_algs.parsing import parse_moves
+
+algo = parse_moves("R U R' U'")
+
+# One file to open, to mail or to host: play, pause, orbit, click a move
+algo.to_html('sexy.html', material='marble', voice='glass')
+
+# Several cubes in one page
+WebPage.gather('Two cubes', [algo.to_html(), VCube().to_html()]).write('two.html')
+```
+
+Neither a GPU nor the `opengl` extra is needed to write a page, and it asks
+nothing of the network. The browser draws it with WebGL 2, and says so when it
+cannot. Without a path nothing is written, and the `WebPage` given back shows
+itself in a notebook. A `Mosaic` gives its assembly plan, to print or to tick.
+`PageOptions` tells what a page takes.
+
 ### Viewer Shortcuts
 
 ```
@@ -1279,6 +1301,9 @@ python -m cubing_algs identicon "cubing-algs" --render seal.png
 python -m cubing_algs animate "R U R' U'" --terminal
 python -m cubing_algs wav "R U R' U'" --out sexy.wav
 python -m cubing_algs animate "R U R' U'" --model sexy.glb
+
+# As a web page playing in 3D
+python -m cubing_algs animate "R U R' U'" --html sexy.html
 
 # Open an interactive window
 python -m cubing_algs apply "R U R' U'" --mode=oll --view

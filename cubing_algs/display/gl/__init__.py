@@ -32,6 +32,7 @@ from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import orientation_basis
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
+from cubing_algs.display.gl.web import WebPage
 
 __all__ = [
     'Duel',
@@ -46,6 +47,7 @@ __all__ = [
     'Quat',
     'Stage',
     'Viewer',
+    'WebPage',
     'animate',
     'closing_repetitions',
     'fingerprint',

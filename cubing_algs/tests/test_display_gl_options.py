@@ -26,6 +26,7 @@ from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.seal import identicon
 from cubing_algs.display.gl.viewer import VIEWER_FIELDS
 from cubing_algs.display.gl.viewer import Viewer
+from cubing_algs.display.gl.web import WebPage
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
@@ -33,6 +34,7 @@ from cubing_algs.display.options import Material
 from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import Option
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import SoundOptions
@@ -282,6 +284,21 @@ def open_doors(options: Options) -> dict[str, Callable[[], object]]:
         'Algorithm.show_3d': lambda: algo.show_3d(**options),
         'Algorithm.play_3d': lambda: algo.play_3d(**options),
         'Algorithm.to_model': lambda: algo.to_model('x.glb', **options),
+        'VCube.to_html': lambda: cube.to_html(**options),
+        'Identicon.to_html': lambda: seal.to_html(**options),
+        'Algorithm.to_html': lambda: algo.to_html(**options),
+        'apply --html': lambda: main(
+            ['apply', SEXY, '--html', 'x.html', *flags],
+        ),
+        'animate --html': lambda: main(
+            ['animate', SEXY, '--html', 'x.html', *flags],
+        ),
+        'case --html': lambda: main(
+            ['case', 'OLL', '27', '--html', 'x.html', *flags],
+        ),
+        'identicon --html': lambda: main(
+            ['identicon', SEXY, '--html', 'x.html', *flags],
+        ),
         'Algorithm.strip': lambda: algo.strip(**options),
         'Algorithm.render': lambda: algo.render(**options),
         'Algorithm.view': lambda: algo.view(**options),
@@ -344,6 +361,11 @@ class TestNewOption(unittest.TestCase):
             self.enterContext(mock.patch(f'{ TARGET }.{ name }'))
             for name in ('show', 'play', 'write_model')
         ]
+        # A page is written here: what it is told of its picture is enough
+        self.others.append(self.enterContext(
+            mock.patch(f'{ TARGET }.web.running', return_value={}),
+        ))
+        self.enterContext(mock.patch.object(WebPage, 'written'))
         self.enterContext(mock.patch('sys.stdout'))
         self.stderr = self.enterContext(mock.patch('sys.stderr'))
 
@@ -358,7 +380,7 @@ class TestNewOption(unittest.TestCase):
         for kind in (
                 PictureOptions, StripOptions, MotionOptions, PlayOptions,
                 AnimationOptions, WindowOptions, StillModelOptions,
-                ModelOptions,
+                ModelOptions, PageOptions,
         ):
             self.enterContext(
                 mock.patch.dict(kind.__annotations__, {'sparkle': str}),
@@ -371,6 +393,9 @@ class TestNewOption(unittest.TestCase):
             mock.patch(
                 f'{ TARGET }.viewer.Presentation', SparklingPresentation,
             ),
+        )
+        self.enterContext(
+            mock.patch(f'{ TARGET }.web.Presentation', SparklingPresentation),
         )
         self.enterContext(mock.patch(f'{ TARGET }.Viewer', SparklingViewer))
 

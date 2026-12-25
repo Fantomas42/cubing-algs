@@ -36,10 +36,12 @@ from cubing_algs.structure import StructureData
 from cubing_algs.structure import compute_structure
 
 if TYPE_CHECKING:
+    from cubing_algs.display.gl.web import WebPage
     from cubing_algs.display.options import AnimationOptions
     from cubing_algs.display.options import CubeOptions
     from cubing_algs.display.options import FingerprintOptions
     from cubing_algs.display.options import ModelOptions
+    from cubing_algs.display.options import PageOptions
     from cubing_algs.display.options import PictureOptions
     from cubing_algs.display.options import PlayOptions
     from cubing_algs.display.options import SoundOptions
@@ -875,6 +877,41 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         )
 
         return VCube(size=size).to_model(path, self, **options)
+
+    def to_html(
+            self,
+            path: str | Path | None = None,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            impact_mask: bool = False,
+            **options: 'Unpack[PageOptions]',
+    ) -> 'WebPage':
+        """
+        Put the algorithm playing on a solved cube in a web page.
+
+        ``VCube.to_html()`` says what the page is, and plays the algorithm
+        on any other cube.
+
+        Args:
+            path: Where the page is written, nowhere when left out.
+            size: Size of the cube (default 3).
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.to_html()``, described in
+                ``cubing_algs.display.options.PageOptions``.
+
+        Returns:
+            The page, which a notebook shows when it is the value of a cell.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        _cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
+        )
+
+        return VCube(size=size).to_html(path, self, **options)
 
     def to_wav(
             self,

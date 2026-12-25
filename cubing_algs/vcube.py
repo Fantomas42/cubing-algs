@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from functools import cache
 from functools import cached_property
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Unpack
 
 from cubing_algs.algorithm import Algorithm
@@ -31,6 +32,7 @@ from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import CubeOptions
 from cubing_algs.display.options import ModelOptions
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import StillModelOptions
@@ -56,6 +58,9 @@ from cubing_algs.solver import PartialSolution
 from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.solver import facelets_to_facelets_partial
 from cubing_algs.transform.invert import invert_moves
+
+if TYPE_CHECKING:  # pragma: no cover
+    from cubing_algs.display.gl.web import WebPage
 
 # The face centers of a cube held in UF, in the order of the faces
 UF_CENTERS = ''.join(FACE_ORDER)
@@ -908,6 +913,48 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             Presentation.from_options(options),
             Playback.from_options(options),
         )
+
+    def to_html(
+            self,
+            path: str | Path | None = None,
+            moves: Iterable[Move | str] | Move | str = '',
+            **options: Unpack[PageOptions],
+    ) -> 'WebPage':
+        """
+        Put the cube in a web page, still or playing an algorithm.
+
+        A single file, some hundred kilobytes, which asks nothing of the
+        network: it opens from a mail, a disk or a server. The browser draws
+        the cube itself, as ``render()`` would, and lets whoever reads the
+        page play the moves, stop on one and turn the cube around, with a
+        mouse, a finger or a keyboard. It takes WebGL 2, and the page says so
+        where it is missing.
+
+        Neither a GPU nor the ``opengl`` extra is needed to write it.
+
+        Args:
+            path: Where the page is written, nowhere when left out.
+            moves: An algorithm the page plays, nothing by default. The
+                cube itself is left untouched.
+            options: The options of ``animate()``, but ``lossless`` and
+                ``dither``, with ``voice`` and ``title``. Each one is
+                described in ``cubing_algs.display.options.PageOptions`` and
+                in the classes it extends.
+
+        Returns:
+            The page, which a notebook shows when it is the value of a cell.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl.web import cube_page
+        from cubing_algs.parsing import parse_moves
+        # ruff: enable[import-outside-top-level]
+
+        check_options(PageOptions, options)
+
+        return cube_page(
+            self.held(options), parse_moves(moves), options,
+        ).written(path)
 
     def view(self, **options: Unpack[WindowOptions]) -> None:
         """

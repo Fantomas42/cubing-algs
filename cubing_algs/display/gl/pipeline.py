@@ -1,4 +1,3 @@
-# ruff: file-ignore[import-outside-top-level]
 """
 What a picture goes through between the drawing and the screen.
 
@@ -22,6 +21,7 @@ from typing import TYPE_CHECKING
 from typing import Self
 from typing import cast
 
+from cubing_algs.display.gl import states
 from cubing_algs.display.gl.constants import BACKGROUND_COLOR
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import RENDER_SAMPLES
@@ -440,26 +440,24 @@ class Pipeline:
             added: Whether it is added to what is there.
 
         """
-        import moderngl
-
         cover = self.pass_of(name)
         write_uniforms(cover.program, {
             'landing': self.context.viewport[:2], **values,
         })
 
         self.context.enable_only(
-            moderngl.BLEND if over or added else moderngl.NOTHING,
+            states.BLEND if over or added else states.NOTHING,
         )
         self.context.blend_func = (
-            moderngl.ONE,
-            moderngl.ONE if added else moderngl.ONE_MINUS_SRC_ALPHA,
+            states.ONE,
+            states.ONE if added else states.ONE_MINUS_SRC_ALPHA,
         )
 
-        cover.render(moderngl.TRIANGLES, vertices=SCREEN_VERTICES)
+        cover.render(states.TRIANGLES, vertices=SCREEN_VERTICES)
 
         # What moderngl starts a context with
         self.context.blend_func = (
-            moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA,
+            states.SRC_ALPHA, states.ONE_MINUS_SRC_ALPHA,
         )
 
     def tone(

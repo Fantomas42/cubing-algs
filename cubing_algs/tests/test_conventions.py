@@ -7,6 +7,9 @@ import cubing_algs
 
 PACKAGE = Path(cubing_algs.__file__).parent
 
+# What Jupyter looks for on an object it shows, and nobody here chose
+IMPOSED = {'_repr_html_'}
+
 
 def is_private(name: str) -> bool:
     """
@@ -74,7 +77,7 @@ def private_names() -> list[str]:
         found.extend(
             f'{ relative }:{ line }:{ name }'
             for line, name in function_names(tree) + module_level_names(tree)
-            if is_private(name)
+            if is_private(name) and name not in IMPOSED
         )
     return found
 

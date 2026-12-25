@@ -54,7 +54,9 @@ from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MosaicOptions
+from cubing_algs.display.options import MosaicPageOptions
 from cubing_algs.display.options import MosaicWindowOptions
+from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import SoundOptions
@@ -329,6 +331,26 @@ def write_model(
     output(f'Model: { path }')
 
 
+def write_page(
+        cube: VCube,
+        moves: Algorithm,
+        args: argparse.Namespace,
+) -> None:
+    """
+    Put a cube in a web page where the command line says.
+
+    Args:
+        cube: The cube, already turned the way it is held.
+        moves: The algorithm it plays, if any.
+        args: The parsed command line, holding the target and the
+            display options.
+
+    """
+    cube.to_html(args.html, moves, **given_options(args, PageOptions))
+
+    output(f'Page: { args.html }')
+
+
 def requested_kinds(
         args: argparse.Namespace,
         **own: type,
@@ -351,6 +373,7 @@ def requested_kinds(
         'view': WindowOptions,
         'terminal': PictureOptions,
         'model': StillModelOptions,
+        'html': PageOptions,
         **own,
     }
 
@@ -402,9 +425,9 @@ def run_apply(args: argparse.Namespace) -> int:
     Apply an algorithm on a solved cube and display the result.
 
     The cube goes to the terminal, unless ``--render``, ``--view``,
-    ``--terminal`` or ``--model`` asks for it in 3D instead. It is first
-    turned the way ``--orientation`` says it is held, so that both the
-    setup and the algorithm are played from there.
+    ``--terminal``, ``--model`` or ``--html`` asks for it in 3D instead. It
+    is first turned the way ``--orientation`` says it is held, so that both
+    the setup and the algorithm are played from there.
 
     Returns:
         Process exit code.
@@ -421,6 +444,8 @@ def run_apply(args: argparse.Namespace) -> int:
         render_cube(cube, args)
     if args.model:
         write_model(cube, Algorithm(), args, StillModelOptions)
+    if args.html:
+        write_page(cube, Algorithm(), args)
     if args.terminal:
         show_cube(cube, args)
     if args.view:
@@ -443,9 +468,9 @@ def run_animate(args: argparse.Namespace) -> int:
 
     A WebP or a GIF is written, as the extension says, when Pillow is
     around, a numbered PNG frame per image otherwise. ``--model`` writes
-    a 3D object playing it and ``--terminal`` plays it here. The cube is first
-    turned the way ``--orientation`` says it is held, so that both the
-    setup and the algorithm are played from there.
+    a 3D object playing it, ``--html`` a web page, and ``--terminal`` plays
+    it here. The cube is first turned the way ``--orientation`` says it is
+    held, so that both the setup and the algorithm are played from there.
 
     Returns:
         Process exit code.
@@ -455,7 +480,8 @@ def run_animate(args: argparse.Namespace) -> int:
 
     if not kinds:
         sys.stderr.write(
-            'Error: one of --out, --model and --terminal is required\n',
+            'Error: one of --out, --model, --html and --terminal is '
+            'required\n',
         )
         return 2
 
@@ -468,6 +494,8 @@ def run_animate(args: argparse.Namespace) -> int:
         animate_cube(cube, moves, args)
     if args.model:
         write_model(cube, moves, args)
+    if args.html:
+        write_page(cube, moves, args)
     if args.terminal:
         cube.play_3d(moves, **given_options(args, PlayOptions))
 
@@ -570,6 +598,12 @@ def draw_outputs(
         say_animated(drawn.animate(
             args.animate, **{**given_options(args, AnimationOptions), **own},
         ))
+
+    if args.html:
+        drawn.to_html(
+            args.html, **{**given_options(args, PageOptions), **own},
+        )
+        output(f'Page: { args.html }')
 
     if args.view:
         drawn.view(**{**given_options(args, WindowOptions), **own})
@@ -682,7 +716,7 @@ def run_mosaic(args: argparse.Namespace) -> int:
 
     kinds = {
         'render': MosaicOptions, 'terminal': MosaicOptions,
-        'view': MosaicWindowOptions,
+        'view': MosaicWindowOptions, 'html': MosaicPageOptions,
     }
     warn_unread_options(
         args, *(kind for name, kind in kinds.items() if getattr(args, name)),
@@ -692,6 +726,10 @@ def run_mosaic(args: argparse.Namespace) -> int:
         path = Path(args.render)
         path.write_bytes(mosaic.render(**given_options(args, MosaicOptions)))
         output(f'Rendered: { path }')
+
+    if args.html:
+        mosaic.to_html(args.html, **given_options(args, MosaicPageOptions))
+        output(f'Page: { args.html }')
 
     if args.terminal:
         mosaic.show_3d(**given_options(args, MosaicOptions))
@@ -770,8 +808,8 @@ def run_case(args: argparse.Namespace) -> int:
     A case is drawn on a cube of its own size set up to it, which is the
     main algorithm played backwards, under the display mode of the step
     it belongs to, or unmasked when the step has no mode (PBL).
-    ``--animate`` and ``--model`` then play the main algorithm from there,
-    which is the case being solved. The cube is first turned the way
+    ``--animate``, ``--model`` and ``--html`` then play the main algorithm
+    from there, which is the case being solved. The cube is first turned the way
     ``--orientation`` says it is held, so that the case is set up, and
     solved back, from there.
 
@@ -812,6 +850,8 @@ def run_case(args: argparse.Namespace) -> int:
             animate_cube(cube, case.main_algorithm, args)
         if args.model:
             write_model(cube, case.main_algorithm, args)
+        if args.html:
+            write_page(cube, case.main_algorithm, args)
         if args.terminal:
             show_cube(cube, args)
         if args.view:
@@ -978,6 +1018,8 @@ def add_gl_arguments(
     if model:
         add_model_argument(parser)
 
+    add_page_argument(parser)
+
 
 def add_terminal_argument(parser: argparse.ArgumentParser) -> None:
     """
@@ -1010,6 +1052,22 @@ def add_model_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_page_argument(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the web page to a subcommand.
+
+    Args:
+        parser: The subcommand parser to add it to.
+
+    """
+    parser.add_argument(
+        '--html',
+        default='',
+        metavar='PATH',
+        help='Write a web page drawing the cube, without any other file',
+    )
+
+
 def add_animate_arguments(parser: argparse.ArgumentParser) -> None:
     """
     Add the arguments of the animate subcommand to its parser.
@@ -1031,6 +1089,7 @@ def add_animate_arguments(parser: argparse.ArgumentParser) -> None:
     add_cube_arguments(parser)
     add_terminal_argument(parser)
     add_model_argument(parser)
+    add_page_argument(parser)
     parser.set_defaults(handler=run_animate)
 
 
@@ -1173,7 +1232,7 @@ def build_parser() -> argparse.ArgumentParser:
     apply_parser = subparsers.add_parser(
         'apply',
         help='Apply an algorithm on a solved cube and display it',
-        parents=[options_parser(WindowOptions)],
+        parents=[options_parser(WindowOptions, PageOptions)],
     )
     add_apply_arguments(apply_parser)
     apply_parser.set_defaults(handler=run_apply)
@@ -1181,7 +1240,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_animate_arguments(subparsers.add_parser(
         'animate',
         help='Write an algorithm playing on a cube as a WebP or a GIF',
-        parents=[options_parser(AnimationOptions)],
+        parents=[options_parser(AnimationOptions, PageOptions)],
     ))
 
     add_wav_parser(subparsers.add_parser(
@@ -1214,13 +1273,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_duel_parser(subparsers.add_parser(
         'duel',
         help='Play two algorithms side by side',
-        parents=[options_parser(AnimationOptions, WindowOptions)],
+        parents=[options_parser(AnimationOptions, WindowOptions, PageOptions)],
     ))
 
     identicon_parser = subparsers.add_parser(
         'identicon',
         help='Draw the cube standing for a text',
-        parents=[options_parser(AnimationOptions, WindowOptions)],
+        parents=[options_parser(AnimationOptions, WindowOptions, PageOptions)],
     )
     identicon_parser.add_argument('text', help='Any text')
     add_gl_arguments(identicon_parser, animate=True)
@@ -1229,7 +1288,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_mosaic_parser(subparsers.add_parser(
         'mosaic',
         help='Draw a photo with a wall of cubes',
-        parents=[options_parser(MosaicWindowOptions)],
+        parents=[options_parser(MosaicWindowOptions, MosaicPageOptions)],
     ))
 
     transform_parser = subparsers.add_parser(
@@ -1267,7 +1326,7 @@ def build_parser() -> argparse.ArgumentParser:
     case_parser = subparsers.add_parser(
         'case',
         help='Show the details of a single case',
-        parents=[options_parser(AnimationOptions, WindowOptions)],
+        parents=[options_parser(AnimationOptions, WindowOptions, PageOptions)],
     )
     case_parser.add_argument('collection', help='Collection name, e.g. OLL')
     case_parser.add_argument('name', help='Case name or code, e.g. 27')

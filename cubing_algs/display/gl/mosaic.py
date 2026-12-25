@@ -34,6 +34,7 @@ from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import MosaicOptions
+from cubing_algs.display.options import MosaicPageOptions
 from cubing_algs.display.options import MosaicWindowOptions
 from cubing_algs.display.options import check_options
 from cubing_algs.exceptions import MosaicError
@@ -45,6 +46,8 @@ from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
     from cubing_algs.annotations import CubeOrientation
+    from cubing_algs.display.gl.web import Progress
+    from cubing_algs.display.gl.web import WebPage
 
 # How many stickers a side of a cube shows, along an edge and in all.
 EDGE = 3
@@ -534,6 +537,43 @@ class Mosaic:
             ),
             presentation.size,
         )
+
+    def to_html(
+            self,
+            path: str | Path | None = None,
+            *,
+            progress: 'Progress | None' = None,
+            **options: Unpack[MosaicPageOptions],
+    ) -> 'WebPage':
+        """
+        Put the wall in a web page, with the plan to make it.
+
+        The plan lists every different face, its moves and its places, and
+        prints. The cubes ticked as made are remembered by the browser. Its
+        moves are all searched first, as ``assembly()`` tells.
+
+        Args:
+            path: Where the page is written, nowhere when left out.
+            progress: What is told how many cubes are known, and of how
+                many, after each face. When left out, it is written on the
+                error output if that is a terminal.
+            options: The options of the page, described in
+                ``cubing_algs.display.options.MosaicPageOptions``.
+
+        Returns:
+            The page, which a notebook shows when it is the value of a cell.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl.web import mosaic_page
+        from cubing_algs.display.gl.web import say_progress
+        # ruff: enable[import-outside-top-level]
+
+        check_options(MosaicPageOptions, options)
+
+        return mosaic_page(
+            self, options, progress or say_progress,
+        ).written(path)
 
     def show_3d(self, **options: Unpack[MosaicOptions]) -> None:
         """
