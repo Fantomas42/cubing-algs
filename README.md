@@ -924,6 +924,20 @@ algo.animate('pll.gif')       # GIF of it playing on a solved cube
 algo.view(5)                  # window, on a 5x5x5 this time
 ```
 
+The three take the same options, by keyword, whatever is drawn and wherever
+from. The ones naming a value - `lighting`, `material`, `shape`, `scenery`,
+`drawing`, `overlay`, `quality`, `feel` and `camera` - refuse an unknown name
+with an `UnknownOptionError` listing the ones that exist. How the cube moves is
+an option too:
+
+```python
+algo.animate('slow.gif', move_duration=0.6, frame_rate=50, loop=1)
+cube.view(move_duration=0.15, window_size=(800, 600))
+```
+
+Every option is described in `cubing_algs.display.options`: `PictureOptions` for
+`.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
+
 A GIF needs Pillow; without it, the animation comes out as numbered PNG frames
 the encoder of your choice can assemble.
 
@@ -983,9 +997,9 @@ cubing-algs debug - 240 frames over 2.4 s, 0 dropped
   context   Mesa Intel(R) Iris(R) Xe Graphics - 4.6
 ```
 
-For what `.view()` does not expose - a lighting of its own, the duration of a
-move, or an orientation pushed from outside - build the viewer directly. It is
-a dataclass, and its state can be reached while it runs:
+For what `.view()` does not expose - an orientation pushed from outside, or
+moves queued while the window is open - build the viewer directly. It is a
+dataclass, and its state can be reached while it runs:
 
 ```python
 from cubing_algs.display.gl import OrientationTracker, Quat, Viewer
@@ -1049,12 +1063,16 @@ python -m cubing_algs case OLL 27 --render oll27.png --palette pastel
 python -m cubing_algs animate "R U R' U'" --out sexy.gif
 python -m cubing_algs animate "Rw U 3Rw' M2 x" --size 5 --out nxn.gif
 python -m cubing_algs case OLL 27 --animate oll27.gif   # the case being solved
+python -m cubing_algs animate "R U R' U'" --move-duration 0.6 --out slow.gif
 
 # Open an interactive window
 python -m cubing_algs apply "R U R' U'" --mode=oll --view
 ```
 
-`--image-size` counts pixels, where `--size` counts the cubies of an edge.
+`--image-size` counts pixels, where `--size` counts the cubies of an edge. The
+options of the Python methods are all there, `--move-duration` for
+`move_duration`; `python -m cubing_algs apply --help` lists them with their
+values. One that no requested output reads is reported as a warning.
 
 ### Diagnosing the Backend
 

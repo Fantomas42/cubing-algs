@@ -145,3 +145,12 @@ class EffectAlreadyExistsError(CubingAlgsError):
 
 class StyleAlreadyExistsError(CubingAlgsError):
     """Exception raised when registering a style that already exists."""
+
+
+class UnknownOptionError(CubingAlgsError, ValueError):
+    """
+    Exception raised when a 3D rendering is asked for something unknown.
+
+    An option the output does not take, or a value the option does not
+    have: a rendering never falls back on a default in silence.
+    """

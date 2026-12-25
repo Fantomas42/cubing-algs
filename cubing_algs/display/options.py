@@ -1,0 +1,462 @@
+"""
+The options of the 3D renderings, defined once for every output.
+
+An image, an animation, a window and the command line all take their
+options from here. An option is declared in two places of this module:
+a key of the ``TypedDict`` it belongs to, which is what a type checker
+reads, and an entry of ``OPTIONS``, which is what the command line and
+the error messages are written from. It then lands in the field of the
+same name of ``Presentation``, ``Playback`` and ``Viewer``.
+
+The values an option names - a material, a shape - live in a registry
+each, ``MATERIALS`` or ``SHAPES``. A value added to one is accepted by
+every output, and listed by the command line, with nothing else to
+write. An option takes the name of a value or the value itself, so that
+a variant is one ``dataclasses.replace()`` away.
+
+Pure Python, no external dependency, and nothing of the GPU backend.
+"""
+import inspect
+from collections.abc import Callable
+from collections.abc import Collection
+from collections.abc import Mapping
+from dataclasses import dataclass
+from dataclasses import field
+from difflib import get_close_matches
+from typing import Any
+from typing import TypedDict
+
+from cubing_algs.annotations import CubeDisplayMask
+from cubing_algs.annotations import CubeOrientation
+from cubing_algs.display.look import DEFAULT_LOOK
+from cubing_algs.display.look import Look
+from cubing_algs.display.numeric import is_finite_number
+from cubing_algs.display.rotation import rotation_argument
+from cubing_algs.exceptions import UnknownOptionError
+
+
+@dataclass(frozen=True, slots=True)
+class Material:
+    """What the pieces of a cube are made of."""
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Shape:
+    """The form the pieces of a cube are given."""
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Scenery:
+    """What a cube stands on, and what is seen behind it."""
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Drawing:
+    """The graphic style a picture is finished in."""
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Overlay:
+    """The analysis painted on the stickers in place of their colors."""
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Feel:
+    """How a layer starts, turns and stops."""
+
+    name: str
+
+
+# The values every option names. The default comes first.
+LIGHTINGS: dict[str, Look] = {'classic': DEFAULT_LOOK}
+MATERIALS: dict[str, Material] = {'stickers': Material('stickers')}
+SHAPES: dict[str, Shape] = {'cube': Shape('cube')}
+SCENERIES: dict[str, Scenery] = {'none': Scenery('none')}
+DRAWINGS: dict[str, Drawing] = {'photo': Drawing('photo')}
+OVERLAYS: dict[str, Overlay] = {'none': Overlay('none')}
+QUALITIES: dict[str, str] = {'realtime': 'realtime'}
+FEELS: dict[str, Feel] = {'smooth': Feel('smooth')}
+CAMERAS: dict[str, str] = {'fixed': 'fixed'}
+
+# What is drawn when nothing is asked for.
+DEFAULT_MATERIAL = MATERIALS['stickers']
+DEFAULT_SHAPE = SHAPES['cube']
+DEFAULT_SCENERY = SCENERIES['none']
+DEFAULT_DRAWING = DRAWINGS['photo']
+DEFAULT_OVERLAY = OVERLAYS['none']
+DEFAULT_QUALITY = QUALITIES['realtime']
+DEFAULT_FEEL = FEELS['smooth']
+DEFAULT_CAMERA = CAMERAS['fixed']
+
+
+class CubeOptions(TypedDict, total=False):
+    """
+    The cube itself, whatever is made of it.
+
+    Every option left out, or left empty, keeps its default.
+
+    - ``mode``: display preset setting the mask and the orientation
+      together: ``oll``, ``pll``, ``cross``, ``f2l``... A name that is
+      no preset masks nothing.
+    - ``mask``: one code per facelet, saying which ones are shown. It
+      wins over the mask of the mode.
+    - ``orientation``: the top and front faces the cube is turned to
+      before anything else, ``DF`` for instance.
+    - ``palette``: name of the colors of the stickers. An unknown one is
+      drawn in the ``default`` palette.
+    - ``material``: what the pieces are made of, a name of ``MATERIALS``
+      or a ``Material``. ``stickers`` is black plastic wearing colored
+      stickers.
+    - ``shape``: the form of the pieces, a name of ``SHAPES`` or a
+      ``Shape``. ``cube`` is the plain one.
+    """
+
+    mode: str
+    mask: CubeDisplayMask
+    orientation: CubeOrientation
+    palette: str
+    material: str | Material
+    shape: str | Shape
+
+
+class PictureOptions(CubeOptions, total=False):
+    """
+    What a picture of the cube looks like, on top of ``CubeOptions``.
+
+    - ``image_size``: width and height of the image in pixels, 512 by
+      default. In a window, the side of a square one.
+    - ``rotation``: where the cube is looked at from, as axis and angle
+      pairs: ``y45x-34`` by default.
+    - ``distance``: how far the camera stands from the center of the
+      cube, 10 by default. The cube is framed the same: what changes is
+      the perspective.
+    - ``lighting``: how the light falls, a name of ``LIGHTINGS`` or a
+      ``Look``. ``classic`` is one lamp, and colors close to the ones of
+      the palette.
+    - ``scenery``: what surrounds the cube, a name of ``SCENERIES`` or a
+      ``Scenery``. ``none`` leaves the background transparent.
+    - ``drawing``: the graphic style of the image, a name of
+      ``DRAWINGS`` or a ``Drawing``. ``photo`` adds nothing to what the
+      light does.
+    - ``overlay``: the analysis painted on the stickers, a name of
+      ``OVERLAYS`` or an ``Overlay``. ``none`` keeps their colors.
+    - ``quality``: how the image is computed, a name of ``QUALITIES``.
+      ``realtime`` takes milliseconds.
+    """
+
+    image_size: int
+    rotation: str
+    distance: float
+    lighting: str | Look
+    scenery: str | Scenery
+    drawing: str | Drawing
+    overlay: str | Overlay
+    quality: str
+
+
+class MotionOptions(PictureOptions, total=False):
+    """
+    How the cube moves, on top of ``PictureOptions``.
+
+    - ``feel``: how a layer turns, a name of ``FEELS`` or a ``Feel``.
+      ``smooth`` starts and stops gently.
+    - ``camera``: who holds the camera, a name of ``CAMERAS``.
+      ``fixed`` leaves it where ``rotation`` puts it.
+    - ``move_duration``: how long a quarter turn lasts, in seconds, 0.28
+      by default. A half turn lasts 1.4 times that, and a move carrying
+      a timestamp the time left until the next one.
+    """
+
+    feel: str | Feel
+    camera: str
+    move_duration: float
+
+
+class AnimationOptions(MotionOptions, total=False):
+    """
+    How an animation is written, on top of ``MotionOptions``.
+
+    A series of PNG frames, written where Pillow is missing, only reads
+    ``frame_rate``: it carries no timing of its own.
+
+    - ``frame_rate``: images per second, 25 by default. A GIF holds 100
+      at most.
+    - ``loop``: how many times the animation plays, 0 for ever.
+    - ``hold_start``, ``hold_end``: how long the first and the last
+      images are held, in seconds, 1 by default. No image is added.
+    """
+
+    frame_rate: float
+    loop: int
+    hold_start: float
+    hold_end: float
+
+
+class WindowOptions(MotionOptions, total=False):
+    """
+    What belongs to a window, on top of ``MotionOptions``.
+
+    - ``window_size``: width and height of the window in pixels, 720 by
+      720 by default. It wins over ``image_size``.
+    - ``debug``: whether the performance of the rendering is measured
+      and shown in the title. F3 turns it on and off once the window is
+      open, F4 writes a full report, F5 frees the frames from the vsync.
+    - ``show_axes``: whether the three axes of the grid are shown, X
+      red, Y green and Z blue. F2 turns them on and off.
+    """
+
+    window_size: tuple[int, int] | None
+    debug: bool
+    show_axes: bool
+
+
+def size_argument(size: str) -> tuple[int, int]:
+    """
+    Read the size of a window, as a command line writes it.
+
+    Args:
+        size: The width and the height, e.g. ``800x600``.
+
+    Returns:
+        The width and the height, in pixels.
+
+    """
+    width, height = size.split('x')
+
+    return (int(width), int(height))
+
+
+@dataclass(frozen=True, slots=True)
+class Option:
+    """
+    What is known of an option, outside of its type.
+
+    ``values`` is the registry an option names its values in, empty for
+    one taking anything: it is held, not copied, so a value registered
+    later is a value of the option. ``read`` turns a command line
+    argument into the option, and is ``bool`` for a mere flag.
+    """
+
+    summary: str
+    values: Mapping[str, object] = field(default_factory=dict)
+    read: Callable[[str], object] = str
+    metavar: str = 'NAME'
+
+    @property
+    def help(self) -> str:
+        """
+        Describe the option on one line, its values included.
+
+        Returns:
+            The summary, followed by the values, the default one first.
+
+        """
+        if not self.values:
+            return self.summary
+
+        return f'{ self.summary }: { ", ".join(self.values) }'
+
+
+# Every option of every output, by name.
+OPTIONS: dict[str, Option] = {
+    'mode': Option('Display mode, e.g. oll, pll, f2l'),
+    'mask': Option('Display mask', metavar='MASK'),
+    'orientation': Option(
+        'Orientation the cube is held in, e.g. DF', metavar='FACES',
+    ),
+    'palette': Option('Color palette'),
+    'material': Option('What the pieces are made of', MATERIALS),
+    'shape': Option('Form of the pieces', SHAPES),
+    'image_size': Option(
+        'Width and height of the image, or of the window',
+        read=int, metavar='PIXELS',
+    ),
+    'rotation': Option(
+        "Camera rotation string, e.g. 'y45x-34'",
+        read=rotation_argument, metavar='ROTATION',
+    ),
+    'distance': Option(
+        'Camera distance from the cube center',
+        read=float, metavar='DISTANCE',
+    ),
+    'lighting': Option('How the light falls', LIGHTINGS),
+    'scenery': Option('What surrounds the cube', SCENERIES),
+    'drawing': Option('Graphic style of the image', DRAWINGS),
+    'overlay': Option('Analysis painted on the stickers', OVERLAYS),
+    'quality': Option('How the image is computed', QUALITIES),
+    'feel': Option('How a layer turns', FEELS),
+    'camera': Option('Who holds the camera', CAMERAS),
+    'move_duration': Option(
+        'How long a quarter turn lasts', read=float, metavar='SECONDS',
+    ),
+    'frame_rate': Option(
+        'Images per second of the animation', read=float, metavar='RATE',
+    ),
+    'loop': Option(
+        'How many times the animation plays, 0 for ever',
+        read=int, metavar='TIMES',
+    ),
+    'hold_start': Option(
+        'How long the first image is held', read=float, metavar='SECONDS',
+    ),
+    'hold_end': Option(
+        'How long the last image is held', read=float, metavar='SECONDS',
+    ),
+    'window_size': Option(
+        'Size of the window, e.g. 800x600',
+        read=size_argument, metavar='WIDTHxHEIGHT',
+    ),
+    'debug': Option(
+        'Monitor the performance in the title of the window', read=bool,
+    ),
+    'show_axes': Option('Show the X/Y/Z axes in the window', read=bool),
+}
+
+# Options whose name is not the one of the field they land in.
+RENAMED = {'lighting': 'look', 'move_duration': 'duration'}
+
+
+def option_names(kind: type) -> list[str]:
+    """
+    List the options an output takes.
+
+    Args:
+        kind: The ``TypedDict`` of the output, ``PictureOptions`` for
+            instance.
+
+    Returns:
+        The names of its options, in the order they are declared.
+
+    """
+    return list(inspect.get_annotations(kind))
+
+
+def unknown_name(what: str, name: str, known: Collection[str]) -> str:
+    """
+    Say what exists, for a name that does not.
+
+    Args:
+        what: What was being named, e.g. ``material``.
+        name: The name that means nothing.
+        known: The names that would have.
+
+    Returns:
+        The message of the error, giving the closest name and all of them.
+
+    """
+    close = get_close_matches(name, known, n=1)
+    hint = f', did you mean "{ close[0] }"?' if close else '.'
+
+    return (
+        f'Unknown { what } "{ name }"{ hint } '
+        f'Available: { ", ".join(known) }'
+    )
+
+
+def check_options(kind: type, options: Mapping[str, object]) -> None:
+    """
+    Refuse the options an output does not take.
+
+    Args:
+        kind: The ``TypedDict`` of the output.
+        options: The options it is given.
+
+    Raises:
+        UnknownOptionError: When one of them is not an option of it.
+
+    """
+    known = option_names(kind)
+
+    for name in options:
+        if name not in known:
+            msg = unknown_name('option', name, known)
+            raise UnknownOptionError(msg)
+
+
+def resolve_option(name: str, value: object) -> object:
+    """
+    Read the value of an option, given by its name or as it is.
+
+    Args:
+        name: The name of the option.
+        value: The value it is given.
+
+    Returns:
+        The value of the registry when it is named, the value itself
+        otherwise.
+
+    Raises:
+        UnknownOptionError: When the option has no such value.
+        TypeError: When the value is neither a name nor a value of the
+            kind the option takes.
+        ValueError: When a number is infinite, or not a number.
+
+    """
+    values = OPTIONS[name].values
+
+    if not values:
+        # A pace that is no number would never come to its end
+        if isinstance(value, float) and not is_finite_number(value):
+            msg = f'{ name } must be a finite number, got { value }'
+            raise ValueError(msg)
+
+        return value
+
+    if isinstance(value, str):
+        if value not in values:
+            msg = unknown_name(name, value, values)
+            raise UnknownOptionError(msg)
+
+        return values[value]
+
+    kind = type(next(iter(values.values())))
+
+    if not isinstance(value, kind):
+        msg = f'{ name } takes a name or a { kind.__name__ }, got { value !r}'
+        raise TypeError(msg)
+
+    # A value is told apart by its name: under one nobody registered, it
+    # would be drawn as something else.
+    if (named := getattr(value, 'name', None)) and named not in values:
+        msg = unknown_name(name, named, values)
+        raise UnknownOptionError(msg)
+
+    return value
+
+
+def land_options(
+        options: Mapping[str, object],
+        fields: Collection[str],
+) -> dict[str, Any]:
+    """
+    Turn options into the fields of the object holding them.
+
+    An option left empty is left out, the default of the field answering
+    for it. An option landing in none of the fields is left out too: it
+    belongs to another object, and ``check_options()`` is what refuses
+    the ones belonging nowhere.
+
+    Args:
+        options: The options, by name.
+        fields: The fields of the object to build.
+
+    Returns:
+        The value of every field the options settle.
+
+    """
+    return {
+        landing: resolve_option(name, value)
+        for name, value in options.items()
+        if (landing := RENAMED.get(name, name)) in fields
+        and value not in {'', None}
+    }

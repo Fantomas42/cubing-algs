@@ -2,24 +2,32 @@
 Constants of the GPU rendering backend.
 
 The few readings written against them live here too, next to what they
-read: the two scalar mixes a ``Look`` is blended with, and the list of
-shortcuts a window is described by. This module is the floor every
-other one of the backend already imports, so a helper standing on a
-constant alone is defined once here rather than twice above it.
+read: the list of shortcuts a window is described by among them. This
+module is the floor every other one of the backend already imports, so a
+helper standing on a constant alone is defined once here rather than
+twice above it.
 """
 import math
 import sys
-from dataclasses import dataclass
-from dataclasses import fields
-from dataclasses import replace
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import NamedTuple
+
+from cubing_algs.display import look
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
     from collections.abc import Iterable
     from collections.abc import Iterator
+
+# How the light falls lives beside the options, which name it without
+# loading the backend. Read from here as well, where it was first written
+# and where the backend and its consumers import it from.
+CORE_COLOR = look.CORE_COLOR
+DEFAULT_LOOK = look.DEFAULT_LOOK
+RENDER_SAMPLES = look.RENDER_SAMPLES
+Look = look.Look
+blended = look.blended
+lerp = look.lerp
 
 # Minimum OpenGL version required by the shaders, as a version code
 # (3.3 core). Chosen because it is the lowest version supporting
@@ -96,11 +104,6 @@ MOVE_TURNS: dict[str, tuple[int, int]] = {
 # Default square size, in pixels, of an offscreen render.
 RENDER_SIZE = 512
 
-# Samples of the multisampled framebuffer an offscreen render draws to.
-# Zero renders without any antialiasing. Eight is where the staircase of
-# the silhouette stops showing at the sizes a cube is rendered at.
-RENDER_SAMPLES = 8
-
 # How long a single quarter turn of an animation lasts, in seconds. Fast
 # enough to read as a turn rather than as a slideshow, slow enough to
 # follow.
@@ -153,6 +156,10 @@ FRAME_RATE = 25.0
 # How many times an animation plays: zero loops forever, as a GIF of an
 # algorithm is meant to.
 ANIMATION_LOOP = 0
+
+# The highest number of times a file can say, which a GIF holds on two
+# bytes.
+LOOP_LIMIT = 65535
 
 # How long the state an animation starts from and the one it ends on are
 # held, in seconds. An animation shows each of them for a single frame,
@@ -208,12 +215,6 @@ CORE_BULGE = 1.3
 CORE_RINGS = 16
 CORE_SEGMENTS = 32
 
-# Color of the ball core. Not a palette entry: the SVG backend has no
-# inside to draw, and one value is enough for a piece nothing else is
-# compared to. Blue green, which no palette gives a sticker, so a hole
-# reads as the inside of the cube rather than as another piece.
-CORE_COLOR: tuple[float, float, float] = (0.18, 0.62, 0.62)
-
 # Gain of the two-tone gradient the fake environment of a metal core is
 # read off, top and bottom, as a share of the core's own color. A metal
 # with no texture and no cubemap still has to reflect *something*, and a
@@ -264,64 +265,6 @@ def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return min(high, max(low, value))
 
 
-def lerp(start: float, end: float, share: float) -> float:
-    """
-    Read a value part of the way from one to another.
-
-    The share is taken as it comes, unbounded: what mixes two looks or
-    two colors already knows how far along it stands, and clamping here
-    would hide a caller reading its own progress wrong.
-
-    Weighed rather than stepped - ``(1 - t) * a + t * b`` and not
-    ``a + (b - a) * t`` - because the two agree everywhere except at
-    the ends, and the ends are what is read: the stepped form multiplies
-    a difference by one and adds it back, which lands a hair off the
-    value it was travelling to, so a term at all of the way would be a
-    ball painted very nearly the color it is described by.
-
-    Args:
-        start: The value at none of the way.
-        end: The value at all of it.
-        share: How far along, from zero to one.
-
-    Returns:
-        The value that far along, exactly either end at either end.
-
-    """
-    return (1.0 - share) * start + share * end
-
-
-def blended(start: object, end: object, share: float) -> object:
-    """
-    Read one term of a look part of the way towards another.
-
-    A number and a color are mixed the same way, channel by channel:
-    both are places, and going from one to the other is walking the
-    straight line between them. What is neither - the sample count of a
-    framebuffer, an integer and not a quantity of light - is not a term
-    to be mixed at all, and the one being left is kept.
-
-    Args:
-        start: The term at none of the way.
-        end: The term at all of it.
-        share: How far along, from zero to one.
-
-    Returns:
-        The term that far along.
-
-    """
-    if isinstance(start, float) and isinstance(end, float):
-        return lerp(start, end, share)
-
-    if isinstance(start, tuple) and isinstance(end, tuple):
-        return tuple(
-            lerp(first, second, share)
-            for first, second in zip(start, end, strict=True)
-        )
-
-    return start
-
-
 def convert_runs[Source, Result](
         convert: 'Callable[[Source], Result]',
         items: 'Iterable[Source]',
@@ -356,140 +299,6 @@ def convert_runs[Source, Result](
 
         yield run[1]
 
-
-@dataclass(frozen=True, slots=True)
-class Look:
-    """
-    Every knob shaping how the light falls on the cube.
-
-    No color is decided here: the stickers keep the ones their palette
-    gives them, exactly as in the SVG backend. What follows only says
-    how they are lit, which is the whole difference between a solid and
-    a flat drawing.
-
-    A ``Look`` is immutable, so passing one around costs nothing and the
-    default one can safely be a default argument.
-    """
-
-    # Direction the light shines from, in world coordinates, normalized
-    # by the renderer. Above, slightly to the right and to the front,
-    # which lights the three faces the default framing shows.
-    light_direction: tuple[float, float, float] = (0.35, 0.85, 0.45)
-
-    # Share of the lighting a face gets whatever its orientation. Kept
-    # high on purpose: a sticker must keep the color of its palette, the
-    # diffuse part being only there to tell the visible faces apart.
-    ambient: float = 0.74
-
-    # Exponent the palette color is raised to before being lit, and its
-    # inverse afterwards: 2.2 shades in linear space, as the physics
-    # wants it, 1.0 shades the sRGB color as it comes.
-    gamma: float = 2.2
-
-    # How much darker a fragment gets as it sinks into a groove, and how
-    # tightly that darkening hugs the edges of a cubie. This is the
-    # ambient occlusion of the backend: no buffer, no sampling, just the
-    # place of a fragment inside its own piece.
-    #
-    # The falloff is what keeps the shadow of a groove inside it: a
-    # gentle one spreads over the whole sticker, which reads as a color
-    # drifting away from its palette rather than as a relief.
-    groove_occlusion: float = 0.75
-    groove_falloff: float = 6.0
-
-    # Light catching the silhouette of the cube, tinted by the color it
-    # grazes. Detaches the piece from the background without any of the
-    # glare a specular highlight would bring.
-    rim_strength: float = 0.25
-    rim_power: float = 3.0
-
-    # The one highlight of the look, kept narrow and weak: enough to
-    # tell that a sticker is glossy, never enough to wash its color.
-    # Reaches the stickers alone, the plastic being matte.
-    specular_strength: float = 0.06
-    specular_power: float = 32.0
-
-    # Color of the ball core. Here rather than in a palette, which
-    # paints stickers alone, and here rather than as the constant it
-    # defaults to: a consumer drawing the inside of a cube may have
-    # something to say about it - a core that goes dull when nothing is
-    # driving the cube any more - and ``draw()`` takes a look of its
-    # own for exactly that.
-    core_color: tuple[float, float, float] = CORE_COLOR
-
-    # The highlight of the ball core, which is not the one of a sticker.
-    # A sticker is a flat printed patch seen next to twenty-five others,
-    # so its gloss must stay a hint; the core is a molded ball seen alone
-    # at the bottom of a hole, and a broad bright spot on it is what
-    # tells a sphere from a disc. Hence knobs of its own, stronger and
-    # wider, rather than the ones of the pieces.
-    core_specular_strength: float = 0.45
-    core_specular_power: float = 18.0
-
-    # Light catching the silhouette of the core, as the rim of the cube
-    # does for a piece: it separates the ball from the wall of the shaft
-    # it is seen through, which is the only place its outline shows.
-    core_rim_strength: float = 0.25
-    core_rim_power: float = 3.0
-
-    # How much of the core is metal rather than plastic, from none of it
-    # to all of it. A metal reflects light in its own color and a
-    # dielectric in the color of the lamp, which is the one number a
-    # metalness workflow is built on: it tints the highlight, fades the
-    # diffuse term out - a metal has no sub-surface term to speak of, its
-    # color coming entirely from what it reflects - and, past zero, turns
-    # on a cheap Fresnel-weighted reflection of a fake environment built
-    # off the ball's own color. Zero reproduces the plastic ball exactly,
-    # term for term, which is why it is the default: nothing here changes
-    # the look of a core nobody has asked to be metal.
-    core_metalness: float = 0.0
-
-    # Amplitude of the noise breaking the flatness of a sticker, as a
-    # fraction of its color. Sticks to the piece rather than to the
-    # screen, so it does not crawl when the cube turns.
-    sticker_grain: float = 0.03
-
-    # Samples of the multisampled framebuffer a render draws to, clamped
-    # to what the context supports. Zero renders without antialiasing.
-    samples: int = RENDER_SAMPLES
-
-    def blended(self, other: 'Look', share: float) -> 'Look':
-        """
-        Read the look part of the way towards another one.
-
-        Every term at once, rather than one call per knob: a consumer
-        painting a cube for a moment of its own - a core that goes dull
-        when nothing is driving the cube any more, an ambiance leaving
-        as another arrives - has two looks and one progress, and naming
-        the fields it mixes is naming them again the day one is added.
-
-        Only the terms that are quantities of light travel: a sample
-        count is an integer and stays the one of the look being left.
-
-        Args:
-            other: The look at all of the way.
-            share: How far along, from the look itself at none of it to
-                the other one at all of it.
-
-        Returns:
-            The look that far along, itself when it has not moved.
-
-        """
-        if not share:
-            return self
-
-        terms: dict[str, Any] = {
-            field.name: blended(
-                getattr(self, field.name), getattr(other, field.name), share,
-            )
-            for field in fields(self)
-        }
-
-        return replace(self, **terms)
-
-
-# The look every rendering uses unless told otherwise.
-DEFAULT_LOOK = Look()
 
 # Clipping planes of the camera, wide enough for any usual framing of a
 # cube without wasting depth precision. A camera standing further away

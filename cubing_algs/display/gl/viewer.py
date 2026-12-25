@@ -24,8 +24,10 @@ from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Self
 from typing import cast
 
@@ -55,6 +57,7 @@ from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import build_cube_geometry
 from cubing_algs.display.gl.metrics import Monitor
 from cubing_algs.display.gl.metrics import RenderProfile
+from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
 from cubing_algs.display.gl.renderer import GpuTimer
@@ -67,6 +70,24 @@ from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.numeric import is_finite_number
+from cubing_algs.display.options import DEFAULT_CAMERA
+from cubing_algs.display.options import DEFAULT_DRAWING
+from cubing_algs.display.options import DEFAULT_FEEL
+from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import DEFAULT_OVERLAY
+from cubing_algs.display.options import DEFAULT_QUALITY
+from cubing_algs.display.options import DEFAULT_SCENERY
+from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import Drawing
+from cubing_algs.display.options import Feel
+from cubing_algs.display.options import Material
+from cubing_algs.display.options import MotionOptions
+from cubing_algs.display.options import Overlay
+from cubing_algs.display.options import Scenery
+from cubing_algs.display.options import Shape
+from cubing_algs.display.options import WindowOptions
+from cubing_algs.display.options import check_options
+from cubing_algs.display.options import option_names
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.timing import untime_moves
@@ -88,6 +109,14 @@ ROTATION_KEYS = {'X': 'x', 'Y': 'y', 'Z': 'z'}
 # Draw calls a frame always makes: the ball core, then the cube itself.
 # The axes add one more when they are shown.
 CUBE_DRAW_CALLS = 2
+
+# Options a viewer holds under another name: a window named the duration
+# of a move first, and ``camera`` is the one the mouse orbits.
+VIEWER_FIELDS = {'move_duration': 'duration', 'camera': 'camera_mode'}
+
+# Options settled before a viewer is built: the cube it is given is
+# already turned, and a square image is a square window.
+VIEWER_SETTLED = frozenset({'orientation', 'image_size'})
 
 
 def key_notation(
@@ -335,6 +364,12 @@ class Viewer:
     stays the picture of the frame, ``assembled`` the cube as the
     animation built it, before it was opened.
 
+    ``lighting``, ``material``, ``shape``, ``scenery``, ``drawing``,
+    ``overlay``, ``quality`` and ``feel`` are the options of
+    ``WindowOptions``, by name or by value, and ``camera_mode`` is its
+    ``camera``. A ``lighting`` given wins over ``look``. What they
+    resolve to is held in ``presentation`` and ``playback``.
+
     ``debug`` turns the performance monitoring on: what a frame costs is
     always measured on the processor, two clock readings being nothing
     next to a frame, but the GPU is only timed when it is asked for, a
@@ -354,7 +389,18 @@ class Viewer:
     show_axes: bool = False
     orientation: Quat | OrientationTracker | None = None
     exploded: bool = False
+    lighting: str | Look = ''
+    material: str | Material = DEFAULT_MATERIAL
+    shape: str | Shape = DEFAULT_SHAPE
+    scenery: str | Scenery = DEFAULT_SCENERY
+    drawing: str | Drawing = DEFAULT_DRAWING
+    overlay: str | Overlay = DEFAULT_OVERLAY
+    quality: str = DEFAULT_QUALITY
+    feel: str | Feel = DEFAULT_FEEL
+    camera_mode: str = DEFAULT_CAMERA
 
+    presentation: Presentation = field(init=False)
+    playback: Playback = field(init=False)
     monitor: Monitor = field(init=False, default_factory=Monitor)
     geometry: CubeGeometry = field(init=False)
     camera: OrbitCamera = field(init=False)
@@ -372,6 +418,17 @@ class Viewer:
 
     def __post_init__(self) -> None:
         """Settle what is drawn, and how it is framed, once and for all."""
+        options = cast('MotionOptions', {
+            name: getattr(self, VIEWER_FIELDS.get(name, name))
+            for name in option_names(MotionOptions)
+            if name not in VIEWER_SETTLED
+        })
+        options['lighting'] = self.lighting or self.look
+
+        self.presentation = Presentation.from_options(options)
+        self.playback = Playback.from_options(options)
+        self.look = self.presentation.look
+
         self.cube, self.mask = resolve_display(
             self.cube.copy(full=True), self.palette,
             mode=self.mode, mask=self.mask,
@@ -387,6 +444,34 @@ class Viewer:
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance, self.geometry.radius, width / height,
         )
+
+    @classmethod
+    def from_options(cls, cube: 'VCube', options: WindowOptions) -> Self:
+        """
+        Build the viewer a set of options asks for.
+
+        Args:
+            cube: The cube to show, already turned to the orientation
+                the options may name: a viewer turns none.
+            options: The options, by name. One left empty keeps its
+                default.
+
+        Returns:
+            The viewer, ready to be handed to a host.
+
+        """
+        check_options(WindowOptions, options)
+
+        said = {
+            VIEWER_FIELDS.get(name, name): value
+            for name, value in options.items()
+            if name not in VIEWER_SETTLED and value is not None
+        }
+
+        if side := options.get('image_size'):
+            said.setdefault('window_size', (side, side))
+
+        return cls(cube, **cast('dict[str, Any]', said))
 
     def __setattr__(self, name: str, value: object) -> None:
         """
@@ -456,7 +541,10 @@ class Viewer:
         """
         self.animation = Animation(
             self.cube, '',
-            Presentation(palette=self.palette, mask=self.mask),
+            replace(
+                self.presentation,
+                palette=self.palette, mode='', mask=self.mask,
+            ),
             duration=self.duration,
         )
 

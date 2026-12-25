@@ -1,0 +1,234 @@
+"""Tests for the options every 3D rendering is described with."""
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
+import unittest
+from dataclasses import replace
+from unittest import mock
+
+from cubing_algs.display import look
+from cubing_algs.display.gl import constants
+from cubing_algs.display.gl.presentation import Playback
+from cubing_algs.display.gl.presentation import Presentation
+from cubing_algs.display.look import Look
+from cubing_algs.display.options import MATERIALS
+from cubing_algs.display.options import OPTIONS
+from cubing_algs.display.options import RENAMED
+from cubing_algs.display.options import SHAPES
+from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import CubeOptions
+from cubing_algs.display.options import Material
+from cubing_algs.display.options import MotionOptions
+from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import WindowOptions
+from cubing_algs.display.options import check_options
+from cubing_algs.display.options import land_options
+from cubing_algs.display.options import option_names
+from cubing_algs.display.options import resolve_option
+from cubing_algs.exceptions import CubingAlgsError
+from cubing_algs.exceptions import UnknownOptionError
+
+KINDS: tuple[type, ...] = (
+    CubeOptions, PictureOptions, MotionOptions,
+    AnimationOptions, WindowOptions,
+)
+
+# What a mere import of the library, or of its command line, loads none of
+HEAVY = ('moderngl', 'glfw', 'PIL', 'cubing_algs.display.gl')
+
+
+class TestDeclarations(unittest.TestCase):
+    """Tests for an option being declared the same way everywhere."""
+
+    def test_every_option_is_in_both_places(self) -> None:
+        """Test that OPTIONS and the typed dictionaries name the same."""
+        typed = {name for kind in KINDS for name in option_names(kind)}
+
+        self.assertEqual(typed, set(OPTIONS))
+
+    def test_every_option_is_documented(self) -> None:
+        """Test that the docstring declaring an option describes it."""
+        documentation = '\n'.join(str(kind.__doc__) for kind in KINDS)
+
+        for name, option in OPTIONS.items():
+            with self.subTest(name=name):
+                self.assertIn(f'``{ name }``', documentation)
+                self.assertTrue(option.summary)
+
+            for value in option.values:
+                with self.subTest(name=name, value=value):
+                    self.assertIn(f'``{ value }``', documentation)
+
+    def test_a_named_value_knows_its_name(self) -> None:
+        """Test that a value is registered under the name it carries."""
+        for name, option in OPTIONS.items():
+            for key, value in option.values.items():
+                with self.subTest(name=name, key=key):
+                    self.assertEqual(getattr(value, 'name', key), key)
+
+    def test_the_default_comes_first(self) -> None:
+        """Test that the help of an option opens on its default value."""
+        presentation = Presentation()
+        playback = Playback()
+
+        for name, option in OPTIONS.items():
+            if not option.values:
+                continue
+
+            field = RENAMED.get(name, name)
+            holder = (
+                playback if name in {'feel', 'camera'} else presentation
+            )
+
+            with self.subTest(name=name):
+                self.assertEqual(
+                    next(iter(option.values.values())),
+                    getattr(holder, field),
+                )
+
+    def test_the_help_lists_the_values(self) -> None:
+        """Test that a value added to a registry is in the help."""
+        with mock.patch.dict(MATERIALS, {'gold': Material('gold')}):
+            self.assertIn('stickers, gold', OPTIONS['material'].help)
+
+        self.assertNotIn('gold', OPTIONS['material'].help)
+        self.assertEqual(OPTIONS['mask'].help, 'Display mask')
+
+
+class TestCheckOptions(unittest.TestCase):
+    """Tests for the options an output refuses."""
+
+    def test_the_closest_name_is_given(self) -> None:
+        """Test that a typo is answered with the option it stands for."""
+        with self.assertRaises(UnknownOptionError) as caught:
+            check_options(PictureOptions, {'materiel': 'x'})
+
+        self.assertIn('did you mean "material"?', str(caught.exception))
+        self.assertIn('image_size', str(caught.exception))
+        self.assertIsInstance(caught.exception, CubingAlgsError)
+        self.assertIsInstance(caught.exception, ValueError)
+
+    def test_the_options_of_the_output_pass(self) -> None:
+        """Test that every option of an output is accepted by it."""
+        for kind in KINDS:
+            with self.subTest(kind=kind.__name__):
+                check_options(kind, dict.fromkeys(option_names(kind)))
+
+    def test_the_option_of_another_output_is_refused(self) -> None:
+        """Test that a frame rate means nothing to a window."""
+        with self.assertRaises(UnknownOptionError):
+            check_options(WindowOptions, {'frame_rate': 25.0})
+
+
+class TestResolveOption(unittest.TestCase):
+    """Tests for a value given by name or as it is."""
+
+    def test_a_name_and_a_value_are_the_same(self) -> None:
+        """Test that a registered value goes by its name."""
+        material = MATERIALS['stickers']
+
+        self.assertIs(resolve_option('material', 'stickers'), material)
+        self.assertIs(resolve_option('material', material), material)
+
+    def test_a_variant_is_taken_as_it_is(self) -> None:
+        """Test that a value tuned by hand is not replaced."""
+        variant = replace(look.DEFAULT_LOOK, ambient=0.1)
+
+        self.assertIs(resolve_option('lighting', variant), variant)
+
+    def test_an_unknown_name_is_refused(self) -> None:
+        """Test that no unknown value falls back on the default."""
+        for value in ('sticker', Material('sticker')):
+            with (
+                    self.subTest(value=value),
+                    self.assertRaisesRegex(
+                        UnknownOptionError, 'did you mean "stickers"',
+                    ),
+            ):
+                resolve_option('material', value)
+
+    def test_a_name_close_to_nothing_lists_them_all(self) -> None:
+        """Test that a name like no other still says what exists."""
+        with self.assertRaises(UnknownOptionError) as caught:
+            resolve_option('material', 'zzz')
+
+        self.assertNotIn('did you mean', str(caught.exception))
+        self.assertIn('Available: stickers', str(caught.exception))
+
+    def test_a_value_of_another_kind_is_refused(self) -> None:
+        """Test that a shape is not a material."""
+        for value in (SHAPES['cube'], 3):
+            with self.subTest(value=value), self.assertRaises(TypeError):
+                resolve_option('material', value)
+
+    def test_a_number_must_be_finite(self) -> None:
+        """Test that a pace never ending is refused."""
+        for value in (float('nan'), float('inf')):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                resolve_option('frame_rate', value)
+
+        self.assertEqual(resolve_option('frame_rate', 50.0), 50.0)
+
+
+class TestLandOptions(unittest.TestCase):
+    """Tests for options turned into fields."""
+
+    def test_only_the_fields_are_kept(self) -> None:
+        """Test that empty and foreign options are left out."""
+        self.assertEqual(
+            land_options(
+                {
+                    'lighting': 'classic', 'mode': '', 'mask': None,
+                    'loop': 0, 'distance': 3.0,
+                },
+                {'look', 'mode', 'mask', 'loop'},
+            ),
+            {'look': look.DEFAULT_LOOK, 'loop': 0},
+        )
+
+
+class TestLook(unittest.TestCase):
+    """Tests for the look keeping the address it was first given."""
+
+    def test_the_backend_shares_the_look_of_the_options(self) -> None:
+        """Test that both modules hold the very same objects."""
+        self.assertIs(constants.Look, Look)
+
+        for name in (
+                'CORE_COLOR', 'DEFAULT_LOOK', 'RENDER_SAMPLES',
+                'blended', 'lerp',
+        ):
+            with self.subTest(name=name):
+                self.assertIs(getattr(constants, name), getattr(look, name))
+
+
+class TestImports(unittest.TestCase):
+    """Tests for the options costing nothing to who draws nothing."""
+
+    def test_nothing_of_the_backend_is_loaded(self) -> None:
+        """Test that the library and its command line load no backend."""
+        script = (
+            'import sys; import cubing_algs.cli; '
+            'cubing_algs.cli.build_parser(); '
+            f'print([name for name in { HEAVY } if name in sys.modules])'
+        )
+        # ruff: ignore[subprocess-without-shell-equals-true]
+        done = subprocess.run(
+            [sys.executable, '-c', script],
+            capture_output=True, text=True, check=True,
+        )
+
+        self.assertEqual(done.stdout.strip(), '[]')
+
+
+class TestTypes(unittest.TestCase):
+    """Tests for the options reaching a type checker."""
+
+    def test_an_animation_is_a_picture(self) -> None:
+        """Test that what a picture takes, an animation and a window do."""
+        picture = set(option_names(PictureOptions))
+
+        self.assertLess(picture, set(option_names(AnimationOptions)))
+        self.assertLess(picture, set(option_names(WindowOptions)))
+        self.assertLess(
+            set(option_names(CubeOptions)), picture,
+        )

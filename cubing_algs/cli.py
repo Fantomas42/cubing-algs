@@ -25,15 +25,22 @@ import sys
 from collections.abc import Callable
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
+from typing import TypedDict
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.cases import get_case
 from cubing_algs.cases import get_collection
 from cubing_algs.cases import list_collections
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
-from cubing_algs.display.rotation import rotation_argument
+from cubing_algs.display.options import OPTIONS
+from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import WindowOptions
+from cubing_algs.display.options import option_names
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidOrientationError
 from cubing_algs.parsing import parse_moves
@@ -64,28 +71,71 @@ INFO_SECTIONS: tuple[str, ...] = (
 )
 
 
+class TerminalOptions(TypedDict, total=False):
+    """The rendering options the terminal reads as well."""
+
+    mode: str
+    mask: CubeDisplayMask
+    orientation: CubeOrientation
+    palette: str
+
+
 def output(text: str) -> None:
     """Write a line to standard output."""
     sys.stdout.write(text + '\n')
 
 
-def window_size(image_size: int) -> tuple[int, int] | None:
+def given_options(
+        args: argparse.Namespace,
+        kind: type,
+) -> dict[str, Any]:
     """
-    Read the size a window is asked to open at.
+    Read the 3D rendering options the command line gives to an output.
+
+    Only what was typed is handed over, so that the defaults stay the
+    ones of the library. The orientation is left out: the cube is turned
+    by ``hold_cube()`` before anything is played on it.
 
     Args:
-        image_size: Pixels asked for on the command line, zero for the
-            default size of the viewer.
+        args: The parsed command line.
+        kind: The ``TypedDict`` of the output.
 
     Returns:
-        The width and height of the window, or None to leave the
-        default one alone.
+        The options, by name.
 
     """
-    if not image_size:
-        return None
+    return {
+        name: getattr(args, name)
+        for name in option_names(kind)
+        if name in args and name != 'orientation'
+    }
 
-    return (image_size, image_size)
+
+def warn_unread_options(args: argparse.Namespace, *kinds: type) -> None:
+    """
+    Say which options no output of the command reads.
+
+    One command draws in several ways, and an option of one of them
+    means nothing to the others: said on the error output rather than
+    refused, a script being free to pass more than it needs.
+
+    Args:
+        args: The parsed command line.
+        kinds: The ``TypedDict`` of every output the command makes.
+
+    """
+    read = {name for kind in kinds for name in option_names(kind)}
+
+    unread = [
+        f'--{ name.replace("_", "-") }'
+        for name in OPTIONS
+        if name in args and name not in read
+    ]
+
+    if unread:
+        sys.stderr.write(
+            f'Warning: without effect here: { ", ".join(unread) }\n',
+        )
 
 
 def hold_cube(cube: VCube, orientation: CubeOrientation) -> None:
@@ -136,7 +186,7 @@ def setup_cube(args: argparse.Namespace) -> VCube:
     """
     cube = VCube(size=args.size)
 
-    hold_cube(cube, args.orientation)
+    hold_cube(cube, getattr(args, 'orientation', ''))
 
     if args.setup:
         cube.rotate(parse_moves(args.setup, trust_input=False))
@@ -156,14 +206,7 @@ def view_cube(
         args: The parsed command line, holding the display options.
 
     """
-    cube.view(
-        mode=args.mode,
-        mask=args.mask,
-        palette=args.palette,
-        window_size=window_size(args.image_size),
-        rotation=args.rotation,
-        distance=args.distance,
-    )
+    cube.view(**given_options(args, WindowOptions))
 
 
 def render_cube(
@@ -180,16 +223,7 @@ def render_cube(
 
     """
     path = Path(args.render)
-    path.write_bytes(
-        cube.render(
-            mode=args.mode,
-            mask=args.mask,
-            palette=args.palette,
-            image_size=args.image_size,
-            rotation=args.rotation,
-            distance=args.distance,
-        ),
-    )
+    path.write_bytes(cube.render(**given_options(args, PictureOptions)))
 
     output(f'Rendered: { path }')
 
@@ -211,13 +245,7 @@ def animate_cube(
 
     """
     written = cube.animate(
-        moves, args.animate,
-        mode=args.mode,
-        mask=args.mask,
-        palette=args.palette,
-        image_size=args.image_size,
-        rotation=args.rotation,
-        distance=args.distance,
+        moves, args.animate, **given_options(args, AnimationOptions),
     )
 
     if len(written) == 1:
@@ -230,6 +258,28 @@ def animate_cube(
         f'Animated: { len(written) } frames, '
         f'{ written[0] } to { written[-1] }',
     )
+
+
+def requested_kinds(args: argparse.Namespace) -> list[type]:
+    """
+    Tell what a command drawing a cube reads its options for.
+
+    Args:
+        args: The parsed command line, holding the outputs asked for.
+
+    Returns:
+        The ``TypedDict`` of every 3D rendering asked for.
+
+    """
+    kinds: dict[str, type] = {
+        'render': PictureOptions,
+        'animate': AnimationOptions,
+        'view': WindowOptions,
+    }
+
+    return [
+        kind for name, kind in kinds.items() if getattr(args, name, None)
+    ]
 
 
 def run_parse(args: argparse.Namespace) -> int:
@@ -287,6 +337,10 @@ def run_apply(args: argparse.Namespace) -> int:
 
     cube.rotate(parse_moves(args.moves, trust_input=False))
 
+    warn_unread_options(
+        args, *(requested_kinds(args) or [TerminalOptions]),
+    )
+
     if args.render or args.view:
         if args.render:
             render_cube(cube, args)
@@ -294,11 +348,7 @@ def run_apply(args: argparse.Namespace) -> int:
             view_cube(cube, args)
     else:
         sys.stdout.write(
-            cube.display(
-                mode=args.mode,
-                mask=args.mask,
-                palette=args.palette,
-            ),
+            cube.display(**given_options(args, TerminalOptions)),
         )
 
     if args.state:
@@ -419,16 +469,19 @@ def run_case(args: argparse.Namespace) -> int:
     for algo in case.algorithms:
         output(f'  { algo }')
 
+    warn_unread_options(args, *requested_kinds(args))
+
     if args.render or args.animate or args.view:
         cube = VCube(size=case.cube_size)
 
-        hold_cube(cube, args.orientation)
+        hold_cube(cube, getattr(args, 'orientation', ''))
 
         cube.rotate(case.main_algorithm.transform(invert_moves))
 
-        # A case carries no display mode of its own on the command line:
-        # it is drawn under the mode of the step it belongs to.
-        args.mode = case.step.lower()
+        # A case is drawn under the mode of the step it belongs to,
+        # unless the command line asks for another one.
+        if 'mode' not in args:
+            args.mode = case.step.lower()
 
         if args.render:
             render_cube(cube, args)
@@ -479,30 +532,45 @@ def run_info(args: argparse.Namespace) -> int:
     return 0
 
 
-def add_orientation_argument(parser: argparse.ArgumentParser) -> None:
+def options_parser(*kinds: type) -> argparse.ArgumentParser:
     """
-    Add the orientation a cube is held in to a subcommand.
+    Build the arguments of the 3D rendering options, once for them all.
+
+    Written from ``OPTIONS`` and from the registries the options name
+    their values in: an option or a value added there is an argument of
+    every subcommand drawing a cube. An argument left out is absent from
+    the parsed command line, rather than given a default of its own.
 
     Args:
-        parser: The subcommand parser to add it to.
+        kinds: The ``TypedDict`` of every output of the subcommand.
+
+    Returns:
+        A parser meant to be a parent of the one of the subcommand.
 
     """
-    parser.add_argument(
-        '--orientation',
-        default='',
-        help='Orientation the cube is held in, e.g. DF',
+    parser = argparse.ArgumentParser(
+        add_help=False, argument_default=argparse.SUPPRESS,
     )
+    group = parser.add_argument_group('rendering options')
 
+    for name in dict.fromkeys(
+            name for kind in kinds for name in option_names(kind)
+    ):
+        option = OPTIONS[name]
+        flag = f'--{ name.replace("_", "-") }'
 
-def add_palette_argument(parser: argparse.ArgumentParser) -> None:
-    """
-    Add the colors a cube is painted with to a subcommand.
+        if option.read is bool:
+            group.add_argument(flag, action='store_true', help=option.help)
+        else:
+            group.add_argument(
+                flag,
+                type=option.read,
+                choices=list(option.values) or None,
+                metavar=option.metavar,
+                help=option.help,
+            )
 
-    Args:
-        parser: The subcommand parser to add it to.
-
-    """
-    parser.add_argument('--palette', default='', help='Color palette')
+    return parser
 
 
 def add_size_argument(parser: argparse.ArgumentParser) -> None:
@@ -525,8 +593,8 @@ def add_cube_arguments(parser: argparse.ArgumentParser) -> None:
     """
     Add the options describing the cube an algorithm is played on.
 
-    They say which cube is built, how it is held, and how it is looked
-    at, whichever backend ends up drawing it.
+    They say which cube is built, and what is played on it first. How it
+    is held and looked at belongs to ``options_parser()``.
 
     Args:
         parser: The subcommand parser to add them to.
@@ -538,46 +606,6 @@ def add_cube_arguments(parser: argparse.ArgumentParser) -> None:
         help='Moves applied before the algorithm',
     )
     add_size_argument(parser)
-    parser.add_argument(
-        '--mode',
-        default='',
-        help='Display mode, e.g. oll, pll, f2l',
-    )
-    add_orientation_argument(parser)
-    parser.add_argument('--mask', default='', help='Display mask')
-    add_palette_argument(parser)
-
-
-def add_framing_arguments(parser: argparse.ArgumentParser) -> None:
-    """
-    Add the options framing a GPU rendering to a subcommand.
-
-    ``--image-size`` counts pixels, where ``--size`` counts the cubies
-    of an edge: the two never mean the same thing anywhere in the CLI.
-
-    Args:
-        parser: The subcommand parser to add them to.
-
-    """
-    parser.add_argument(
-        '--image-size',
-        type=int,
-        default=0,
-        metavar='PIXELS',
-        help='Width and height of the image, or of the window',
-    )
-    parser.add_argument(
-        '--rotation',
-        type=rotation_argument,
-        default='',
-        help="Camera rotation string, e.g. 'y45x-34'",
-    )
-    parser.add_argument(
-        '--distance',
-        type=float,
-        default=0.0,
-        help='Camera distance from the cube center',
-    )
 
 
 def add_gl_arguments(
@@ -586,7 +614,7 @@ def add_gl_arguments(
         animate: bool = False,
 ) -> None:
     """
-    Add the GPU rendering options to a subcommand.
+    Add the GPU outputs to a subcommand.
 
     The backend they reach lives in the ``opengl`` extra, which nothing
     else in the CLI needs: without it, these options are the only ones
@@ -616,8 +644,6 @@ def add_gl_arguments(
             metavar='PATH',
             help='Write the algorithm playing on the cube as a GIF',
         )
-
-    add_framing_arguments(parser)
 
 
 def add_apply_arguments(parser: argparse.ArgumentParser) -> None:
@@ -669,6 +695,7 @@ def build_parser() -> argparse.ArgumentParser:
     apply_parser = subparsers.add_parser(
         'apply',
         help='Apply an algorithm on a solved cube and display it',
+        parents=[options_parser(WindowOptions)],
     )
     add_apply_arguments(apply_parser)
     apply_parser.set_defaults(handler=run_apply)
@@ -676,6 +703,7 @@ def build_parser() -> argparse.ArgumentParser:
     animate_parser = subparsers.add_parser(
         'animate',
         help='Write an algorithm playing on a cube as a GIF',
+        parents=[options_parser(AnimationOptions)],
     )
     animate_parser.add_argument('moves', help='Algorithm to play')
     # Where an animation lands is spelled --out here and --animate on a
@@ -688,7 +716,6 @@ def build_parser() -> argparse.ArgumentParser:
         help='Where the animation is written',
     )
     add_cube_arguments(animate_parser)
-    add_framing_arguments(animate_parser)
     animate_parser.set_defaults(handler=run_animate)
 
     transform_parser = subparsers.add_parser(
@@ -726,20 +753,12 @@ def build_parser() -> argparse.ArgumentParser:
     case_parser = subparsers.add_parser(
         'case',
         help='Show the details of a single case',
+        parents=[options_parser(AnimationOptions, WindowOptions)],
     )
     case_parser.add_argument('collection', help='Collection name, e.g. OLL')
     case_parser.add_argument('name', help='Case name or code, e.g. 27')
-    add_orientation_argument(case_parser)
-    add_palette_argument(case_parser)
     add_gl_arguments(case_parser, animate=True)
-    # A case is drawn under the mode of its own step, which run_case
-    # fills in, and through no mask of its own: those two display
-    # options the GPU helpers read are therefore defaulted here.
-    case_parser.set_defaults(
-        handler=run_case,
-        mode='',
-        mask='',
-    )
+    case_parser.set_defaults(handler=run_case)
 
     info_parser = subparsers.add_parser(
         'info',
@@ -777,6 +796,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         return int(args.handler(args))
-    except CubingAlgsError as error:
+    except (CubingAlgsError, ValueError) as error:
         sys.stderr.write(f'Error: { error }\n')
         return 1

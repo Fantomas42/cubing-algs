@@ -11,7 +11,6 @@ from unittest import mock
 
 from cubing_algs.cases import get_case
 from cubing_algs.cli import main
-from cubing_algs.cli import window_size
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
@@ -140,8 +139,6 @@ class ApplyCommandTestCase(CliTestCase):
             rendered.call_args.kwargs,
             {
                 'mode': 'oll',
-                'mask': '',
-                'palette': '',
                 'image_size': 128,
                 'rotation': 'y90',
                 'distance': 20.0,
@@ -170,14 +167,14 @@ class ApplyCommandTestCase(CliTestCase):
 
         self.assertEqual(code, 0)
         self.assertEqual(out, '')
-        self.assertEqual(viewed.call_args.kwargs['window_size'], (320, 320))
+        self.assertEqual(viewed.call_args.kwargs['image_size'], 320)
 
     def test_apply_view_opens_at_the_default_size(self) -> None:
         """No size asked for leaves the one of the viewer alone."""
         with mock.patch.object(VCube, 'view', autospec=True) as viewed:
             self.run_cli('apply', "R U R' U'", '--view')
 
-        self.assertIsNone(viewed.call_args.kwargs['window_size'])
+        self.assertEqual(viewed.call_args.kwargs, {})
 
     def test_apply_orientation_is_held_before_the_algorithm(self) -> None:
         """The orientation is how the cube is held, so it comes first."""
@@ -591,7 +588,7 @@ class CaseCommandTestCase(CliTestCase):
         cube = viewed.call_args.args[0]
         mode = viewed.call_args.kwargs['mode']
 
-        self.assertEqual(viewed.call_args.kwargs['mask'], '')
+        self.assertNotIn('mask', viewed.call_args.kwargs)
         self.assertEqual(
             build_scene(cube, mode=mode),
             build_scene(cube),
@@ -640,7 +637,7 @@ class CaseCommandTestCase(CliTestCase):
         with mock.patch.object(VCube, 'view', autospec=True) as viewed:
             self.run_cli('case', 'OLL', '27', '--view')
 
-        self.assertEqual(viewed.call_args.kwargs['palette'], '')
+        self.assertNotIn('palette', viewed.call_args.kwargs)
 
     def test_case_orientation_sets_the_case_up_from_there(self) -> None:
         """The cube is turned first, then set up to the case on it."""
@@ -688,6 +685,18 @@ class CaseCommandTestCase(CliTestCase):
         self.assertEqual(code, 1)
         self.assertIn('Error:', err)
 
+    def test_case_mode_asked_for_wins_over_its_step(self) -> None:
+        """A mode and a mask of its own replace the ones of the step."""
+        with mock.patch.object(VCube, 'view', autospec=True) as viewed:
+            self.run_cli(
+                'case', 'OLL', '27', '--view',
+                '--mode', 'f2l', '--mask', '1' * 54,
+            )
+
+        self.assertEqual(
+            viewed.call_args.kwargs, {'mode': 'f2l', 'mask': '1' * 54},
+        )
+
     def test_case_without_gpu_options_draws_nothing(self) -> None:
         """The details alone never reach the GPU backend."""
         with (
@@ -702,16 +711,79 @@ class CaseCommandTestCase(CliTestCase):
         animated.assert_not_called()
 
 
-class WindowSizeTestCase(unittest.TestCase):
-    """Tests for the window size a pixel count asks for."""
+class RenderingOptionsTestCase(CliTestCase):
+    """Tests for the 3D rendering options every drawing command shares."""
 
-    def test_a_size_is_squared(self) -> None:
-        """A pixel count opens a square window."""
-        self.assertEqual(window_size(320), (320, 320))
+    def test_window_options_reach_the_viewer(self) -> None:
+        """What belongs to the window and to the moves is handed over."""
+        with mock.patch.object(VCube, 'view', autospec=True) as viewed:
+            _code, _out, err = self.run_cli(
+                'apply', 'R', '--view', '--window-size', '800x600',
+                '--show-axes', '--move-duration', '0.5',
+            )
 
-    def test_no_size_leaves_the_default_one(self) -> None:
-        """No pixel count leaves the default size of the viewer alone."""
-        self.assertIsNone(window_size(0))
+        self.assertEqual(err, '')
+        self.assertEqual(
+            viewed.call_args.kwargs,
+            {
+                'window_size': (800, 600),
+                'show_axes': True,
+                'move_duration': 0.5,
+            },
+        )
+
+    def test_playback_options_reach_the_animation(self) -> None:
+        """The pace of an animation is handed over."""
+        with mock.patch.object(
+                VCube, 'animate', autospec=True,
+                return_value=[Path('r.gif')],
+        ) as animated:
+            self.run_cli(
+                'animate', 'R', '--out', 'r.gif', '--frame-rate', '50',
+                '--loop', '2', '--hold-start', '0', '--hold-end', '3',
+            )
+
+        self.assertEqual(
+            animated.call_args.kwargs,
+            {
+                'frame_rate': 50.0,
+                'loop': 2,
+                'hold_start': 0.0,
+                'hold_end': 3.0,
+            },
+        )
+
+    def test_a_value_out_of_range_is_an_error_message(self) -> None:
+        """A pace no file can hold prints an error, not a traceback."""
+        code, _out, err = self.run_cli(
+            'animate', 'R', '--out', 'nope.gif', '--loop', '-1',
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn('Error:', err)
+        self.assertFalse(Path('nope.gif').exists())
+
+    def test_an_option_nothing_reads_is_said(self) -> None:
+        """An option of another output is warned about, and changes nothing."""
+        code, out, err = self.run_cli(
+            'apply', 'R', '--mode', 'oll', '--distance', '3',
+            '--show-axes',
+        )
+        _code, plain, _err = self.run_cli('apply', 'R', '--mode', 'oll')
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, plain)
+        self.assertEqual(
+            err, 'Warning: without effect here: --distance, --show-axes\n',
+        )
+
+    def test_a_case_says_what_it_does_not_read(self) -> None:
+        """A case drawn nowhere reads no rendering option at all."""
+        _code, _out, err = self.run_cli(
+            'case', 'OLL', '27', '--palette', 'neon',
+        )
+
+        self.assertEqual(err, 'Warning: without effect here: --palette\n')
 
 
 class InfoCommandTestCase(CliTestCase):

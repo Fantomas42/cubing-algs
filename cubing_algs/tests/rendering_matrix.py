@@ -1,0 +1,302 @@
+"""
+Every output of the 3D rendering, and the options to try them with.
+
+A library where an option works in one output and not in another is what
+the tests built on this module forbid. An output is registered once, in
+``OUTPUTS``. The options naming their values in a registry are the axes
+of the matrix, read from ``OPTIONS``: a value added to a registry is
+tried in every output with nothing to write here.
+
+Trying every combination is out of reach, so that ``pairwise()`` picks a
+few of them in which any two values of two axes meet at least once:
+that is where most of the defects of a combination are.
+"""
+import io
+from collections.abc import Callable
+from collections.abc import Mapping
+from collections.abc import Sequence
+from contextlib import redirect_stdout
+from dataclasses import dataclass
+from itertools import combinations
+from itertools import product
+from pathlib import Path
+from typing import Any
+from typing import cast
+
+from cubing_algs.cli import main
+from cubing_algs.display.gl.context import create_standalone_context
+from cubing_algs.display.gl.viewer import Stage
+from cubing_algs.display.gl.viewer import Viewer
+from cubing_algs.display.options import OPTIONS
+from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import WindowOptions
+from cubing_algs.display.options import option_names
+from cubing_algs.vcube import VCube
+
+# Side of the images of the matrix, in pixels.
+SMALL = 64
+
+SCRAMBLE = "R U R' U' F' L F R"
+
+# What is animated: a face, then a slice.
+MOVES = 'R M'
+
+type Options = dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Output:
+    """
+    One way out of the 3D rendering.
+
+    ``kind`` is the ``TypedDict`` of the options it takes, and ``draw``
+    makes it at ``SMALL`` pixels with the options given, writing in the
+    directory given if it needs one, and gives back the bytes made.
+    """
+
+    name: str
+    kind: type
+    draw: Callable[[Options, Path], bytes]
+
+
+def scrambled() -> VCube:
+    """
+    Build the cube every output draws.
+
+    Returns:
+        A cube on which every face shows several colors.
+
+    """
+    cube = VCube()
+    cube.rotate(SCRAMBLE)
+
+    return cube
+
+
+def written(directory: Path) -> bytes:
+    """
+    Read what an animation wrote, a GIF or a series of PNG frames.
+
+    Args:
+        directory: Where it was written, and nothing else.
+
+    Returns:
+        The bytes of every file, in order.
+
+    """
+    return b''.join(path.read_bytes() for path in sorted(directory.iterdir()))
+
+
+def draw_render(options: Options, _directory: Path) -> bytes:
+    """
+    Draw a still image.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    return scrambled().render(**{'image_size': SMALL, **options})
+
+
+def draw_animate(options: Options, directory: Path) -> bytes:
+    """
+    Write an animation.
+
+    Returns:
+        The bytes of the files written.
+
+    """
+    scrambled().animate(
+        MOVES, directory / 'moves.gif', **{'image_size': SMALL, **options},
+    )
+
+    return written(directory)
+
+
+def draw_window(options: Options, directory: Path) -> bytes:
+    """
+    Draw the frame a window shows in the middle of a move.
+
+    No window is opened: a viewer is drawn by whoever hosts it, and the
+    host is here a context without a screen.
+
+    Returns:
+        The bytes of a screenshot.
+
+    """
+    viewer = Viewer.from_options(
+        scrambled(),
+        cast('WindowOptions', {'image_size': SMALL, **options}),
+    )
+    context = create_standalone_context()
+
+    try:
+        viewer.attach(
+            Stage.attach(context, viewer.geometry, viewer.window_size),
+        )
+        # A move starts on the frame it arrives on: half of it is the next
+        viewer.push('R')
+        viewer.advance(0.0)
+        viewer.advance(viewer.duration / 2)
+
+        with redirect_stdout(io.StringIO()):
+            path = viewer.screenshot(directory / 'window.png')
+
+        viewer.detach()
+    finally:
+        context.release()
+
+    return path.read_bytes()
+
+
+def arguments(options: Options) -> list[str]:
+    """
+    Write options the way a command line takes them.
+
+    Args:
+        options: The options, their values given by name.
+
+    Returns:
+        The arguments.
+
+    """
+    return [
+        part
+        for name, value in {'image_size': SMALL, **options}.items()
+        for part in (f'--{ name.replace("_", "-") }', str(value))
+    ]
+
+
+def run_command(*args: str) -> None:
+    """
+    Run a command line, and hold it to its success.
+
+    Args:
+        args: The arguments.
+
+    Raises:
+        RuntimeError: When the command fails.
+
+    """
+    with redirect_stdout(io.StringIO()):
+        code = main(args)
+
+    if code:
+        msg = f'The command failed: { " ".join(args) }'
+        raise RuntimeError(msg)
+
+
+def draw_command_render(options: Options, directory: Path) -> bytes:
+    """
+    Draw a still image from the command line.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    run_command(
+        'apply', SCRAMBLE, '--render', str(directory / 'cube.png'),
+        *arguments(options),
+    )
+
+    return written(directory)
+
+
+def draw_command_animate(options: Options, directory: Path) -> bytes:
+    """
+    Write an animation from the command line.
+
+    Returns:
+        The bytes of the files written.
+
+    """
+    run_command(
+        'animate', MOVES, '--setup', SCRAMBLE,
+        '--out', str(directory / 'moves.gif'),
+        *arguments(options),
+    )
+
+    return written(directory)
+
+
+# Every output there is. A new one is added here, and nowhere else, to
+# be tried with everything.
+OUTPUTS: tuple[Output, ...] = (
+    Output('render', PictureOptions, draw_render),
+    Output('animate', AnimationOptions, draw_animate),
+    Output('window', WindowOptions, draw_window),
+    Output('command render', PictureOptions, draw_command_render),
+    Output('command animate', AnimationOptions, draw_command_animate),
+)
+
+
+def axes_of(kind: type) -> dict[str, list[str]]:
+    """
+    List the axes an output varies along.
+
+    Args:
+        kind: The ``TypedDict`` of its options.
+
+    Returns:
+        The names of the values of every option having a registry.
+
+    """
+    return {
+        name: list(OPTIONS[name].values)
+        for name in option_names(kind)
+        if OPTIONS[name].values
+    }
+
+
+def pairwise(axes: Mapping[str, Sequence[str]]) -> list[dict[str, str]]:
+    """
+    Pick combinations in which every two values meet at least once.
+
+    Greedy: a combination starts from a pair not met yet, and each other
+    axis then takes the value meeting the most new pairs. Nothing is
+    drawn at random, so the same axes always give the same combinations.
+
+    Args:
+        axes: The values of every axis, by name.
+
+    Returns:
+        The combinations, one value per axis each.
+
+    """
+    if len(axes) < 2:
+        return [
+            dict(zip(axes, values, strict=True))
+            for values in product(*axes.values())
+        ]
+
+    # Ordered, where a set would change the combinations at every run
+    missing = dict.fromkeys(
+        frozenset({(first, one), (second, other)})
+        for first, second in combinations(axes, 2)
+        for one, other in product(axes[first], axes[second])
+    )
+    picked: list[dict[str, str]] = []
+
+    while missing:
+        chosen = dict(next(iter(missing)))
+
+        for name, values in axes.items():
+            if name in chosen:
+                continue
+
+            met = [
+                sum(
+                    frozenset({(name, value), pair}) in missing
+                    for pair in chosen.items()
+                )
+                for value in values
+            ]
+            chosen[name] = values[met.index(max(met))]
+
+        for pair in combinations(chosen.items(), 2):
+            missing.pop(frozenset(pair), None)
+
+        picked.append({name: chosen[name] for name in axes})
+
+    return picked

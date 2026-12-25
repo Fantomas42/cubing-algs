@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from functools import cache
 from functools import cached_property
 from pathlib import Path
+from typing import Unpack
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CornerOrientation
@@ -27,6 +28,11 @@ from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.constants import ROTATIONS
 from cubing_algs.constants import WIDE_CHAR
 from cubing_algs.display.image import ImageDisplay
+from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import CubeOptions
+from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import WindowOptions
+from cubing_algs.display.options import check_options
 from cubing_algs.display.vcube import VCubeDisplay
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.exceptions import InvalidFaceIndexError
@@ -726,17 +732,26 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             arrows=arrows,
         )
 
-    def render(  # ruff: ignore[too-many-parameters]
-            self,
-            *,
-            mode: str = '',
-            orientation: CubeOrientation = '',
-            mask: CubeDisplayMask = '',
-            palette: str = '',
-            image_size: int = 0,
-            rotation: str = '',
-            distance: float = 0.0,
-    ) -> bytes:
+    def held(self, options: CubeOptions) -> 'VCube':
+        """
+        Turn the cube the way the options of a 3D rendering hold it.
+
+        Args:
+            options: The options, of which the orientation is read.
+
+        Returns:
+            A copy of the cube held that way, history included, or the
+            cube itself when no orientation is given.
+
+        """
+        orientation = options.get('orientation')
+
+        if not orientation:
+            return self
+
+        return self.oriented_copy(orientation, full=True)
+
+    def render(self, **options: Unpack[PictureOptions]) -> bytes:
         """
         Render the cube as a PNG image, on the GPU and without a window.
 
@@ -747,16 +762,12 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         Requires the ``opengl`` extra.
 
         Args:
-            mode: Display preset that sets the mask and the orientation
-                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
-            orientation: Cube orientation string for reorienting the cube
-                         before rendering.
-            mask: Mask to filter which facelets are displayed.
-            palette: Color palette name for sticker colors.
-            image_size: Output image dimension in pixels (width and height).
-            rotation: Camera rotation string, composed of axis-angle
-                      pairs (e.g., 'y45x-34').
-            distance: Camera distance from the cube center.
+            options: The cube and the picture to make of it: ``mode``,
+                ``orientation``, ``mask``, ``palette``, ``image_size``,
+                ``rotation``, ``distance``, ``lighting``, ``material``...
+                Each one is described in
+                ``cubing_algs.display.options.PictureOptions`` and in
+                the ``CubeOptions`` it extends.
 
         Returns:
             The bytes of a PNG image, its background left transparent.
@@ -765,35 +776,13 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         # ruff: disable[import-outside-top-level]
         from cubing_algs.display.gl import Presentation
         from cubing_algs.display.gl import render
-        from cubing_algs.display.gl.constants import RENDER_SIZE
         # ruff: enable[import-outside-top-level]
 
-        return render(
-            self.oriented_copy(orientation, full=True)
-            if orientation else self,
-            Presentation(
-                palette=palette,
-                mode=mode,
-                mask=mask,
-                rotation=rotation,
-                distance=distance,
-                image_size=image_size or RENDER_SIZE,
-            ),
-        )
+        check_options(PictureOptions, options)
 
-    def view(  # ruff: ignore[too-many-parameters]
-            self,
-            *,
-            mode: str = '',
-            orientation: CubeOrientation = '',
-            mask: CubeDisplayMask = '',
-            palette: str = '',
-            window_size: tuple[int, int] | None = None,
-            rotation: str = '',
-            distance: float = 0.0,
-            debug: bool = False,
-            show_axes: bool = False,
-    ) -> None:
+        return render(self.held(options), Presentation.from_options(options))
+
+    def view(self, **options: Unpack[WindowOptions]) -> None:
         """
         Open a window showing the cube, and turn it around until it closes.
 
@@ -802,62 +791,31 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         the viewer is a copy: nothing done in the window reaches this
         one.
 
-        Everything the window is not given here - a look of its own, an
-        external orientation from a bluetooth sensor, the duration of a
-        move - is reached by building a
-        ``cubing_algs.display.gl.Viewer`` directly.
+        What the window is not given here - an external orientation from
+        a bluetooth sensor, moves pushed while it is open - is reached
+        by building a ``cubing_algs.display.gl.Viewer`` directly.
 
         Requires the ``opengl`` extra.
 
         Args:
-            mode: Display preset that sets the mask and the orientation
-                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
-            orientation: Cube orientation string for reorienting the cube
-                         before showing it.
-            mask: Mask to filter which facelets are displayed.
-            palette: Color palette name for sticker colors.
-            window_size: Width and height of the window, in pixels.
-            rotation: Camera rotation string, composed of axis-angle
-                      pairs (e.g., 'y45x-34').
-            distance: Camera distance from the cube center.
-            debug: Monitor the performance of the rendering, and
-                show it in the title of the window. F3 turns it on
-                and off once the window is open, F4 writes a full
-                report, and F5 frees the frames from the vsync.
-            show_axes: Show the three axes of the grid, X red, Y green
-                and Z blue. F2 turns them on and off.
+            options: The options of ``render()``, how the cube moves
+                (``feel``, ``camera``, ``move_duration``) and the window
+                itself (``window_size``, ``debug``, ``show_axes``). Each
+                one is described in
+                ``cubing_algs.display.options.WindowOptions`` and in the
+                classes it extends.
 
         """
-        # ruff: disable[import-outside-top-level]
+        # ruff: ignore[import-outside-top-level]
         from cubing_algs.display.gl import Viewer
-        from cubing_algs.display.gl.constants import VIEWER_SIZE
-        # ruff: enable[import-outside-top-level]
 
-        Viewer(
-            self.oriented_copy(orientation, full=True)
-            if orientation else self,
-            palette=palette,
-            mode=mode,
-            mask=mask,
-            rotation=rotation,
-            distance=distance,
-            window_size=window_size or VIEWER_SIZE,
-            debug=debug,
-            show_axes=show_axes,
-        ).run()
+        Viewer.from_options(self.held(options), options).run()
 
-    def animate(  # ruff: ignore[too-many-parameters]
+    def animate(
             self,
             moves: Iterable[Move | str] | Move | str,
             path: str | Path,
-            *,
-            mode: str = '',
-            orientation: CubeOrientation = '',
-            mask: CubeDisplayMask = '',
-            palette: str = '',
-            image_size: int = 0,
-            rotation: str = '',
-            distance: float = 0.0,
+            **options: Unpack[AnimationOptions],
     ) -> list[Path]:
         """
         Play an algorithm on the cube and write it as an animation.
@@ -873,40 +831,31 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         Args:
             moves: The algorithm to play.
             path: Where the animation is written.
-            mode: Display preset that sets the mask and the orientation
-                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
-            orientation: Cube orientation string for reorienting the cube
-                         before playing the algorithm.
-            mask: Mask to filter which facelets are displayed.
-            palette: Color palette name for sticker colors.
-            image_size: Output image dimension in pixels (width and height).
-            rotation: Camera rotation string, composed of axis-angle
-                      pairs (e.g., 'y45x-34').
-            distance: Camera distance from the cube center.
+            options: The options of ``render()``, how the cube moves
+                (``feel``, ``camera``, ``move_duration``) and how the
+                animation plays (``frame_rate``, ``loop``,
+                ``hold_start``, ``hold_end``). Each one is described in
+                ``cubing_algs.display.options.AnimationOptions`` and in
+                the classes it extends.
 
         Returns:
             The paths written to: the GIF alone, or one per frame.
 
         """
         # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Playback
         from cubing_algs.display.gl import Presentation
         from cubing_algs.display.gl import animate
-        from cubing_algs.display.gl.constants import RENDER_SIZE
         # ruff: enable[import-outside-top-level]
 
+        check_options(AnimationOptions, options)
+
         return animate(
-            self.oriented_copy(orientation, full=True)
-            if orientation else self,
+            self.held(options),
             moves,
             path,
-            Presentation(
-                palette=palette,
-                mode=mode,
-                mask=mask,
-                rotation=rotation,
-                distance=distance,
-                image_size=image_size or RENDER_SIZE,
-            ),
+            Presentation.from_options(options),
+            Playback.from_options(options),
         )
 
     def get_face(self, face: str) -> FaceFacelets:

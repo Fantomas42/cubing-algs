@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Self
 from typing import SupportsIndex
+from typing import Unpack
 
+from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.annotations import CubeMask
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
@@ -34,6 +36,10 @@ from cubing_algs.structure import StructureData
 from cubing_algs.structure import compute_structure
 
 if TYPE_CHECKING:
+    from cubing_algs.display.options import AnimationOptions
+    from cubing_algs.display.options import CubeOptions
+    from cubing_algs.display.options import PictureOptions
+    from cubing_algs.display.options import WindowOptions
     from cubing_algs.vcube import VCube
 
 
@@ -578,6 +584,34 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         return cube, moved_facelets_mask
 
+    def get_cube_and_mask(
+            self,
+            size: int,
+            options: 'CubeOptions',
+            *,
+            impact_mask: bool,
+    ) -> tuple['VCube', CubeDisplayMask]:
+        """
+        Apply this algorithm to a fresh cube, and settle its mask.
+
+        Args:
+            size: Size of the cube.
+            options: The options of a 3D rendering, whose mask wins.
+            impact_mask: Whether the facelets moved by the algorithm are
+                highlighted when the options carry no mask.
+
+        Returns:
+            The cube after the algorithm, and the mask to draw it with.
+
+        """
+        mask = options.get('mask', '')
+
+        cube, impact = self.get_cube_and_impact_mask(
+            size=size, impact_mask=impact_mask and not mask,
+        )
+
+        return cube, mask or impact
+
     def show(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
@@ -685,17 +719,12 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
             distance=distance,
         )
 
-    def render(  # ruff: ignore[too-many-parameters]
+    def render(
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
-            mode: str = '',
-            orientation: CubeOrientation = '',
-            palette: str = '',
-            image_size: int = 0,
-            rotation: str = '',
-            distance: float = 0.0,
             impact_mask: bool = True,
+            **options: 'Unpack[PictureOptions]',
     ) -> bytes:
         """
         Render the algorithm's effect on a cube as a PNG image.
@@ -709,49 +738,27 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         Args:
             size: Size of the cube (default 3).
-            mode: Display preset that sets the mask and the orientation
-                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
-            orientation: Cube orientation string for reorienting the cube
-                         before rendering.
-            palette: Color palette name for sticker colors.
-            image_size: Output image dimension in pixels (width and height).
-            rotation: Camera rotation string, composed of axis-angle
-                      pairs (e.g., 'y45x-34').
-            distance: Camera distance from the cube center.
-            impact_mask: If True, highlight facelets moved by the algorithm.
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.render()``, described in
+                ``cubing_algs.display.options.PictureOptions``.
 
         Returns:
             The bytes of a PNG image, its background left transparent.
 
         """
-        cube, moved_facelets_mask = self.get_cube_and_impact_mask(
-            size=size,
-            impact_mask=impact_mask,
+        cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
         )
 
-        return cube.render(
-            mode=mode,
-            orientation=orientation,
-            mask=moved_facelets_mask,
-            palette=palette,
-            image_size=image_size,
-            rotation=rotation,
-            distance=distance,
-        )
+        return cube.render(**options)
 
-    def view(  # ruff: ignore[too-many-parameters]
+    def view(
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
-            mode: str = '',
-            orientation: CubeOrientation = '',
-            palette: str = '',
-            window_size: tuple[int, int] | None = None,
-            rotation: str = '',
-            distance: float = 0.0,
-            debug: bool = False,
-            show_axes: bool = False,
             impact_mask: bool = True,
+            **options: 'Unpack[WindowOptions]',
     ) -> 'VCube':
         """
         Open a window on the cube the algorithm leads to.
@@ -763,58 +770,30 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         Args:
             size: Size of the cube (default 3).
-            mode: Display preset that sets the mask and the orientation
-                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
-            orientation: Cube orientation string for reorienting the cube
-                         before showing it.
-            palette: Color palette name for sticker colors.
-            window_size: Width and height of the window, in pixels.
-            rotation: Camera rotation string, composed of axis-angle
-                      pairs (e.g., 'y45x-34').
-            distance: Camera distance from the cube center.
-            debug: Monitor the performance of the rendering, and
-                show it in the title of the window. F3 turns it on
-                and off once the window is open, F4 writes a full
-                report, and F5 frees the frames from the vsync.
-            show_axes: Show the three axes of the grid, X red, Y green
-                and Z blue. F2 turns them on and off.
-            impact_mask: If True, highlight facelets moved by the algorithm.
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.view()``, described in
+                ``cubing_algs.display.options.WindowOptions``.
 
         Returns:
             A VCube object with the algorithm applied.
 
         """
-        cube, moved_facelets_mask = self.get_cube_and_impact_mask(
-            size=size,
-            impact_mask=impact_mask,
+        cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
         )
 
-        cube.view(
-            mode=mode,
-            orientation=orientation,
-            mask=moved_facelets_mask,
-            palette=palette,
-            window_size=window_size,
-            rotation=rotation,
-            distance=distance,
-            debug=debug,
-            show_axes=show_axes,
-        )
+        cube.view(**options)
 
         return cube
 
-    def animate(  # ruff: ignore[too-many-parameters]
+    def animate(
             self,
             path: str | Path,
             size: int = DEFAULT_CUBE_SIZE,
             *,
-            mode: str = '',
-            orientation: CubeOrientation = '',
-            palette: str = '',
-            image_size: int = 0,
-            rotation: str = '',
-            distance: float = 0.0,
             impact_mask: bool = False,
+            **options: 'Unpack[AnimationOptions]',
     ) -> list[Path]:
         """
         Write the algorithm playing on a solved cube as an animation.
@@ -832,16 +811,10 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         Args:
             path: Where the animation is written.
             size: Size of the cube (default 3).
-            mode: Display preset that sets the mask and the orientation
-                  together (e.g., 'oll', 'pll', 'cross', 'f2l').
-            orientation: Cube orientation string for reorienting the cube
-                         before playing the algorithm.
-            palette: Color palette name for sticker colors.
-            image_size: Output image dimension in pixels (width and height).
-            rotation: Camera rotation string, composed of axis-angle
-                      pairs (e.g., 'y45x-34').
-            distance: Camera distance from the cube center.
-            impact_mask: If True, highlight facelets moved by the algorithm.
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.animate()``, described in
+                ``cubing_algs.display.options.AnimationOptions``.
 
         Returns:
             The paths written to: the GIF alone, or one per frame.
@@ -850,26 +823,11 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         # ruff: ignore[import-outside-top-level]
         from cubing_algs.vcube import VCube
 
-        self.validate_cube_size(size)
-
-        moved_facelets_mask: CubeMask = ''
-
-        if impact_mask:
-            _cube, moved_facelets_mask = self.get_cube_and_impact_mask(
-                size=size,
-            )
-
-        return VCube(size=size).animate(
-            self,
-            path,
-            mode=mode,
-            orientation=orientation,
-            mask=moved_facelets_mask,
-            palette=palette,
-            image_size=image_size,
-            rotation=rotation,
-            distance=distance,
+        _cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
         )
+
+        return VCube(size=size).animate(self, path, **options)
 
     def to_dict(self, size: int = DEFAULT_CUBE_SIZE) -> dict[str, Any]:
         """

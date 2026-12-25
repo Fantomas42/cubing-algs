@@ -11,7 +11,8 @@ the fields that concern it: the pure layer takes the palette, the mode
 and the mask, the camera takes the rotation and the distance, the GPU
 layer takes the size, the look and the orientation. One vocabulary from
 the CLI down to the draw call, and no function re-deriving what another
-has already settled.
+has already settled. ``from_options()`` is the one place turning the
+options of ``cubing_algs.display.options`` into it.
 
 ``Playback`` is the other half, and deliberately not the same object: it
 says how an animation runs, not what a frame of it looks like.
@@ -19,6 +20,8 @@ says how an animation runs, not what a frame of it looks like.
 Pure Python, no external dependency.
 """
 from dataclasses import dataclass
+from dataclasses import fields
+from typing import Self
 
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.display.gl.camera import OrbitCamera
@@ -27,11 +30,30 @@ from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import HOLD_END
 from cubing_algs.display.gl.constants import HOLD_START
+from cubing_algs.display.gl.constants import LOOP_LIMIT
 from cubing_algs.display.gl.constants import MOVE_DURATION
 from cubing_algs.display.gl.constants import RENDER_SIZE
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
+from cubing_algs.display.options import DEFAULT_CAMERA
+from cubing_algs.display.options import DEFAULT_DRAWING
+from cubing_algs.display.options import DEFAULT_FEEL
+from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import DEFAULT_OVERLAY
+from cubing_algs.display.options import DEFAULT_QUALITY
+from cubing_algs.display.options import DEFAULT_SCENERY
+from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import Drawing
+from cubing_algs.display.options import Feel
+from cubing_algs.display.options import Material
+from cubing_algs.display.options import MotionOptions
+from cubing_algs.display.options import Overlay
+from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import Scenery
+from cubing_algs.display.options import Shape
+from cubing_algs.display.options import land_options
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +74,39 @@ class Presentation:
     image_size: int = RENDER_SIZE
     look: Look = DEFAULT_LOOK
     orientation: Quat = IDENTITY
+    material: Material = DEFAULT_MATERIAL
+    shape: Shape = DEFAULT_SHAPE
+    scenery: Scenery = DEFAULT_SCENERY
+    drawing: Drawing = DEFAULT_DRAWING
+    overlay: Overlay = DEFAULT_OVERLAY
+    quality: str = DEFAULT_QUALITY
+
+    @classmethod
+    def from_options(cls, options: PictureOptions) -> Self:
+        """
+        Describe the picture a set of options asks for.
+
+        The options of an animation or of a window are taken as well:
+        the ones about time belong to ``Playback`` and are left to it.
+        So is ``orientation``, a pair of faces the cube itself is turned
+        to, where the field of that name is the rotation of a sensor.
+
+        Args:
+            options: The options, by name.
+
+        Returns:
+            The picture, the defaults answering for what is not said.
+
+        """
+        landed = land_options(
+            options,
+            {field.name for field in fields(cls)} - {'orientation'},
+        )
+
+        # Zero is how the size of the library is asked for by name
+        landed['image_size'] = landed.get('image_size') or RENDER_SIZE
+
+        return cls(**landed)
 
     @property
     def size(self) -> tuple[int, int]:
@@ -109,6 +164,38 @@ class Playback:
     loop: int = ANIMATION_LOOP
     hold_start: float = HOLD_START
     hold_end: float = HOLD_END
+    feel: Feel = DEFAULT_FEEL
+    camera: str = DEFAULT_CAMERA
+
+    @classmethod
+    def from_options(cls, options: MotionOptions | AnimationOptions) -> Self:
+        """
+        Describe the pace a set of options asks for.
+
+        Args:
+            options: The options, by name. The ones about the picture
+                belong to ``Presentation`` and are left to it.
+
+        Returns:
+            The playback, the defaults answering for what is not said.
+
+        Raises:
+            ValueError: When the animation is to play a number of times
+                no file can say.
+
+        """
+        playback = cls(
+            **land_options(options, {field.name for field in fields(cls)}),
+        )
+
+        if not 0 <= playback.loop <= LOOP_LIMIT:
+            msg = (
+                f'An animation plays 0 to { LOOP_LIMIT } times, '
+                f'got { playback.loop }'
+            )
+            raise ValueError(msg)
+
+        return playback
 
     def durations(self, frames: int) -> list[float]:
         """

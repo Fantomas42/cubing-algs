@@ -2,6 +2,7 @@
 import math
 import unittest
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 from cubing_algs.display import gl
 from cubing_algs.display.gl.constants import ANIMATION_LOOP
@@ -18,6 +19,9 @@ from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.transforms import IDENTITY
+
+if TYPE_CHECKING:
+    from cubing_algs.display.options import AnimationOptions
 
 # How far two angles may differ and still be the same one.
 TOLERANCE = 1e-9
@@ -55,6 +59,51 @@ class TestPresentationDefaults(unittest.TestCase):
         """Test that nothing changes a presentation under its caller."""
         with self.assertRaises(AttributeError):
             DEFAULT_PRESENTATION.mode = 'oll'  # type: ignore[misc]
+
+
+class TestFromOptions(unittest.TestCase):
+    """Tests for the one door turning options into objects."""
+
+    def test_no_option_is_the_default(self) -> None:
+        """Test that nothing said, or said empty, is the plain picture."""
+        self.assertEqual(Presentation.from_options({}), Presentation())
+        self.assertEqual(Playback.from_options({}), Playback())
+        self.assertEqual(
+            Presentation.from_options({
+                'mode': '', 'image_size': 0, 'material': '', 'lighting': '',
+            }),
+            Presentation(),
+        )
+
+    def test_options_land_in_their_field(self) -> None:
+        """Test that each object takes its options and leaves the others."""
+        look = Look(ambient=0.1)
+        options: AnimationOptions = {
+            'orientation': 'DF',
+            'mode': 'oll',
+            'image_size': 64,
+            'lighting': look,
+            'material': 'stickers',
+            'move_duration': 0.5,
+            'hold_start': 0.0,
+            'loop': 3,
+            'feel': 'smooth',
+        }
+
+        self.assertEqual(
+            Presentation.from_options(options),
+            Presentation(mode='oll', image_size=64, look=look),
+        )
+        self.assertEqual(
+            Playback.from_options(options),
+            Playback(duration=0.5, hold_start=0.0, loop=3),
+        )
+
+    def test_a_loop_no_file_can_say_is_refused(self) -> None:
+        """Test that the bounds of a GIF are checked before any drawing."""
+        for loop in (-1, 65536):
+            with self.subTest(loop=loop), self.assertRaises(ValueError):
+                Playback.from_options({'loop': loop})
 
 
 class TestPresentationSize(unittest.TestCase):

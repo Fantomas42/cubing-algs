@@ -18,8 +18,10 @@ import struct
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
+from typing import cast
 from unittest import mock
 
 from cubing_algs.display.gl.constants import RENDER_SIZE
@@ -28,11 +30,16 @@ from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.encode import has_pillow
+from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.exceptions import InvalidCubeSizeError
+from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
+
+if TYPE_CHECKING:
+    from cubing_algs.display.options import WindowOptions
 
 SEXY = "R U R' U'"
 
@@ -190,7 +197,7 @@ class BackendHandOverTestCase(unittest.TestCase):
 
         self.assertIs(written, self.animate.return_value)
         self.animate.assert_called_once_with(
-            self.scrambled, SEXY, self.path, Presentation(),
+            self.scrambled, SEXY, self.path, Presentation(), Playback(),
         )
 
     def test_cube_animate_options(self) -> None:
@@ -200,10 +207,16 @@ class BackendHandOverTestCase(unittest.TestCase):
             self.path,
             orientation='DF',
             mask='1' * 27 + '0' * 27,
+            frame_rate=50.0,
+            move_duration=0.5,
             **self.options,
         )
 
-        cube, _moves, _path, presentation = self.animate.call_args.args
+        cube, _moves, _path, presentation, playback = (
+            self.animate.call_args.args
+        )
+
+        self.assertEqual(playback, Playback(frame_rate=50.0, duration=0.5))
 
         self.assertEqual(
             cube.state, self.scrambled.oriented_copy('DF', full=True).state,
@@ -238,7 +251,9 @@ class BackendHandOverTestCase(unittest.TestCase):
                 written = algo.animate(
                     self.path, impact_mask=impact_mask, **self.options,
                 )
-                cube, moves, path, presentation = self.animate.call_args.args
+                cube, moves, path, presentation, _playback = (
+                    self.animate.call_args.args
+                )
 
                 self.assertIs(written, self.animate.return_value)
                 self.assertEqual(cube.state, VCube().state)
@@ -247,6 +262,37 @@ class BackendHandOverTestCase(unittest.TestCase):
                 self.assertEqual(
                     presentation, Presentation(mask=mask, **self.options),
                 )
+
+    def test_algorithm_mask_replaces_the_impact_mask(self) -> None:
+        """A mask given by hand is the one an algorithm is drawn with."""
+        algo = parse_moves(SEXY)
+        mask = '1' * 27 + '0' * 27
+
+        algo.render(mask=mask)
+        self.assertEqual(self.render.call_args.args[1].mask, mask)
+
+        algo.animate(self.path, mask=mask, impact_mask=True)
+        self.assertEqual(self.animate.call_args.args[3].mask, mask)
+
+    def test_an_unknown_option_is_refused(self) -> None:
+        """An option no output takes, or of another output, is refused."""
+        cube = VCube()
+
+        # A type checker refuses the four of them as well
+        with self.assertRaisesRegex(UnknownOptionError, 'materiel'):
+            cube.render(materiel='x')  # type: ignore[call-arg]
+
+        with self.assertRaisesRegex(UnknownOptionError, 'loop'):
+            cube.render(loop=1)  # type: ignore[call-arg]
+
+        with self.assertRaisesRegex(UnknownOptionError, 'loop'):
+            cube.view(loop=1)  # type: ignore[call-arg]
+
+        with self.assertRaisesRegex(UnknownOptionError, 'debug'):
+            cube.animate('R', 'r.gif', debug=True)  # type: ignore[call-arg]
+
+        self.render.assert_not_called()
+        self.animate.assert_not_called()
 
 
 @requires_gpu
@@ -423,6 +469,21 @@ class VCubeViewTestCase(unittest.TestCase):
             VCube().view()
 
         self.assertEqual(viewer_of(run).window_size, VIEWER_SIZE)
+
+    def test_an_image_size_opens_a_square_window(self) -> None:
+        """The size of an image is the side of a window, unless it has one."""
+        for options, size in (
+                ({'image_size': 320}, (320, 320)),
+                ({'image_size': 0, 'window_size': None}, VIEWER_SIZE),
+                ({'image_size': 320, 'window_size': (640, 480)}, (640, 480)),
+        ):
+            with (
+                    self.subTest(options=options),
+                    mock.patch.object(Viewer, 'run', autospec=True) as run,
+            ):
+                VCube().view(**cast('WindowOptions', options))
+
+                self.assertEqual(viewer_of(run).window_size, size)
 
     def test_the_orientation_turns_the_cube(self) -> None:
         """An orientation reaches the viewer as a turned cube."""

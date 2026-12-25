@@ -28,6 +28,31 @@ is described in [RELEASING.md](RELEASING.md).
   raises `ValueError` before anything is drawn: the format cannot hold
   it, and every frame was written with no delay at all. The PNG frames
   written without Pillow take any rate.
+- `render()`, `view()` and `animate()` take their options as
+  `**options`: `inspect.signature` no longer lists them, and one that
+  does not exist raises `UnknownOptionError`, a `ValueError`, where it
+  raised `TypeError`. Every call that was valid stays valid.
+- The subcommands `apply` and `case` write a warning on the error output
+  for a rendering option that no requested output reads, `--distance`
+  without `--render` nor `--view` for instance. It was ignored in silence.
+
+### Added
+
+- The options of the 3D rendering are defined once, in
+  `cubing_algs.display.options`, for every method and subcommand drawing
+  a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
+  for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
+  `material`, `shape`, `scenery`, `drawing`, `overlay`, `quality`, `feel`
+  and `camera` have a single value each for now, the current rendering.
+- `Algorithm.render()`, `.view()` and `.animate()` take a `mask`, which
+  replaces the impact mask, and `view()` an `image_size`, the side of a
+  square window.
+- `Presentation.from_options()`, `Playback.from_options()` and
+  `Viewer.from_options()` build the objects of the backend from the same
+  options, and `Viewer` takes them as fields.
+- `case` takes `--mode`, which wins over the one of its step, and
+  `--mask`; `apply` and `case` take `--window-size`, `--debug` and
+  `--show-axes`.
 
 ### Fixed
 
