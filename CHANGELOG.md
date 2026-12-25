@@ -39,6 +39,14 @@ is described in [RELEASING.md](RELEASING.md).
   pictures back, byte for byte. A bare `Look(...)` keeps the classic
   lighting; `DEFAULT_LOOK` is now the studio, to be varied with
   `replace()`. The SVG and terminal outputs are unchanged.
+- The extension of the path given to `animate()` says what is written:
+  `.webp`, `.gif`, or `.png` for a numbered file per frame. Any other
+  one raises `UnknownOptionError` before anything is drawn, where a GIF
+  was written whatever the path said. Without any, a GIF still is.
+- `ease` moved from `cubing_algs.display.gl.animation` to
+  `cubing_algs.display.feel`; `gif_image`, `gif_delays` and
+  `check_gif_frame_rate` of `display.gl.encode` became `drawn_image`,
+  `frame_delays` and `check_frame_rate`.
 - `cubing_algs.display.gl.shaders` and the `CORE_ENV_*` constants are
   gone, the shaders being files now; `OffscreenTarget` lives in
   `display.gl.pipeline`, `pack_colors` became `pack_piece`, and the
@@ -54,8 +62,21 @@ is described in [RELEASING.md](RELEASING.md).
   `cubing_algs.display.options`, for every method and subcommand drawing
   a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
   for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-  `shape`, `drawing`, `overlay`, `quality`, `feel` and `camera` have a
-  single value each for now, the current rendering.
+  `drawing`, `overlay` and `quality` have a single value each for now,
+  the current rendering.
+- `feel`: `magnetic`, `spring` and `robot` turn the layers some other way
+  than `smooth`, in animations and windows. A `Feel` says its `curve`.
+- `shutter`, from 0 to 1, blurs what moves along its way, averaging
+  several moments as light: up to 24 per image in a file, 4 in a window.
+- `speed` plays the moves, the pauses and the timestamps faster or slower.
+- `camera='director'` goes where each move is best seen, a little before
+  it starts, and comes back; dragging the mouse takes it over in a
+  window, and Space gives it back.
+- `animate()` writes animated WebP files, in every color and with soft
+  edges, without holding the frames in memory; `lossless` keeps every
+  pixel. `dither` mixes the 256 colors of a GIF.
+- `cubing_algs.display.gl.timetable()` gives the date and the duration of
+  every move of an algorithm, without a GPU.
 - `lighting='studio'`: a dome, three softboxes reflected by the plastic, a
   main light with soft shadows, layers turning included, and a tone
   mapping. `Look` gains `shading`, `key_strength` and `exposure`.

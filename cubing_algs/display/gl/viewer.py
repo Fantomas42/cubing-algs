@@ -41,24 +41,32 @@ from cubing_algs.display.gl.constants import AXES_REACH
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import EXPLODE_SPEED
 from cubing_algs.display.gl.constants import EXPLODE_SPREAD
+from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import MOVE_DURATION
 from cubing_algs.display.gl.constants import ORBIT_SENSITIVITY
 from cubing_algs.display.gl.constants import SCREENSHOT_NAME
 from cubing_algs.display.gl.constants import SPREAD_SETTLED
+from cubing_algs.display.gl.constants import STAGED_SHUTTER_STEPS
 from cubing_algs.display.gl.constants import VIEWER_BACKGROUND
 from cubing_algs.display.gl.constants import VIEWER_SIZE
 from cubing_algs.display.gl.constants import WINDOW_SAMPLES
+from cubing_algs.display.gl.constants import WINDOW_SHUTTER_STEPS
 from cubing_algs.display.gl.constants import ZOOM_STEP
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import output
 from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import describe
+from cubing_algs.display.gl.director import View
 from cubing_algs.display.gl.encode import write_png
+from cubing_algs.display.gl.film import Frame
+from cubing_algs.display.gl.film import Moment
+from cubing_algs.display.gl.film import Operator
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.metrics import Monitor
 from cubing_algs.display.gl.metrics import RenderProfile
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
+from cubing_algs.display.gl.pipeline import is_staged
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
@@ -69,7 +77,7 @@ from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import resolve_display
 from cubing_algs.display.gl.staging import Shot
 from cubing_algs.display.gl.staging import draw_calls
-from cubing_algs.display.gl.staging import paint
+from cubing_algs.display.gl.staging import expose
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
@@ -82,6 +90,7 @@ from cubing_algs.display.options import DEFAULT_OVERLAY
 from cubing_algs.display.options import DEFAULT_QUALITY
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import DIRECTOR
 from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Feel
 from cubing_algs.display.options import Material
@@ -373,10 +382,12 @@ class Viewer:
     before it was opened.
 
     ``lighting``, ``material``, ``shape``, ``scenery``, ``drawing``,
-    ``overlay``, ``quality`` and ``feel`` are the options of
-    ``WindowOptions``, by name or by value, and ``camera_mode`` is its
-    ``camera``. A ``lighting`` given wins over ``look``. What they
-    resolve to is held in ``presentation`` and ``playback``.
+    ``overlay``, ``quality``, ``feel``, ``shutter`` and ``speed`` are the
+    options of ``WindowOptions``, by name or by value, and ``camera_mode``
+    is its ``camera``, ``steered`` telling that the mouse took it from the
+    director. ``moments`` is what the last frame is made of when the
+    shutter saw something move. A ``lighting`` given wins over ``look``.
+    What they resolve to is held in ``presentation`` and ``playback``.
 
     ``debug`` turns the performance monitoring on: what a frame costs is
     always measured on the processor, two clock readings being nothing
@@ -406,6 +417,8 @@ class Viewer:
     quality: str = DEFAULT_QUALITY
     feel: str | Feel = DEFAULT_FEEL
     camera_mode: str = DEFAULT_CAMERA
+    shutter: float = 0.0
+    speed: float = 1.0
 
     presentation: Presentation = field(init=False)
     playback: Playback = field(init=False)
@@ -414,6 +427,8 @@ class Viewer:
     camera: OrbitCamera = field(init=False)
     scene: Scene = field(init=False)
     assembled: Scene = field(init=False)
+    moments: Frame = field(init=False, default=())
+    steered: bool = field(init=False, default=False)
     spread: float = field(init=False, default=0.0)
     origin: 'VCube' = field(init=False)
     stage: Stage | None = field(init=False, default=None)
@@ -578,8 +593,10 @@ class Viewer:
                 shape=self.presentation.shape.closed,
             ),
             duration=self.duration,
+            feel=self.playback.feel,
         )
 
+        self.moments = ()
         self.hold(self.animation.cube)
         self.assembled = self.animation.resting
         self.scene = self.assembled.exploded(self.spread)
@@ -728,13 +745,16 @@ class Viewer:
         Orbit the camera along a movement of the mouse.
 
         The cube turns the way the mouse goes: dragging to the right
-        brings the left face in, dragging down brings the top in.
+        brings the left face in, dragging down brings the top in. A
+        director leaves the camera alone from then on, until it is framed
+        again.
 
         Args:
             delta_x: Pixels the cursor moved to the right.
             delta_y: Pixels the cursor moved down.
 
         """
+        self.steered = True
         self.camera.orbit(
             -delta_x * ORBIT_SENSITIVITY,
             delta_y * ORBIT_SENSITIVITY,
@@ -750,6 +770,31 @@ class Viewer:
 
         """
         self.camera.zoom(ZOOM_STEP ** notches)
+
+    def operator(self) -> Operator:
+        """
+        Tell who runs the camera on this frame.
+
+        Returns:
+            The operator filming the animation: a director unless there
+            is none, or unless the mouse took the camera from it.
+
+        """
+        directed = self.playback.camera == DIRECTOR and not self.steered
+
+        return Operator(
+            self.playback,
+            View.of(self.rotation) if directed else None,
+            resolve_orientation(self.orientation),
+            limit=(
+                STAGED_SHUTTER_STEPS
+                if is_staged(
+                    self.presentation.material, self.presentation.scenery,
+                )
+                else WINDOW_SHUTTER_STEPS
+            ),
+            longest=1.0 / FRAME_RATE,
+        )
 
     def advance(self, delta: float) -> Scene:
         """
@@ -780,6 +825,10 @@ class Viewer:
         than through the scene, but it is a state catching up with
         time exactly like the rest.
 
+        The shutter and the director are played here: what the frame is
+        made of is known once this returns, the scene being the last
+        moment of it.
+
         Args:
             delta: Seconds gone by since the last call.
 
@@ -795,19 +844,31 @@ class Viewer:
         if self.awaited is not self.played:
             self.take()
 
-        clock = self.animation.clock + max(delta, 0.0)
+        speed = self.playback.speed
+        clock = self.animation.clock + max(delta, 0.0) * speed
         queue = self.played[1]
 
         while queue:
             notation, arrival = queue.popleft()
-            self.animation.extend(notation, at=clock - (start - arrival))
+            self.animation.extend(
+                notation, at=clock - (start - arrival) * speed,
+            )
 
         spread = settle_spread(
             self.spread, self.opening if self.exploded else 0.0, delta,
         )
-        assembled = self.animation.advance(delta)
+        frame = self.operator().shoot(self.animation, self.camera, delta)
+        assembled = frame[-1].scene
+        self.moments = ()
 
-        if assembled is not self.assembled or spread != self.spread:
+        if len(frame) > 1:
+            self.moments = tuple([
+                moment._replace(scene=moment.scene.exploded(spread))
+                for moment in frame
+            ])
+            self.assembled = assembled
+            self.scene = self.moments[-1].scene
+        elif assembled is not self.assembled or spread != self.spread:
             self.assembled = assembled
             self.scene = assembled.exploded(spread)
 
@@ -824,6 +885,7 @@ class Viewer:
 
     def reset_camera(self) -> None:
         """Frame the cube again, as it was framed when the window opened."""
+        self.steered = False
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance,
             self.geometry.radius, self.camera.aspect,
@@ -924,6 +986,10 @@ class Viewer:
         The framebuffer is neither bound nor cleared here, whoever owns
         it having done so already.
 
+        The scene of the frame is drawn with all the moments it is made
+        of, when the shutter saw something move. Any other one, the
+        effect of a host for instance, is the picture it is.
+
         Args:
             stage: The renderers to draw with.
             scene: The cube to draw.
@@ -934,15 +1000,28 @@ class Viewer:
 
         """
         orientation = resolve_orientation(self.orientation)
+        moments: Frame = (Moment(scene, camera),)
 
-        paint(
+        if self.moments and self.moments[-1].scene is scene:
+            moments = self.moments
+
+            # Seen from wherever the caller says, for all of the frame
+            if camera is not self.camera:
+                moments = tuple([
+                    moment._replace(camera=camera) for moment in moments
+                ])
+
+        expose(
             image or stage.pipeline,
             stage.renderer,
-            Shot(
-                scene, camera, look, orientation,
-                self.presentation.material, self.presentation.scenery,
-                see_through=not stage.background[3],
-            ),
+            [
+                Shot(
+                    placed, seen_from, look, orientation,
+                    self.presentation.material, self.presentation.scenery,
+                    see_through=not stage.background[3],
+                )
+                for placed, seen_from in moments
+            ],
             straight=image is not None,
             axes=stage.axes if self.show_axes else None,
         )

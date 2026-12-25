@@ -17,6 +17,7 @@ a variant is one ``dataclasses.replace()`` away.
 Pure Python, no external dependency, and nothing of the GPU backend.
 """
 import inspect
+import math
 from collections.abc import Callable
 from collections.abc import Collection
 from collections.abc import Mapping
@@ -29,6 +30,11 @@ from typing import TypedDict
 
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.annotations import CubeOrientation
+from cubing_algs.display.feel import Curve
+from cubing_algs.display.feel import ease
+from cubing_algs.display.feel import magnetic
+from cubing_algs.display.feel import robot
+from cubing_algs.display.feel import spring
 from cubing_algs.display.look import CLASSIC_LOOK
 from cubing_algs.display.look import STUDIO_LOOK
 from cubing_algs.display.look import Look
@@ -39,6 +45,10 @@ from cubing_algs.exceptions import UnknownOptionError
 # What may be drawn in the mass of a material, nothing coming first. The
 # shader knows a pattern by its place here.
 PATTERNS = ('', 'marble', 'iridescent', 'lava', 'galaxy', 'neon')
+
+# How far from 0 and from 1 a curve may leave and end, for what a float
+# loses on the way.
+CURVE_FLAW = 1e-9
 
 # What the mass of a piece does to the light: stop it, let it through, or
 # be nothing but light itself.
@@ -232,9 +242,33 @@ class Overlay:
 
 @dataclass(frozen=True, slots=True)
 class Feel:
-    """How a layer starts, turns and stops."""
+    """
+    How a layer starts, turns and stops.
+
+    ``curve`` tells how far the turn has gone once a share of its time
+    has gone by, both from 0 to 1. It leaves from 0 and ends on 1, and
+    may go past it in between.
+    """
 
     name: str
+    curve: Curve = ease
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a curve the layer would jump at one end of.
+
+        Raises:
+            ValueError: When it does not go from 0 to 1.
+
+        """
+        start, end = self.curve(0.0), self.curve(1.0)
+
+        if not math.hypot(start, end - 1.0) < CURVE_FLAW:
+            msg = (
+                'A turn goes from 0 to 1, its curve goes '
+                f'from { start } to { end }'
+            )
+            raise ValueError(msg)
 
 
 # The values every option names. The default comes first.
@@ -291,8 +325,13 @@ SCENERIES: dict[str, Scenery] = {
 DRAWINGS: dict[str, Drawing] = {'photo': Drawing('photo')}
 OVERLAYS: dict[str, Overlay] = {'none': Overlay('none')}
 QUALITIES: dict[str, str] = {'realtime': 'realtime'}
-FEELS: dict[str, Feel] = {'smooth': Feel('smooth')}
-CAMERAS: dict[str, str] = {'fixed': 'fixed'}
+FEELS: dict[str, Feel] = {
+    'smooth': Feel('smooth', ease),
+    'magnetic': Feel('magnetic', magnetic),
+    'spring': Feel('spring', spring),
+    'robot': Feel('robot', robot),
+}
+CAMERAS: dict[str, str] = {'fixed': 'fixed', 'director': 'director'}
 
 # What is drawn when nothing is asked for.
 DEFAULT_MATERIAL = MATERIALS['stickerless']
@@ -303,6 +342,9 @@ DEFAULT_OVERLAY = OVERLAYS['none']
 DEFAULT_QUALITY = QUALITIES['realtime']
 DEFAULT_FEEL = FEELS['smooth']
 DEFAULT_CAMERA = CAMERAS['fixed']
+
+# The camera going where the moves are best seen from.
+DIRECTOR = CAMERAS['director']
 
 # The palette of a cube lit by the studio when none is asked for. Its
 # colors leave the light some room, where the ones of ``default`` are
@@ -420,15 +462,41 @@ class MotionOptions(PictureOptions, total=False):
     How the cube moves, on top of ``PictureOptions``.
 
     - ``feel``: how a layer turns, a name of ``FEELS`` or a ``Feel``.
-      ``smooth`` starts and stops gently.
+      ``smooth`` starts and stops gently. ``magnetic`` leaves slowly,
+      snaps onto its place and rings once, ``spring`` starts at once and
+      swings well past its place, ``robot`` turns evenly, twice as fast,
+      and waits. All of them last as long, and land on the same place.
+    - ``shutter``: how long the shutter stays open, as a share of the
+      time between two images, from 0 to 1. At 0, the default, every
+      image is sharp; 0.5 is the shutter of a film camera, and what
+      moves is blurred along its way, its halo, its shadow and its
+      reflection with it. Such an image is made of several, more of them
+      the faster the cube moves, and takes as many times longer: 24 of
+      them at the most in a file, 4 in a window, 2 when it shows a
+      scenery, a halo or something seen through. An image in which
+      nothing moves costs nothing more. A GIF, which knows no half
+      transparency, cuts the blur off along the outline of the cube,
+      unless it stands on a scenery.
+    - ``speed``: how fast everything goes, 1 by default: at 0.5 the
+      moves, the pauses, the timestamps and the materials that live all
+      take twice as long. The holds of an animation are left alone, and
+      so are the moves played in a window: they start when they are
+      played, whatever the time they take.
     - ``camera``: who holds the camera, a name of ``CAMERAS``.
-      ``fixed`` leaves it where ``rotation`` puts it.
+      ``fixed`` leaves it where ``rotation`` puts it. ``director`` goes
+      where each move is best seen, a little before it starts, and comes
+      back to ``rotation`` when nothing turns: an animation lasts until
+      it is back. It may look from below, where a ``scenery`` has no
+      ground. In a window, dragging the mouse takes the camera from it,
+      and Space gives it back.
     - ``move_duration``: how long a quarter turn lasts, in seconds, 0.28
       by default. A half turn lasts 1.4 times that, and a move carrying
       a timestamp the time left until the next one.
     """
 
     feel: str | Feel
+    shutter: float
+    speed: float
     camera: str
     move_duration: float
 
@@ -437,20 +505,28 @@ class AnimationOptions(MotionOptions, total=False):
     """
     How an animation is written, on top of ``MotionOptions``.
 
-    A series of PNG frames, written where Pillow is missing, only reads
-    ``frame_rate``: it carries no timing of its own.
+    A series of PNG frames, asked for or written where Pillow is missing,
+    only reads ``frame_rate``: it carries no timing of its own.
 
     - ``frame_rate``: images per second, 25 by default. A GIF holds 100
-      at most.
+      at most, a WebP 1000.
     - ``loop``: how many times the animation plays, 0 for ever.
     - ``hold_start``, ``hold_end``: how long the first and the last
       images are held, in seconds, 1 by default. No image is added.
+    - ``lossless``: whether a WebP keeps every pixel as it was drawn. It
+      is otherwise compressed at quality 90, some three times lighter. A
+      GIF, which holds 256 colors, refuses it.
+    - ``dither``: whether a GIF mixes its 256 colors in a fine grid to
+      show the ones between, which hides the bands of a gradient and
+      makes a heavier file. A WebP has no use for it, and refuses it.
     """
 
     frame_rate: float
     loop: int
     hold_start: float
     hold_end: float
+    lossless: bool
+    dither: bool
 
 
 class WindowOptions(MotionOptions, total=False):
@@ -546,6 +622,14 @@ OPTIONS: dict[str, Option] = {
     'overlay': Option('Analysis painted on the stickers', OVERLAYS),
     'quality': Option('How the image is computed', QUALITIES),
     'feel': Option('How a layer turns', FEELS),
+    'shutter': Option(
+        'Share of the time between two images the shutter is open, 0 to 1',
+        read=float, metavar='SHARE',
+    ),
+    'speed': Option(
+        'How fast everything goes, 0.5 for twice as slow',
+        read=float, metavar='FACTOR',
+    ),
     'camera': Option('Who holds the camera', CAMERAS),
     'move_duration': Option(
         'How long a quarter turn lasts', read=float, metavar='SECONDS',
@@ -563,6 +647,8 @@ OPTIONS: dict[str, Option] = {
     'hold_end': Option(
         'How long the last image is held', read=float, metavar='SECONDS',
     ),
+    'lossless': Option('Keep every pixel of a WebP', read=bool),
+    'dither': Option('Hide the bands of color of a GIF', read=bool),
     'window_size': Option(
         'Size of the window, e.g. 800x600',
         read=size_argument, metavar='WIDTHxHEIGHT',

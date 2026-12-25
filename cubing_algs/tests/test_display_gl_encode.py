@@ -5,6 +5,8 @@ import struct
 import tempfile
 import unittest
 import zlib
+from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import cast
@@ -12,16 +14,21 @@ from unittest import mock
 
 from cubing_algs.display.gl.encode import GIF_TRANSPARENT_INDEX
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
+from cubing_algs.display.gl.encode import animation_format
+from cubing_algs.display.gl.encode import drawn_image
 from cubing_algs.display.gl.encode import encode_gif
 from cubing_algs.display.gl.encode import encode_png
+from cubing_algs.display.gl.encode import encode_webp
 from cubing_algs.display.gl.encode import gif_frame
-from cubing_algs.display.gl.encode import gif_image
 from cubing_algs.display.gl.encode import has_pillow
+from cubing_algs.display.gl.encode import has_webp
 from cubing_algs.display.gl.encode import png_chunk
 from cubing_algs.display.gl.encode import write_frames
 from cubing_algs.display.gl.encode import write_gif
 from cubing_algs.display.gl.encode import write_png
+from cubing_algs.display.gl.encode import write_webp
 from cubing_algs.display.gl.presentation import Playback
+from cubing_algs.exceptions import UnknownOptionError
 
 if TYPE_CHECKING:  # pragma: no cover
     from PIL import Image
@@ -46,7 +53,7 @@ requires_pillow = unittest.skipUnless(
 
 def frames_of(data: bytes) -> list['Image.Image']:
     """
-    Split an animated GIF into its frames.
+    Split an animation into its frames.
 
     Returns:
         The frames of the animation, in order.
@@ -64,7 +71,7 @@ def frames_of(data: bytes) -> list['Image.Image']:
 
 def delays_of(data: bytes) -> list[int]:
     """
-    Read how long every frame of an animated GIF is shown.
+    Read how long every frame of an animation is shown.
 
     Returns:
         The delay of each frame, in milliseconds, in order.
@@ -414,8 +421,8 @@ class TestEncodeGif(unittest.TestCase):
 
         with (
                 mock.patch(
-                    'cubing_algs.display.gl.encode.gif_image',
-                    side_effect=gif_image,
+                    'cubing_algs.display.gl.encode.drawn_image',
+                    side_effect=drawn_image,
                 ) as read,
                 mock.patch(
                     'cubing_algs.display.gl.encode.gif_frame',
@@ -514,3 +521,269 @@ class TestPillowMissing(unittest.TestCase):
             encode_gif(lambda: [RED_FRAME], FRAME_SIZE, playback=PLAIN)
 
         self.assertIn('Pillow', str(context.exception))
+
+
+class TestDither(unittest.TestCase):
+    """Tests for the colors of a GIF being mixed."""
+
+    @requires_pillow
+    def test_a_gradient_loses_its_bands(self) -> None:
+        """Test that a slope is closer to what it was, seen from afar."""
+        side = 64
+
+        # Many hues, for the palette to be short of grays
+        frame = b''.join(
+            bytes((x * 4, y * 4, (x * y) % 256, 255))
+            if y < side // 2
+            else bytes((96 + x // 2, 96 + x // 2, 96 + x // 2, 255))
+            for y in range(side)
+            for x in range(side)
+        )
+
+        def error(playback: Playback) -> float:
+            """
+            Measure how far the gray slope is from itself, by blocks.
+
+            Returns:
+                The mean difference of a block of 4 by 4 pixels.
+
+            """
+            shown = frames_of(encode_gif(
+                lambda: [frame], (side, side), playback=playback,
+            ))[0]
+            blocks = [
+                sum(
+                    pixel_of(shown, 'RGB', (left + x, top + y))[1]
+                    - (96 + (left + x) // 2)
+                    for x in range(4) for y in range(4)
+                ) / 16
+                for left in range(0, side, 4)
+                for top in range(0, side // 2, 4)
+            ]
+
+            return sum(map(abs, blocks)) / len(blocks)
+
+        self.assertLess(
+            error(replace(PLAIN, dither=True)), error(PLAIN),
+        )
+
+    @requires_pillow
+    def test_the_grid_stays_where_it_is(self) -> None:
+        """Test that a picture drawn twice is dithered alike."""
+        gray = bytes((90, 91, 93, 255)) * 64
+        first, second = frames_of(encode_gif(
+            lambda: [gray, bytes((10, 20, 30, 255)) * 64, gray], (8, 8),
+            playback=replace(PLAIN, dither=True),
+        ))[::2]
+
+        self.assertEqual(
+            first.convert('RGBA').tobytes(), second.convert('RGBA').tobytes(),
+        )
+
+
+def format_of(
+        path: str,
+        playback: Playback = PLAIN,
+        *,
+        pillow: bool = True,
+        webp: bool = True,
+) -> str:
+    """
+    Read the format of a path, with or without what writes it.
+
+    Returns:
+        The format.
+
+    """
+    with (
+            mock.patch(
+                'cubing_algs.display.gl.encode.has_pillow',
+                return_value=pillow,
+            ),
+            mock.patch(
+                'cubing_algs.display.gl.encode.has_webp',
+                return_value=pillow and webp,
+            ),
+    ):
+        return animation_format(path, playback)
+
+
+class TestAnimationFormat(unittest.TestCase):
+    """Tests for what a path asks for."""
+
+    def test_the_extension_says_it(self) -> None:
+        """Test every extension, however it is written."""
+        for path, kind in (
+                ('a.gif', 'gif'), ('b/a.WebP', 'webp'), ('a.png', 'png'),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(format_of(path), kind)
+
+    def test_a_name_without_extension_is_a_gif(self) -> None:
+        """Test what such a path has always been written as."""
+        for path in ('a', 'b.d/a', '.gif'):
+            with self.subTest(path=path):
+                self.assertEqual(format_of(path), 'gif')
+
+    def test_an_unknown_extension_is_refused(self) -> None:
+        """Test that the ones there are get listed."""
+        for path in ('a.mp4', 'a.gif.txt'):
+            with (
+                    self.subTest(path=path),
+                    self.assertRaisesRegex(UnknownOptionError, 'webp'),
+            ):
+                format_of(path)
+
+    def test_png_frames_stand_in_for_what_is_missing(self) -> None:
+        """Test a missing Pillow, and one built without WebP."""
+        self.assertEqual(format_of('a.gif', pillow=False), 'png')
+        self.assertEqual(format_of('a.webp', pillow=False), 'png')
+        self.assertEqual(format_of('a.webp', webp=False), 'png')
+        self.assertEqual(format_of('a.gif', webp=False), 'gif')
+
+    def test_what_a_format_cannot_hold_is_refused(self) -> None:
+        """Test the rates, a lossless GIF and a dithered WebP."""
+        for path, playback in (
+                ('a.gif', Playback(frame_rate=101.0)),
+                ('a.webp', Playback(frame_rate=1001.0)),
+                ('a.gif', Playback(lossless=True)),
+                ('a.webp', Playback(dither=True)),
+                ('a.png', Playback(dither=True)),
+        ):
+            with (
+                    self.subTest(path=path, playback=playback),
+                    self.assertRaises(ValueError),
+            ):
+                format_of(path, playback)
+
+        self.assertEqual(
+            format_of('a.webp', Playback(frame_rate=1000.0)), 'webp',
+        )
+        self.assertEqual(
+            format_of('a.png', Playback(frame_rate=5000.0)), 'png',
+        )
+
+    def test_webp_is_asked_to_pillow(self) -> None:
+        """Test that no Pillow means no WebP, without looking for it."""
+        with mock.patch(
+                'cubing_algs.display.gl.encode.has_pillow', return_value=False,
+        ):
+            self.assertFalse(has_webp())
+
+
+class TestEncodeWebpWithoutPillow(unittest.TestCase):
+    """Tests for a WebP nothing can write."""
+
+    def test_it_says_what_is_missing(self) -> None:
+        """Test that the error names Pillow, and WebP."""
+        with (
+                mock.patch(
+                    'cubing_algs.display.gl.encode.has_webp',
+                    return_value=False,
+                ),
+                self.assertRaisesRegex(ImportError, 'WebP requires Pillow'),
+        ):
+            encode_webp(lambda: [RED_FRAME], FRAME_SIZE, [1])
+
+
+@unittest.skipUnless(has_webp(), 'Pillow is not installed, or without WebP')
+class TestEncodeWebp(unittest.TestCase):
+    """Tests for the WebP encoding of an animation."""
+
+    def test_every_image_is_there_as_it_was_drawn(self) -> None:
+        """Test the pixels of a lossless file, transparent ones included."""
+        half = b'\x40\x80\xc0\x80' * 4
+        drawn = [RED_FRAME, BLUE_FRAME, half]
+        data = encode_webp(
+            lambda: drawn, FRAME_SIZE, [1, 1, 1],
+            playback=replace(PLAIN, lossless=True),
+        )
+
+        self.assertEqual(data[:4] + data[8:12], b'RIFFWEBP')
+        self.assertEqual(
+            [frame.convert('RGBA').tobytes() for frame in frames_of(data)],
+            drawn,
+        )
+
+    def test_a_rest_is_one_image_lasting_as_long(self) -> None:
+        """Test the time of a run, holds and rounding included."""
+        frames = [RED_FRAME] * 3 + [BLUE_FRAME] + [RED_FRAME] * 2
+        data = encode_webp(
+            lambda: frames, FRAME_SIZE, [3, 1, 2],
+            playback=Playback(frame_rate=30.0, hold_start=0.8, hold_end=1.2),
+        )
+        delays = delays_of(data)
+
+        self.assertEqual(len(delays), 3)
+        self.assertLessEqual(abs(sum(delays) - 2133), 1)
+        self.assertLessEqual(abs(delays[0] - 867), 1)
+        self.assertLessEqual(abs(delays[2] - 1233), 1)
+
+    def test_a_hold_is_as_long_as_the_format_can_say(self) -> None:
+        """Test that a hold without end is brought down to four hours."""
+        data = encode_webp(
+            lambda: [RED_FRAME, BLUE_FRAME], FRAME_SIZE, [1, 1],
+            playback=Playback(hold_start=float('inf')),
+        )
+
+        self.assertGreater(delays_of(data)[0], 4 * 3600 * 1000)
+
+    def test_the_frames_are_read_one_at_a_time(self) -> None:
+        """Test that a frame is asked for once the one before is written."""
+        read: list[int] = []
+        written: list[int] = []
+
+        def frames() -> Iterator[bytes]:
+            """
+            Hand frames over, noting how many are read.
+
+            Yields:
+                The frames.
+
+            """
+            for number in range(6):
+                read.append(number)
+                yield (RED_FRAME, BLUE_FRAME)[number % 2]
+
+        def converted(pixels: bytes, size: tuple[int, int]) -> 'Image.Image':
+            """
+            Read a frame, noting how many were by then.
+
+            Returns:
+                The image.
+
+            """
+            written.append(len(read))
+
+            return drawn_image(pixels, size)
+
+        with mock.patch(
+                'cubing_algs.display.gl.encode.drawn_image', converted,
+        ):
+            encode_webp(frames, FRAME_SIZE, [1] * 6, playback=PLAIN)
+
+        self.assertEqual(written, [1, 2, 3, 4, 5, 6])
+
+    def test_what_cannot_be_written_is_refused(self) -> None:
+        """Test an animation of nothing, and one too fast."""
+        with self.assertRaises(ValueError):
+            encode_webp(list, FRAME_SIZE, [])
+
+        with self.assertRaises(ValueError):
+            encode_webp(
+                lambda: [RED_FRAME], FRAME_SIZE, [1],
+                playback=Playback(frame_rate=2000.0),
+            )
+
+    def test_the_loop_is_written(self) -> None:
+        """Test that an animation plays as many times as it is asked to."""
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = write_webp(
+                Path(directory) / 'a.webp', lambda: [RED_FRAME, BLUE_FRAME],
+                FRAME_SIZE, [1, 1], playback=replace(PLAIN, loop=3),
+            )
+
+            with Image.open(path) as image:
+                self.assertEqual(image.info['loop'], 3)

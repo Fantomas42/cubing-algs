@@ -30,10 +30,14 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import replace
+from itertools import chain
+from itertools import islice
 from operator import is_
 from typing import TYPE_CHECKING
+from typing import NamedTuple
 
 from cubing_algs.constants import INNER_MOVES
+from cubing_algs.display.feel import steepest
 from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import HALF_TURN_FACTOR
 from cubing_algs.display.gl.constants import MILLISECONDS
@@ -55,6 +59,8 @@ from cubing_algs.display.gl.scene import Turning
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.scene import resolve_display
 from cubing_algs.display.gl.transforms import Mat4
+from cubing_algs.display.options import DEFAULT_FEEL
+from cubing_algs.display.options import Feel
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 
@@ -73,9 +79,29 @@ FAR_FACES = frozenset({'R', 'U', 'F'})
 # ``2R``, so the base move is what has to be looked at here.
 SLICE_MOVES = frozenset(INNER_MOVES)
 
-# Coefficients of the smoothstep easing a turn in and out.
-EASE_SLOPE = 3.0
-EASE_CURVE = 2.0
+
+class Cue(NamedTuple):
+    """
+    When a move is played: what an animation says of its own future.
+
+    A pause is one too, whose ``turn`` is nothing at all.
+    """
+
+    move: Move
+    turn: 'Turn | None'
+    start: float
+    duration: float
+
+    @property
+    def end(self) -> float:
+        """
+        Tell when the move is over.
+
+        Returns:
+            The moment, on the same clock as ``start``.
+
+        """
+        return self.start + self.duration
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,25 +283,6 @@ def build_turn(move: Move, size: int) -> Turn | None:
     )
 
 
-def ease(progress: float) -> float:
-    """
-    Soften both ends of a turn.
-
-    A smoothstep: a layer leaves and reaches its resting place with a
-    null speed, which is what a hand does and a linear ramp does not.
-
-    Args:
-        progress: How far the turn has gone, from 0 to 1.
-
-    Returns:
-        The eased progress, from 0 to 1.
-
-    """
-    clamped = clamp(progress)
-
-    return clamped * clamped * (EASE_SLOPE - EASE_CURVE * clamped)
-
-
 def turned_scene(scene: Scene, turn: Turn, progress: float) -> Scene:
     """
     Build the scene a turn has reached, part way through a move.
@@ -350,6 +357,7 @@ class Animation:
             presentation: Presentation = DEFAULT_PRESENTATION,
             *,
             duration: float = MOVE_DURATION,
+            feel: Feel = DEFAULT_FEEL,
     ) -> None:
         """
         Set an algorithm up to be played on a cube.
@@ -368,6 +376,7 @@ class Animation:
                 and knows nothing of how they are framed or drawn.
             duration: How long a single quarter turn lasts, in seconds.
                 A half turn is given ``HALF_TURN_FACTOR`` times that.
+            feel: How a layer goes from one place to the other meanwhile.
 
         Raises:
             ValueError: When a move is given no time to happen.
@@ -386,6 +395,7 @@ class Animation:
 
         self.presentation = presentation
         self.duration = duration
+        self.feel = feel
         self.minimum = MINIMUM_MOVE_DURATION
         self.pause = PAUSE_DURATION
         self.geometry: CubeGeometry = presentation.geometry(self.cube.size)
@@ -398,6 +408,7 @@ class Animation:
         self.turn: Turn | None = None
         self.move: Move | None = None
         self.date: float | None = None
+        self.turned: tuple[float, Scene] | None = None
 
         # How the piece at each place has turned, for its pattern to follow
         self.anchors: dict[Cubie, Anchor] = dict.fromkeys(
@@ -566,6 +577,8 @@ class Animation:
         says a hesitation: it holds what follows back by its own beat,
         which a later date of its own overrides.
         """
+        self.turned = None
+
         while self.pending:
             move, date = self.pending[0]
 
@@ -593,6 +606,65 @@ class Animation:
         self.turn = None
         self.elapsed = 0.0
         self.step = self.duration
+
+    def cues(self) -> Iterator[Cue]:
+        """
+        Tell when every move left is played, the one under way included.
+
+        What is read here is what will happen, unless something is added
+        to the queue meanwhile: the dates and the durations are worked
+        out as ``load()`` does, without waiting for them.
+
+        Yields:
+            The cue of each move and of each pause, in order, on the
+            clock of the animation.
+
+        """
+        end = self.end
+
+        if self.turn is not None and self.move is not None:
+            cue = Cue(
+                self.move, self.turn, self.clock - self.elapsed, self.step,
+            )
+            end = cue.end
+
+            yield cue
+
+        behind = chain(
+            islice((date for _, date in self.pending), 1, None), (None,),
+        )
+
+        for (move, date), following in zip(
+                self.pending, behind, strict=False,
+        ):
+            turn = build_turn(move, self.cube.size)
+            start = end if date is None else max(date, end)
+            cue = Cue(
+                move, turn, start,
+                self.pause if turn is None
+                else self.schedule(turn, date, following),
+            )
+            end = cue.end
+
+            yield cue
+
+    def swiftness(self) -> float:
+        """
+        Tell how fast a layer turns, now or right after, at the most.
+
+        Returns:
+            The speed, in radians per second, null when nothing turns
+            and nothing waits.
+
+        """
+        return steepest(self.feel.curve) * max(
+            (
+                abs(cue.turn.angle) / cue.duration
+                for cue in islice(self.cues(), 2)
+                if cue.turn is not None
+            ),
+            default=0.0,
+        )
 
     @property
     def finished(self) -> bool:
@@ -634,9 +706,15 @@ class Animation:
         scene = self.resting
 
         if self.turn is not None and self.elapsed > 0.0:
-            scene = turned_scene(
-                scene, self.turn, ease(self.elapsed / self.step),
-            )
+            progress = self.feel.curve(clamp(self.elapsed / self.step))
+
+            # A layer waiting where it is going is the very same picture
+            if self.turned is None or self.turned[0] != progress:
+                self.turned = (
+                    progress, turned_scene(scene, self.turn, progress),
+                )
+
+            scene = self.turned[1]
 
         if self.presentation.material.flow:
             return replace(scene, time=self.clock)

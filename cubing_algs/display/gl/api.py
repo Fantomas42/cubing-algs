@@ -9,17 +9,19 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cubing_algs.display.gl.animation import Animation
-from cubing_algs.display.gl.encode import check_gif_frame_rate
+from cubing_algs.display.gl.encode import GIF
+from cubing_algs.display.gl.encode import WEBP
+from cubing_algs.display.gl.encode import animation_format
 from cubing_algs.display.gl.encode import encode_png
-from cubing_algs.display.gl.encode import has_pillow
 from cubing_algs.display.gl.encode import write_frames
 from cubing_algs.display.gl.encode import write_gif
+from cubing_algs.display.gl.encode import write_webp
+from cubing_algs.display.gl.film import Film
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
-from cubing_algs.display.gl.renderer import render_frames
+from cubing_algs.display.gl.renderer import render_film
 from cubing_algs.display.gl.renderer import render_scene
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.move import Move
@@ -85,58 +87,61 @@ def animate(
     untouched, and the state it ends on is the one applying the whole
     algorithm to it would give.
 
-    A GIF is written when Pillow is around. It is not required: without
-    it the frames are written as numbered PNG files instead, which any
-    encoder can assemble. A series of frames carries no timing, so the
-    pace of the playback, the holds on the first and the last frame
-    included, only reaches the GIF: what a PNG frame lasts is for the
-    encoder assembling them to say. A GIF holds at most 100 frames per
-    second, and a frame for 655.35 seconds at most: a higher rate
+    What is written is the one its extension names: ``.webp``, which
+    keeps every color and what is half transparent, ``.gif``, or ``.png``,
+    a numbered file per frame, which any encoder can assemble. Any other
+    one is refused before anything is drawn, and a path without any is a
+    GIF. Pillow writes the first two
+    and is not required: without it, or for a WebP when it was built
+    without that format, the numbered PNG files are written instead. A
+    series of frames carries no timing, so the pace of the playback, the
+    holds on the first and the last frame included, does not reach it:
+    what a PNG frame lasts is for the encoder assembling them to say.
+
+    A GIF holds at most 100 frames per second, and a frame for 655.35
+    seconds at most, a WebP 1000 and more than four hours: a higher rate
     raises ``ValueError`` before anything is drawn, a longer hold is
     brought down to that.
 
     The frames are encoded as they are drawn, a couple of them being held
-    at once. A GIF draws the animation twice, once to pick the colors it
-    is painted with and once to write it, and Pillow holds the reduced
-    frames until the file is written, about a byte per pixel wherever
-    something turns: 0.3 MiB a frame at 512 pixels, 1.2 MiB at 1024,
-    hence some 8 and 30 MiB per second of turning at 25 frames per
-    second. A cube at rest is drawn once a pass however long it rests,
-    and costs about 25 KiB a frame whatever the size of the image, 0.6
-    MiB per second. The PNG files take nothing that grows with the
-    length of the animation but the scenes to draw.
+    at once. A WebP keeps nothing else but the compressed file. A GIF
+    draws the animation twice, once to pick the colors it is painted with
+    and once to write it, and Pillow holds the reduced frames until the
+    file is written, about a byte per pixel wherever something turns:
+    0.3 MiB a frame at 512 pixels, 1.2 MiB at 1024, hence some 8 and 30
+    MiB per second of turning at 25 frames per second. A cube at rest is
+    drawn once a pass however long it rests, and costs about 25 KiB a
+    frame whatever the size of the image, 0.6 MiB per second. The PNG
+    files take nothing that grows with the length of the animation.
 
     Args:
         cube: The cube to play the algorithm on.
         moves: The algorithm to play.
-        path: Where the animation is written.
+        path: Where the animation is written, its extension saying as
+            what.
         presentation: How each frame is made: framing, palette, mode,
             mask, image size, look, and the way the cube is held.
         playback: How the animation runs: frame rate, how long a move
             lasts, how long the states it starts from and ends on are
-            held, and how many times it plays.
+            held, how many times it plays, how a layer turns, and what
+            the camera does meanwhile.
 
     Returns:
-        The paths written to: the GIF alone, or one per frame.
+        The paths written to: the animation alone, or one per frame.
 
     """
-    as_gif = has_pillow()
+    kind = animation_format(path, playback)
+    film = Film.of(cube, moves, presentation, playback)
+    runs = film.runs()
+    size = presentation.size
 
-    if as_gif:
-        check_gif_frame_rate(playback)
-
-    animation = Animation(
-        cube, moves, presentation, duration=playback.duration,
-    )
-
-    with render_frames(
-            animation.play(playback.frame_rate),
-            presentation.camera(animation.geometry.radius),
-            presentation,
+    with render_film(
+            film, presentation.geometry(cube.size), presentation,
     ) as frames:
-        if not as_gif:
-            return write_frames(path, frames(), presentation.size)
+        if kind == GIF:
+            return [write_gif(path, frames, size, playback=playback)]
 
-        return [
-            write_gif(path, frames, presentation.size, playback=playback),
-        ]
+        if kind == WEBP:
+            return [write_webp(path, frames, size, runs, playback=playback)]
+
+        return write_frames(path, frames(), size)

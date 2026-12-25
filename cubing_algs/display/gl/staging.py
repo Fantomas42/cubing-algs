@@ -1,7 +1,8 @@
 """
 How a picture of a cube is put together, whatever there is around it.
 
-``paint()`` is the one way in, for an image as for a window. A plain cube
+``paint()`` is the one way in, for an image as for a window, and
+``expose()`` goes through it once per moment of a blurred one. A plain cube
 goes straight through the pipeline, as if there was nothing here. One
 standing on a ground, spilling a halo or seen through is drawn in steps:
 
@@ -14,6 +15,7 @@ standing on a ground, spilling a halo or seen through is drawn in steps:
 The ground being laid under a cube already drawn, it cannot hide any of
 it, wherever the camera goes.
 """
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -226,6 +228,68 @@ def paint(
     landing.use()
     context.viewport = viewport
     pipeline.cover('compose', values | UNITS, over=not straight)
+
+
+def expose(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shots: Sequence[Shot],
+        *,
+        straight: bool = False,
+        axes: 'AxesRenderer | None' = None,
+) -> None:
+    """
+    Make a picture of several moments, as an open shutter does.
+
+    Each one is a whole picture, its halo, its shadow and its reflection
+    with it. They are added up as light: averaged as the colors of a
+    screen, something bright moving over something dark would come out too
+    dark. A single moment is ``paint()`` and nothing else.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube.
+        shots: The moments, in order, each lasting as long as the others.
+            They only differ by where the cube and the camera are.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube, when they are shown.
+
+    """
+    if len(shots) == 1:
+        paint(pipeline, renderer, shots[0], straight=straight, axes=axes)
+        return
+
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+    size = (viewport[2], viewport[3])
+    samples = min(pipeline.limit, Pipeline.landing_samples(
+        shots[0].look, shots[0].material, shots[0].scenery,
+    ))
+    moment = pipeline.aside('moment', size, samples)
+    exposure = pipeline.aside('exposure', size)
+
+    try:
+        exposure.use()
+
+        for shot in shots:
+            moment.use()
+            paint(pipeline, renderer, shot, axes=axes)
+            moment.resolve()
+
+            exposure.framebuffer.use()
+            moment.texture.use()
+            pipeline.cover(
+                'expose', {'share': 1.0 / len(shots)}, added=True,
+            )
+    finally:
+        landing.use()
+        context.viewport = viewport
+
+    # Drawn where they land, colors are read back multiplied by what they
+    # cover: a blurred image keeps to what the sharp ones around it do
+    pipeline.tone(exposure, straight=straight and not samples, mapped=False)
 
 
 def draw_ground(

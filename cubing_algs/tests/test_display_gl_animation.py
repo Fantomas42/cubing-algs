@@ -5,7 +5,6 @@ import unittest
 from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.animation import Turn
 from cubing_algs.display.gl.animation import build_turn
-from cubing_algs.display.gl.animation import ease
 from cubing_algs.display.gl.animation import turn_coordinates
 from cubing_algs.display.gl.animation import turned_scene
 from cubing_algs.display.gl.constants import FRAME_RATE
@@ -230,29 +229,6 @@ class TestTurnDuration(unittest.TestCase):
     def test_a_half_rotation_lasts_longer(self) -> None:
         """Test that a whole cube turning twice takes the longer beat."""
         self.assertEqual(turn_of('z2', 3).duration(1.0), HALF_TURN_FACTOR)
-
-
-class TestEase(unittest.TestCase):
-    """Tests for the easing of a turn."""
-
-    def test_the_ends_are_left_where_they_are(self) -> None:
-        """Test that easing changes neither the start nor the end."""
-        self.assertAlmostEqual(ease(0.0), 0.0)
-        self.assertAlmostEqual(ease(1.0), 1.0)
-
-    def test_the_middle_is_left_where_it_is(self) -> None:
-        """Test that half way through a turn is half way round."""
-        self.assertAlmostEqual(ease(0.5), 0.5)
-
-    def test_the_turn_starts_and_ends_slowly(self) -> None:
-        """Test that the first tenth covers less ground than the middle."""
-        self.assertLess(ease(0.1), 0.1)
-        self.assertGreater(ease(0.9), 0.9)
-
-    def test_beyond_the_ends_nothing_moves(self) -> None:
-        """Test that an out of range progress is clamped."""
-        self.assertAlmostEqual(ease(-1.0), 0.0)
-        self.assertAlmostEqual(ease(2.0), 1.0)
 
 
 class TestTurnedScene(unittest.TestCase):

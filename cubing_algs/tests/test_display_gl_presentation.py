@@ -205,6 +205,18 @@ class TestPlayback(unittest.TestCase):
         with self.assertRaises(AttributeError):
             DEFAULT_PLAYBACK.loop = 3  # type: ignore[misc]
 
+    def test_a_pace_nothing_plays_at_is_refused(self) -> None:
+        """Test that time goes forward, and a shutter opens for a share."""
+        nan = float('nan')
+
+        for speed in (0.0, -1.0, float('inf'), nan):
+            with self.subTest(speed=speed), self.assertRaises(ValueError):
+                Playback(speed=speed)
+
+        for shutter in (-0.1, 1.1, nan):
+            with self.subTest(shutter=shutter), self.assertRaises(ValueError):
+                Playback(shutter=shutter)
+
 
 class TestPlaybackDurations(unittest.TestCase):
     """Tests for how long each frame of an animation is shown."""

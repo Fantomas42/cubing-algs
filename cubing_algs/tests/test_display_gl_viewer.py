@@ -21,21 +21,27 @@ from unittest import mock
 
 from cubing_algs.display.constants import DISTANCE
 from cubing_algs.display.gl.animation import Animation
+from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import EXPLODE_SPREAD
 from cubing_algs.display.gl.constants import SCREENSHOT_NAME
+from cubing_algs.display.gl.constants import STAGED_SHUTTER_STEPS
 from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import VIEWER_BACKGROUND
 from cubing_algs.display.gl.constants import WINDOW_SAMPLES
+from cubing_algs.display.gl.constants import WINDOW_SHUTTER_STEPS
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
+from cubing_algs.display.gl.director import AIMS
+from cubing_algs.display.gl.director import View
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.scene import INSTANCE_SIZE
 from cubing_algs.display.gl.scene import Color
+from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.transforms import AXIS_Y
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import ORIGIN
@@ -47,6 +53,8 @@ from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.gl.viewer import key_notation
 from cubing_algs.display.gl.viewer import resolve_orientation
 from cubing_algs.display.gl.viewer import screenshot_path
+from cubing_algs.display.options import DEFAULT_SCENERY
+from cubing_algs.display.options import Feel
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -464,13 +472,15 @@ class TestViewer(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
 
         def interrupted(
                 cube: VCube, moves: str,
-                presentation: Presentation, *, duration: float,
+                presentation: Presentation, *, duration: float, feel: Feel,
         ) -> Animation:
             if late:
                 self.viewer.cube = late.pop()
                 self.viewer.push('L')
 
-            return Animation(cube, moves, presentation, duration=duration)
+            return Animation(
+                cube, moves, presentation, duration=duration, feel=feel,
+            )
 
         self.viewer.cube = cube_after('F')
 
@@ -638,6 +648,160 @@ class TestViewerAgedMoves(unittest.TestCase):
 
                 self.assertEqual(len(viewer.pending), 0)
                 self.assertEqual(viewer.cube.state, expected.state)
+
+
+class TestViewerMotion(unittest.TestCase):
+    """Tests for the feel, the speed, the shutter and the director."""
+
+    @staticmethod
+    def playing(viewer: Viewer, moves: str = 'R', share: float = 0.5) -> Viewer:
+        """
+        Stop a viewer in the middle of a move.
+
+        Args:
+            viewer: The viewer.
+            moves: What is played.
+            share: How far the move goes, as a share of its time.
+
+        Returns:
+            The viewer.
+
+        """
+        viewer.push(moves)
+        viewer.advance(0.0)
+        viewer.advance(viewer.duration * share)
+
+        return viewer
+
+    def test_the_feel_reaches_the_moves(self) -> None:
+        """Test that a layer turns as it is told to."""
+        smooth, robot = (
+            self.playing(Viewer(VCube(), feel=feel))
+            for feel in ('smooth', 'robot')
+        )
+
+        self.assertNotEqual(smooth.scene.instances, robot.scene.instances)
+        self.assertIs(robot.animation.feel.curve, robot.playback.feel.curve)
+
+        robot.reset_cube()
+
+        self.assertEqual(robot.animation.feel.name, 'robot')
+
+    def test_the_speed_slows_a_move_down(self) -> None:
+        """Test that a move takes twice its time at half the speed."""
+        for speed, ends in ((0.5, 2.0), (1.0, 1.0), (4.0, 0.25)):
+            viewer = self.playing(
+                Viewer(VCube(), speed=speed), share=ends * 0.9,
+            )
+
+            with self.subTest(speed=speed):
+                self.assertFalse(viewer.animation.finished)
+                viewer.advance(viewer.duration * ends * 0.11)
+                self.assertTrue(viewer.animation.finished)
+
+    def test_an_aged_move_is_as_old_at_any_speed(self) -> None:
+        """Test that a move starts when it was made, not at its share."""
+        with mock.patch(
+                'cubing_algs.display.gl.viewer.time',
+                SimpleNamespace(perf_counter=FakeClock(10.0)),
+        ):
+            viewer = Viewer(VCube(), speed=0.5)
+            viewer.advance(1.0)
+            viewer.push('R', age=0.1)
+            viewer.advance(0.0)
+
+        self.assertAlmostEqual(viewer.animation.elapsed, 0.05)
+
+    def test_nothing_moving_is_a_single_moment(self) -> None:
+        """Test that an open shutter costs nothing to a cube at rest."""
+        viewer = Viewer(VCube(), shutter=0.5, material='lava')
+        scene = viewer.advance(0.02)
+
+        self.assertEqual(viewer.moments, ())
+        self.assertIsNot(viewer.advance(0.02), scene)
+        self.assertEqual(viewer.moments, ())
+
+        still = Viewer(VCube(), shutter=0.5)
+
+        self.assertIs(still.advance(0.02), still.advance(0.02))
+
+    def test_an_open_shutter_sees_several_moments(self) -> None:
+        """Test how many, and that the last one is the scene."""
+        for scenery, most in (
+                (DEFAULT_SCENERY, WINDOW_SHUTTER_STEPS),
+                ('day', STAGED_SHUTTER_STEPS),
+        ):
+            viewer = self.playing(Viewer(
+                VCube(), shutter=1.0, feel='spring', scenery=scenery,
+            ))
+
+            with self.subTest(scenery=scenery):
+                self.assertEqual(len(viewer.moments), most)
+                self.assertIs(viewer.moments[-1].scene, viewer.scene)
+
+    def test_a_blurred_cube_opens_too(self) -> None:
+        """Test that every moment is as open as the window is."""
+        viewer = Viewer(VCube(), shutter=1.0)
+        viewer.exploded = True
+        viewer.advance(5.0)
+        viewer.push('R')
+        viewer.advance(0.0)
+        viewer.advance(0.05)
+
+        self.assertGreater(len(viewer.moments), 1)
+        self.assertEqual(
+            {moment.scene.geometry.half for moment in viewer.moments},
+            {viewer.scene.geometry.half},
+        )
+
+    def test_the_director_goes_and_comes_back(self) -> None:
+        """Test that the camera goes behind for a move made there."""
+        viewer = Viewer(VCube(), camera_mode='director')
+        home = View(viewer.camera.yaw, viewer.camera.pitch)
+        viewer.push('B B B')
+
+        for _ in range(30):
+            viewer.advance(1 / 60)
+
+        self.assertLess(
+            math.dist((viewer.camera.yaw, viewer.camera.pitch), AIMS['B']),
+            math.dist(home, AIMS['B']) / 2,
+        )
+
+        for _ in range(300):
+            viewer.advance(1 / 60)
+
+        self.assertEqual((viewer.camera.yaw, viewer.camera.pitch), home)
+
+    def test_the_mouse_takes_the_camera(self) -> None:
+        """Test that a drag stops the director, and a reset calls it back."""
+        viewer = self.playing(
+            Viewer(VCube(), camera_mode='director'), 'B',
+        )
+        viewer.drag(10.0, 0.0)
+        taken = viewer.camera.yaw
+        viewer.advance(0.1)
+
+        self.assertEqual(viewer.camera.yaw, taken)
+
+        viewer.reset_camera()
+        viewer.push('B')
+        viewer.advance(0.1)
+        viewer.advance(0.1)
+
+        self.assertNotEqual(viewer.camera.yaw, taken)
+
+    def test_a_zoom_is_left_to_the_director(self) -> None:
+        """Test that coming closer does not stop it, nor is undone."""
+        viewer = self.playing(
+            Viewer(VCube(), camera_mode='director'), 'B',
+        )
+        viewer.scroll(1.0)
+        distance, yaw = viewer.camera.distance, viewer.camera.yaw
+        viewer.advance(0.05)
+
+        self.assertEqual(viewer.camera.distance, distance)
+        self.assertNotEqual(viewer.camera.yaw, yaw)
 
 
 class TestViewerUnreadableOrientation(unittest.TestCase):
@@ -1192,6 +1356,56 @@ class TestViewerDrawing(AttachedViewerTestCase):
         drawn.assert_called_once_with(
             self.viewer.camera, IDENTITY, lit=False,
         )
+
+
+class TestViewerShutter(AttachedViewerTestCase):
+    """Tests for the picture of a window whose shutter is open."""
+
+    def shown(
+            self,
+            scene: Scene | None = None,
+            camera: OrbitCamera | None = None,
+    ) -> bytes:
+        """
+        Read what is drawn.
+
+        Args:
+            scene: What is drawn, the frame of the viewer when left out.
+            camera: What it is seen with, the one of the viewer likewise.
+
+        Returns:
+            The pixels of the target.
+
+        """
+        self.target.clear()
+        self.viewer.draw(scene=scene, camera=camera)
+
+        return bytes(self.target.read(components=COLOR_CHANNELS))
+
+    def test_what_moves_is_blurred(self) -> None:
+        """Test the frame, any other scene, and any other camera."""
+        self.viewer = Viewer(
+            VCube(), window_size=WINDOW_SIZE, look=WINDOW_LOOK, shutter=1.0,
+        )
+        self.attach()
+        self.viewer.push('U')
+        self.viewer.advance(0.0)
+        self.viewer.advance(self.viewer.duration / 2)
+        blurred = self.shown()
+        beside = replace(self.viewer.camera, yaw=1.2)
+        seen = self.shown(camera=beside)
+
+        self.assertNotEqual(blurred, seen)
+
+        # The very same pieces, which are not the scene of the frame
+        other = replace(self.viewer.scene)
+
+        self.assertNotEqual(self.shown(scene=other), blurred)
+        self.assertNotEqual(self.shown(scene=other, camera=beside), seen)
+
+        self.viewer.moments = ()
+
+        self.assertEqual(self.shown(), self.shown(scene=other))
 
 
 class TestViewerDrawnThroughEffects(AttachedViewerTestCase):

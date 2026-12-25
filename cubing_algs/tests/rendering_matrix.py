@@ -5,7 +5,8 @@ A library where an option works in one output and not in another is what
 the tests built on this module forbid. An output is registered once, in
 ``OUTPUTS``. The options naming their values in a registry are the axes
 of the matrix, read from ``OPTIONS``: a value added to a registry is
-tried in every output with nothing to write here.
+tried in every output with nothing to write here. The numbers worth
+trying along with them are in ``NUMBERS``.
 
 Trying every combination is out of reach, so that ``pairwise()`` picks a
 few of them in which any two values of two axes meet at least once:
@@ -39,10 +40,14 @@ SMALL = 64
 
 SCRAMBLE = "R U R' U' F' L F R"
 
-# What is animated: a face, then a slice.
+# What is animated: a face, then a slice, in few images.
 MOVES = 'R M'
+PACE = 12.5
 
 type Options = dict[str, Any]
+
+# Values to try of the options no registry names, the default first.
+NUMBERS: dict[str, list[Any]] = {'shutter': [0.0, 0.5], 'speed': [1.0, 2.0]}
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +81,7 @@ def scrambled() -> VCube:
 
 def written(directory: Path) -> bytes:
     """
-    Read what an animation wrote, a GIF or a series of PNG frames.
+    Read what an animation wrote, a file or a series of PNG frames.
 
     Args:
         directory: Where it was written, and nothing else.
@@ -101,14 +106,15 @@ def draw_render(options: Options, _directory: Path) -> bytes:
 
 def draw_animate(options: Options, directory: Path) -> bytes:
     """
-    Write an animation.
+    Write an animation, as a WebP where the command line makes a GIF.
 
     Returns:
         The bytes of the files written.
 
     """
     scrambled().animate(
-        MOVES, directory / 'moves.gif', **{'image_size': SMALL, **options},
+        MOVES, directory / 'moves.webp',
+        **{'image_size': SMALL, 'frame_rate': PACE, **options},
     )
 
     return written(directory)
@@ -213,7 +219,7 @@ def draw_command_animate(options: Options, directory: Path) -> bytes:
     """
     run_command(
         'animate', MOVES, '--setup', SCRAMBLE,
-        '--out', str(directory / 'moves.gif'),
+        '--out', str(directory / 'moves.gif'), '--frame-rate', str(PACE),
         *arguments(options),
     )
 
@@ -231,7 +237,7 @@ OUTPUTS: tuple[Output, ...] = (
 )
 
 
-def axes_of(kind: type) -> dict[str, list[str]]:
+def axes_of(kind: type) -> dict[str, list[Any]]:
     """
     List the axes an output varies along.
 
@@ -239,17 +245,18 @@ def axes_of(kind: type) -> dict[str, list[str]]:
         kind: The ``TypedDict`` of its options.
 
     Returns:
-        The names of the values of every option having a registry.
+        The names of the values of every option having a registry, and
+        the values of ``NUMBERS``.
 
     """
     return {
-        name: list(OPTIONS[name].values)
+        name: list(OPTIONS[name].values) or NUMBERS[name]
         for name in option_names(kind)
-        if OPTIONS[name].values
+        if OPTIONS[name].values or name in NUMBERS
     }
 
 
-def pairwise(axes: Mapping[str, Sequence[str]]) -> list[dict[str, str]]:
+def pairwise(axes: Mapping[str, Sequence[Any]]) -> list[Options]:
     """
     Pick combinations in which every two values meet at least once.
 
@@ -276,7 +283,7 @@ def pairwise(axes: Mapping[str, Sequence[str]]) -> list[dict[str, str]]:
         for first, second in combinations(axes, 2)
         for one, other in product(axes[first], axes[second])
     )
-    picked: list[dict[str, str]] = []
+    picked: list[Options] = []
 
     while missing:
         chosen = dict(next(iter(missing)))

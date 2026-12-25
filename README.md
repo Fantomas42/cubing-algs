@@ -15,7 +15,7 @@ Python module providing comprehensive tools for Rubik's cube algorithm manipulat
 ```bash
 pip install cubing-algs
 
-# With the GPU rendering backend: PNG, GIF and interactive window
+# With the GPU rendering backend: PNG, WebP, GIF and interactive window
 pip install cubing-algs[opengl]
 ```
 
@@ -27,7 +27,7 @@ pip install cubing-algs[opengl]
 - **Solving**: A native two-phase solver between any two states, and the shortest cross, X-cross or any part of the cube
 - **Virtual Cube Simulation**: Full 3x3x3 cube state tracking with orientation support
 - **Advanced Notation**: Commutators `[A, B]`, conjugates `[A: B]`, wide moves, slice moves, rotations
-- **Rendering**: ASCII/ANSI nets in the terminal, SVG images, and optional GPU rendering to PNG, GIF or an interactive window
+- **Rendering**: ASCII/ANSI nets in the terminal, SVG images, and optional GPU rendering to PNG, WebP, GIF or an interactive window
 - **Pattern Library**: 70+ classic cube patterns (Superflip, Checkerboard, etc.)
 - **Scramble Generation**: Smart scrambles for 2x2x2 through 7x7x7+ cubes
 - **Big Cube Support**: Multi-layer notation for larger cubes
@@ -883,7 +883,7 @@ with open('cube.html', 'w') as f:
 ## GPU Rendering
 
 Beside the SVG backend, cubes can be drawn in 3D on the GPU: a PNG without any
-screen, an animated GIF of an algorithm, or an interactive window. It ships in
+screen, an animated WebP or GIF of an algorithm, or an interactive window. It ships in
 the `opengl` extra, and nothing of it is imported until it is used:
 
 ```bash
@@ -906,7 +906,8 @@ png = cube.render(image_size=512, mode='oll')
 with open('cube.png', 'wb') as f:
     f.write(png)
 
-# An animated GIF of an algorithm being played
+# An algorithm being played, as a WebP or a GIF
+cube.animate("R U R' U'", 'sexy.webp')
 cube.animate("R U R' U'", 'sexy.gif')
 
 # An interactive window
@@ -920,7 +921,7 @@ cube.view()
 algo = parse_moves("R U R2 U' R' U' R U R'")
 
 algo.render()                 # PNG of the state it leads to
-algo.animate('pll.gif')       # GIF of it playing on a solved cube
+algo.animate('pll.webp')      # WebP of it playing on a solved cube
 algo.view(5)                  # window, on a 5x5x5 this time
 ```
 
@@ -933,6 +934,18 @@ an option too:
 ```python
 algo.animate('slow.gif', move_duration=0.6, frame_rate=50, loop=1)
 cube.view(move_duration=0.15, window_size=(800, 600))
+```
+
+A layer turns the way `feel` says: `smooth`, `magnetic`, which snaps onto its
+place and rings, `spring`, which swings past it, or `robot`. `speed` plays
+everything faster or slower, `shutter` blurs what moves along its way, as a
+camera does, and `camera='director'` goes where each move is best seen, then
+comes back. In a window, dragging the mouse takes the camera from the director,
+and Space gives it back:
+
+```python
+cube.view(feel='magnetic', shutter=0.5)
+cube.animate("L' U' B D2", 'director.webp', camera='director', speed=0.5)
 ```
 
 The cube is lit in a studio, in stickerless plastic, with a palette of its own
@@ -976,8 +989,26 @@ cube.render(shape='twisted', material='metal', scenery='day')
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for
 `.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
 
-A GIF needs Pillow; without it, the animation comes out as numbered PNG frames
-the encoder of your choice can assemble.
+The extension of an animation says what is written. A `.webp` keeps every color
+and the soft edges over any page, in a file which is mostly lighter;
+`lossless=True` keeps every pixel, in a heavier one. A `.gif` plays anywhere
+but holds 256 colors, which `dither=True` mixes to hide the bands of a gradient.
+A `.png` is one numbered file per frame, which is also what comes out when
+Pillow, which writes the other two, is missing: the encoder of your choice can
+assemble them.
+
+`timetable()` tells when every move is played, and for how long, for whoever
+needs the dates and no image. It takes no GPU:
+
+```python
+from cubing_algs.display.gl import timetable
+
+for cue in timetable("R U2 R'"):
+    print(cue.move, round(cue.start, 2), round(cue.duration, 2))
+# R 0.0 0.28
+# U2 0.28 0.42
+# R' 0.7 0.28
+```
 
 A **timed algorithm plays at the speed it was made**: each move lasts until the
 next timestamp is due, and the cube stands still through the gaps, so a recorded
@@ -1102,6 +1133,7 @@ python -m cubing_algs animate "R U R' U'" --out sexy.gif
 python -m cubing_algs animate "Rw U 3Rw' M2 x" --size 5 --out nxn.gif
 python -m cubing_algs case OLL 27 --animate oll27.gif   # the case being solved
 python -m cubing_algs animate "R U R' U'" --move-duration 0.6 --out slow.gif
+python -m cubing_algs animate "R U R' U'" --feel spring --shutter 0.5 --out spring.webp
 
 # Open an interactive window
 python -m cubing_algs apply "R U R' U'" --mode=oll --view

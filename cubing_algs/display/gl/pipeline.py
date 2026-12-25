@@ -389,6 +389,7 @@ class Pipeline:
             values: 'Mapping[str, object]',
             *,
             over: bool = False,
+            added: bool = False,
     ) -> None:
         """
         Run a pass over the whole of the framebuffer in use.
@@ -398,6 +399,7 @@ class Pipeline:
             values: What it is given, by the name of each uniform.
             over: Whether what it draws, multiplied by what it covers,
                 is laid over what is there rather than in its place.
+            added: Whether it is added to what is there.
 
         """
         import moderngl
@@ -410,8 +412,13 @@ class Pipeline:
         cover = self.covers[name]
         write_uniforms(cover.program, values)
 
-        self.context.enable_only(moderngl.BLEND if over else moderngl.NOTHING)
-        self.context.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+        self.context.enable_only(
+            moderngl.BLEND if over or added else moderngl.NOTHING,
+        )
+        self.context.blend_func = (
+            moderngl.ONE,
+            moderngl.ONE if added else moderngl.ONE_MINUS_SRC_ALPHA,
+        )
 
         cover.render(moderngl.TRIANGLES, vertices=SCREEN_VERTICES)
 
@@ -420,7 +427,13 @@ class Pipeline:
             moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA,
         )
 
-    def tone(self, light: OffscreenTarget, *, straight: bool) -> None:
+    def tone(
+            self,
+            light: OffscreenTarget,
+            *,
+            straight: bool,
+            mapped: bool = True,
+    ) -> None:
         """
         Turn light into the colors of a screen.
 
@@ -428,10 +441,15 @@ class Pipeline:
             light: What was drawn, its samples resolved.
             straight: Whether the colors are left as they are along the
                 outline of the cube.
+            mapped: Whether a highlight is still to be brought down to
+                what a screen shows.
 
         """
         light.texture.use()
-        self.cover('tone', {'straight': straight}, over=not straight)
+        self.cover(
+            'tone', {'straight': straight, 'mapped': mapped},
+            over=not straight,
+        )
 
     def release(self) -> None:
         """Give every GPU resource of the pipeline back."""

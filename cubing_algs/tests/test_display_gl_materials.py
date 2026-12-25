@@ -30,8 +30,11 @@ from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.look import CLASSIC_LOOK
 from cubing_algs.display.look import STUDIO_LOOK
+from cubing_algs.display.options import DEFAULT_FEEL
+from cubing_algs.display.options import FEELS
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import PATTERNS
+from cubing_algs.display.options import Feel
 from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.tests.test_display_gl_studio import StudioTestCase
 from cubing_algs.tests.test_display_gl_studio import pixel_at
@@ -118,13 +121,20 @@ def seen_points(scene: Scene) -> Seen:
     return seen
 
 
-def longest_jump(size: int, moves: str) -> float:
+def longest_jump(
+        size: int,
+        moves: str,
+        feel: Feel = DEFAULT_FEEL,
+        step: float = STEP,
+) -> float:
     """
     Follow every point of the pattern of a cube while moves are played.
 
     Args:
         size: Size of the cube.
         moves: What is played on it.
+        feel: How its layers turn.
+        step: Seconds between two frames.
 
     Returns:
         The furthest a point went from one frame to the next, infinite
@@ -133,8 +143,8 @@ def longest_jump(size: int, moves: str) -> float:
     """
     cube = VCube(size=size)
     cube.rotate("R U F' L2 D B'")
-    animation = Animation(cube, moves, MARBLE)
-    frames = map(seen_points, animation.play(1 / STEP))
+    animation = Animation(cube, moves, MARBLE, feel=feel)
+    frames = map(seen_points, animation.play(1 / step))
     longest = 0.0
 
     for before, after in pairwise(frames):
@@ -200,6 +210,15 @@ class TestPatternAnchor(unittest.TestCase):
         for size, moves in PLAYED:
             with self.subTest(size=size, moves=moves):
                 self.assertLess(longest_jump(size, moves), FURTHEST)
+
+    def test_a_pattern_follows_its_piece_along_every_curve(self) -> None:
+        """Test that no landing jumps, even from past where it lands."""
+        for name in FEELS.keys() - {DEFAULT_FEEL.name}:
+            # More often: a spring is five times as fast as a hand
+            with self.subTest(feel=name):
+                self.assertLess(
+                    longest_jump(3, 'R U2', FEELS[name], STEP / 8), FURTHEST,
+                )
 
     def test_a_pattern_left_behind_jumps(self) -> None:
         """Test that the check above sees a pattern that is not anchored."""
@@ -369,6 +388,36 @@ class TestMaterialPicture(StudioTestCase):
                         ),
                         0.1,
                     )
+
+    def test_a_curve_past_its_end_is_drawn_without_a_jump(self) -> None:
+        """Test what hides what, on both sides of where a layer lands."""
+        picture = Presentation(image_size=64)
+        steps = (0.98, 0.999, 1.0, 1.001, 1.02)
+
+        for move in ('R', 'M', 'U2'):
+            animation = Animation(VCube(), move, picture)
+            turn = animation.turn
+
+            if turn is None:  # pragma: no cover
+                self.fail('nothing turns')
+
+            drawn = [
+                self.picture(
+                    turned_scene(animation.resting, turn, reached), picture,
+                )
+                for reached in steps
+            ]
+            animation.advance(1.0)
+            drawn.append(self.picture(animation.scene, picture))
+
+            with self.subTest(move=move):
+                self.assertLess(difference(drawn[1], drawn[2]), 0.5)
+                self.assertLess(difference(drawn[2], drawn[3]), 0.5)
+                self.assertLess(difference(drawn[2], drawn[5]), 0.3)
+                self.assertLess(
+                    difference(drawn[2], drawn[4]),
+                    2.0 * difference(drawn[0], drawn[2]) + 0.3,
+                )
 
     def test_a_landing_is_seen_without_anchor(self) -> None:
         """Test that the check above sees a pattern left behind."""

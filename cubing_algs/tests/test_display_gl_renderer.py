@@ -35,9 +35,10 @@ from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.context import describe
 from cubing_algs.display.gl.doctor import main as doctor_main
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
+from cubing_algs.display.gl.encode import drawn_image
 from cubing_algs.display.gl.encode import encode_png
-from cubing_algs.display.gl.encode import gif_image
 from cubing_algs.display.gl.encode import has_pillow
+from cubing_algs.display.gl.encode import has_webp
 from cubing_algs.display.gl.geometry import CUBE_EXTENT
 from cubing_algs.display.gl.geometry import FACE_BASES
 from cubing_algs.display.gl.geometry import build_cube_geometry
@@ -1489,7 +1490,9 @@ class TestAnimate(unittest.TestCase):
     """Tests for the public animation API."""
 
     @staticmethod
-    def peak_of_frames(moves: str, *, pillow: bool) -> int:
+    def peak_of_frames(
+            moves: str, *, pillow: bool, extension: str = 'gif',
+    ) -> int:
         """
         Count the frames an animation holds at once, at the very most.
 
@@ -1498,7 +1501,8 @@ class TestAnimate(unittest.TestCase):
 
         Args:
             moves: The algorithm to write.
-            pillow: Whether a GIF is written, or PNG files.
+            pillow: Whether Pillow is there, or PNG files written.
+            extension: What is written when it is.
 
         Returns:
             The largest number of RGBA frames alive at the same time.
@@ -1543,7 +1547,7 @@ class TestAnimate(unittest.TestCase):
                 The frame, as an image.
 
             """
-            image = gif_image(pixels, size)
+            image = drawn_image(pixels, size)
             images.append(weakref.ref(image))
             count()
 
@@ -1552,16 +1556,16 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=pillow,
                 ),
                 mock.patch(
-                    'cubing_algs.display.gl.encode.gif_image', counted_image,
+                    'cubing_algs.display.gl.encode.drawn_image', counted_image,
                 ),
                 mock.patch.object(OffscreenTarget, 'read', counted_read),
         ):
             animate(
-                VCube(), moves, Path(directory) / 'out.gif',
+                VCube(), moves, Path(directory) / f'out.{ extension }',
                 Presentation(image_size=32), QUICK,
             )
 
@@ -1579,6 +1583,21 @@ class TestAnimate(unittest.TestCase):
 
                 self.assertEqual(short, long)
                 self.assertLessEqual(long, 3)
+
+    def test_a_webp_holds_no_more_frames(self) -> None:
+        """Test that Pillow is never handed a list of all the images."""
+        if not has_webp():
+            self.skipTest('Pillow is not installed, or without WebP')
+
+        short = self.peak_of_frames(
+            "R U R' U'", pillow=True, extension='webp',
+        )
+        long = self.peak_of_frames(
+            "R U R' U' " * 10, pillow=True, extension='webp',
+        )
+
+        self.assertEqual(short, long)
+        self.assertLessEqual(long, 3)
 
     def test_a_gif_comes_out(self) -> None:
         """Test that an algorithm is written as a single animation."""
@@ -1626,11 +1645,11 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=True,
                 ),
                 mock.patch(
-                    'cubing_algs.display.gl.api.render_frames',
+                    'cubing_algs.display.gl.api.render_film',
                 ) as drawn,
         ):
             with self.assertRaises(ValueError) as context:
@@ -1649,7 +1668,7 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=False,
                 ),
         ):
@@ -1666,7 +1685,7 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=False,
                 ),
         ):
@@ -1690,7 +1709,7 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=False,
                 ),
         ):
@@ -1711,7 +1730,7 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=False,
                 ),
         ):
@@ -1736,7 +1755,7 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=False,
                 ),
         ):
@@ -1759,7 +1778,7 @@ class TestAnimate(unittest.TestCase):
         with (
                 tempfile.TemporaryDirectory() as directory,
                 mock.patch(
-                    'cubing_algs.display.gl.api.has_pillow',
+                    'cubing_algs.display.gl.encode.has_pillow',
                     return_value=False,
                 ),
         ):

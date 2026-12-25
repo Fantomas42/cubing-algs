@@ -29,6 +29,8 @@ from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.context import create_standalone_context
+from cubing_algs.display.gl.film import Frame
+from cubing_algs.display.gl.film import Moment
 from cubing_algs.display.gl.geometry import AXES_VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import AXES_VERTEX_FORMAT
 from cubing_algs.display.gl.geometry import CORE_VERTEX_ATTRIBUTES
@@ -61,7 +63,7 @@ from cubing_algs.display.gl.scene import PLAIN_ATTRIBUTES
 from cubing_algs.display.gl.scene import PLAIN_FORMAT
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.staging import Shot
-from cubing_algs.display.gl.staging import paint
+from cubing_algs.display.gl.staging import expose
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.uniforms import Framing
@@ -999,6 +1001,85 @@ class GpuTimer:
 
 
 @contextmanager
+def render_film(
+        film: Iterable[Frame],
+        geometry: CubeGeometry,
+        presentation: Presentation = DEFAULT_PRESENTATION,
+        *,
+        context: 'moderngl.Context | None' = None,
+) -> Generator[Callable[[], Iterable[bytes]]]:
+    """
+    Render a series of frames offscreen, and read the pixels back.
+
+    What is entered is a function drawing the whole series, one frame at
+    a time as they are asked for: no frame is kept, and a reader needing
+    the series twice calls it twice rather than holding it.
+
+    Every frame of every pass shares one context, one framebuffer and
+    one program: a headless context alone costs more than the whole
+    animation it would otherwise be created for. They are released on
+    the way out, however far the reading went.
+
+    A frame handed over several times in a row, as a cube at rest is, is
+    drawn and read once a pass: its entries are the same ``bytes``
+    object.
+
+    Args:
+        film: The moments each frame is made of, read once per pass.
+        geometry: The pieces of the cube being filmed.
+        presentation: The picture to make. The image size, the look, the
+            material, the scenery and the orientation are read here: the
+            palette, the mode and the mask were spent building the scenes.
+        context: A context to draw with. A headless one is created, and
+            released, when left out.
+
+    Yields:
+        What draws the series: one frame per entry, as rows of RGBA
+        pixels, bottom row first.
+
+    """
+    with ExitStack() as built:
+        if context is None:
+            context = create_standalone_context()
+            built.callback(context.release)
+
+        target = OffscreenTarget.create(
+            context, presentation.size, Pipeline.landing_samples(
+                presentation.look, presentation.material, presentation.scenery,
+            ),
+        )
+        built.callback(target.release)
+
+        pipeline = Pipeline(context)
+        built.callback(pipeline.release)
+
+        renderer = Renderer.create(context, geometry)
+        built.callback(renderer.release)
+
+        def draw(frame: Frame) -> bytes:
+            """
+            Draw one frame, and read its pixels back.
+
+            Returns:
+                The rows of RGBA pixels, bottom row first.
+
+            """
+            target.use()
+
+            expose(pipeline, renderer, [
+                Shot(
+                    scene, camera, presentation.look, presentation.orientation,
+                    presentation.material, presentation.scenery,
+                )
+                for scene, camera in frame
+            ], straight=True)
+
+            return target.read()
+
+        yield lambda: convert_runs(draw, film)
+
+
+@contextmanager
 def render_frames(
         scenes: Iterable[Scene],
         camera: OrbitCamera,
@@ -1009,18 +1090,8 @@ def render_frames(
     """
     Render a series of scenes offscreen, and read the pixels back.
 
-    What is entered is a function drawing the whole series, one frame at
-    a time as they are asked for: no frame is kept, and a reader needing
-    the series twice calls it twice rather than holding it.
-
-    Every scene of every pass shares one context, one framebuffer and
-    one program: a headless context alone costs more than the whole
-    animation it would otherwise be created for. They are released on
-    the way out, however far the reading went.
-
-    A scene handed over several times in a row, as a cube at rest is, is
-    drawn and read once a pass: its entries are the same ``bytes``
-    object.
+    The film of a camera nobody moves and of a shutter nobody leaves
+    open: ``render_film()`` says how it is entered and what it costs.
 
     Args:
         scenes: The cubes to draw, all of the same geometry.
@@ -1041,42 +1112,14 @@ def render_frames(
         yield lambda: ()
         return
 
-    with ExitStack() as built:
-        if context is None:
-            context = create_standalone_context()
-            built.callback(context.release)
+    film = list(convert_runs(
+        lambda scene: (Moment(scene, camera),), ordered,
+    ))
 
-        target = OffscreenTarget.create(
-            context, presentation.size, Pipeline.landing_samples(
-                presentation.look, presentation.material, presentation.scenery,
-            ),
-        )
-        built.callback(target.release)
-
-        pipeline = Pipeline(context)
-        built.callback(pipeline.release)
-
-        renderer = Renderer.create(context, ordered[0].geometry)
-        built.callback(renderer.release)
-
-        def draw(scene: Scene) -> bytes:
-            """
-            Draw one scene, and read its pixels back.
-
-            Returns:
-                The rows of RGBA pixels, bottom row first.
-
-            """
-            target.use()
-
-            paint(pipeline, renderer, Shot(
-                scene, camera, presentation.look, presentation.orientation,
-                presentation.material, presentation.scenery,
-            ), straight=True)
-
-            return target.read()
-
-        yield lambda: convert_runs(draw, ordered)
+    with render_film(
+            film, ordered[0].geometry, presentation, context=context,
+    ) as frames:
+        yield frames
 
 
 def render_scene(

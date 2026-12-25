@@ -24,6 +24,7 @@ lightings: ``glass``, over what ``glass-far`` drew of the other side, and
 ``hologram``. The ones after it draw a cube for its ground: ``shadow``
 and ``mirror``. ``develop``, ``blur`` and ``compose`` then take the place
 of ``tone`` to put a halo around the cube and a ground under it.
+``expose`` adds up the moments a blurred image is made of.
 
 The look is entirely driven by uniforms, so that two variants can be
 compared within a single run: every one of them comes from a ``Look``,
@@ -140,6 +141,7 @@ PROGRAMS: dict[str, Shaders] = {
     'axes': Shaders(('axes.vert',), ('tones', 'axes.frag')),
     'tone': Shaders(('screen.vert',), ('tones', 'tone.frag')),
     'copy': Shaders(('screen.vert',), ('copy.frag',)),
+    'expose': Shaders(('screen.vert',), ('tones', 'expose.frag')),
     'develop': Shaders(('screen.vert',), ('tones', 'develop.frag')),
     'blur': Shaders(('screen.vert',), ('blur.frag',)),
     'compose': Shaders(

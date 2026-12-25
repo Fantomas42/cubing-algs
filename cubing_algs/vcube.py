@@ -799,7 +799,8 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
 
         Args:
             options: The options of ``render()``, how the cube moves
-                (``feel``, ``camera``, ``move_duration``) and the window
+                (``feel``, ``shutter``, ``speed``, ``camera``,
+                ``move_duration``) and the window
                 itself (``window_size``, ``debug``, ``show_axes``). Each
                 one is described in
                 ``cubing_algs.display.options.WindowOptions`` and in the
@@ -823,8 +824,10 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         The cube is left untouched: an animation starts from the state
         it is in and plays the moves on a copy of it.
 
-        A GIF is written when Pillow is around; without it the frames
-        are written as numbered PNG files instead.
+        The extension of the path says what is written: ``.webp``, every
+        color and what is half transparent in it, ``.gif``, 256 colors,
+        or ``.png``, a numbered file per frame. The first two need
+        Pillow; without it the numbered PNG files are written instead.
 
         Requires the ``opengl`` extra.
 
@@ -832,14 +835,16 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
             moves: The algorithm to play.
             path: Where the animation is written.
             options: The options of ``render()``, how the cube moves
-                (``feel``, ``camera``, ``move_duration``) and how the
-                animation plays (``frame_rate``, ``loop``,
-                ``hold_start``, ``hold_end``). Each one is described in
+                (``feel``, ``shutter``, ``speed``, ``camera``,
+                ``move_duration``) and how the animation is written
+                (``frame_rate``, ``loop``, ``hold_start``, ``hold_end``,
+                ``lossless``, ``dither``). Each one is described in
                 ``cubing_algs.display.options.AnimationOptions`` and in
                 the classes it extends.
 
         Returns:
-            The paths written to: the GIF alone, or one per frame.
+            The paths written to: the animation alone, or one per
+            frame.
 
         """
         # ruff: disable[import-outside-top-level]

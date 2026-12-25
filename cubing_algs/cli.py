@@ -7,7 +7,7 @@ Exposes the most common library operations as subcommands of
 - ``parse``: validate and normalize an algorithm
 - ``metrics``: compute algorithm metrics (HTM, QTM, STM, ...)
 - ``apply``: apply an algorithm on a virtual cube and display it
-- ``animate``: write an algorithm playing on a cube as a GIF
+- ``animate``: write an algorithm playing on a cube as a WebP or a GIF
 - ``transform``: apply named transforms to an algorithm
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
 - ``cases``: list case collections or the cases of a collection
@@ -253,7 +253,7 @@ def animate_cube(
         return
 
     # Without Pillow around, a whole series of frames comes out rather
-    # than a GIF: naming every one of them would bury the point.
+    # than a file: naming every one of them would bury the point.
     output(
         f'Animated: { len(written) } frames, '
         f'{ written[0] } to { written[-1] }',
@@ -362,10 +362,10 @@ def run_animate(args: argparse.Namespace) -> int:
     """
     Write an algorithm playing on a cube as an animation.
 
-    A GIF is written when Pillow is around, a numbered PNG frame per
-    image otherwise. The cube is first turned the way ``--orientation``
-    says it is held, so that both the setup and the algorithm are
-    played from there.
+    A WebP or a GIF is written, as the extension says, when Pillow is
+    around, a numbered PNG frame per image otherwise. The cube is first
+    turned the way ``--orientation`` says it is held, so that both the
+    setup and the algorithm are played from there.
 
     Returns:
         Process exit code.
@@ -642,7 +642,7 @@ def add_gl_arguments(
             '--animate',
             default='',
             metavar='PATH',
-            help='Write the algorithm playing on the cube as a GIF',
+            help='Write the algorithm playing on the cube, .webp or .gif',
         )
 
 
@@ -702,7 +702,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     animate_parser = subparsers.add_parser(
         'animate',
-        help='Write an algorithm playing on a cube as a GIF',
+        help='Write an algorithm playing on a cube as a WebP or a GIF',
         parents=[options_parser(AnimationOptions)],
     )
     animate_parser.add_argument('moves', help='Algorithm to play')
@@ -713,7 +713,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest='animate',
         required=True,
         metavar='PATH',
-        help='Where the animation is written',
+        help='Where the animation is written: .webp, .gif or .png',
     )
     add_cube_arguments(animate_parser)
     animate_parser.set_defaults(handler=run_animate)

@@ -19,6 +19,7 @@ says how an animation runs, not what a frame of it looks like.
 
 Pure Python, no external dependency.
 """
+import math
 from dataclasses import dataclass
 from dataclasses import fields
 from typing import Self
@@ -226,6 +227,11 @@ class Playback:
     ends on. They reach the file it is written to, which knows a duration
     per image, and not the series of PNG frames an animation falls back
     to, which carries no timing at all.
+
+    ``speed`` is what the whole of the animation is played at, the holds
+    left out, and ``shutter`` the share of the time between two frames
+    it is seen during. ``lossless`` and ``dither`` say how a WebP and a
+    GIF are written.
     """
 
     frame_rate: float = FRAME_RATE
@@ -235,6 +241,27 @@ class Playback:
     hold_end: float = HOLD_END
     feel: Feel = DEFAULT_FEEL
     camera: str = DEFAULT_CAMERA
+    shutter: float = 0.0
+    speed: float = 1.0
+    lossless: bool = False
+    dither: bool = False
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a pace nothing can be played at.
+
+        Raises:
+            ValueError: When the animation would never go forward, or
+                when its shutter would open before it closes.
+
+        """
+        if not 0.0 < self.speed < math.inf:
+            msg = f'A speed is more than 0, got { self.speed }'
+            raise ValueError(msg)
+
+        if not 0.0 <= self.shutter <= 1.0:
+            msg = f'A shutter goes from 0 to 1, got { self.shutter }'
+            raise ValueError(msg)
 
     @classmethod
     def from_options(cls, options: MotionOptions | AnimationOptions) -> Self:

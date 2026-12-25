@@ -157,6 +157,19 @@ HALF_TURN_FACTOR = 1.4
 # stops flickering without doubling the weight of the file.
 FRAME_RATE = 25.0
 
+# How far something turns between two of the moments a blurred image is
+# made of, in radians: four pixels along the outline of a cube drawn at
+# 512 pixels, which is where they stop being told apart.
+SHUTTER_STEP = math.radians(1.0)
+
+# The most moments an image is made of, in a file and in a window, where
+# there is another image to draw before the next refresh: each of them is
+# drawn as a whole image is, and one with a ground or a halo costs two or
+# three times a plain one.
+SHUTTER_STEPS = 24
+WINDOW_SHUTTER_STEPS = 4
+STAGED_SHUTTER_STEPS = 2
+
 # How many times an animation plays: zero loops forever, as a GIF of an
 # algorithm is meant to.
 ANIMATION_LOOP = 0
@@ -636,8 +649,13 @@ GLFW_MISSING = (
     f'The interactive viewer requires glfw.\n{ OPENGL_EXTRA_INSTALL }'
 )
 
-# Pillow belongs to no extra: it only encodes the GIF of an animation,
+# Pillow belongs to no extra: it only encodes the file of an animation,
 # and its absence costs a series of PNG frames rather than a failure.
 PILLOW_MISSING = (
     'Encoding a GIF requires Pillow.\nInstall it with: pip install Pillow'
+)
+
+WEBP_MISSING = (
+    'Encoding a WebP requires Pillow, built with WebP.\n'
+    'Install it with: pip install Pillow'
 )

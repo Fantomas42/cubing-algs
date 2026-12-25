@@ -817,7 +817,8 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
                 ``cubing_algs.display.options.AnimationOptions``.
 
         Returns:
-            The paths written to: the GIF alone, or one per frame.
+            The paths written to: the animation alone, or one per
+            frame.
 
         """
         # ruff: ignore[import-outside-top-level]

@@ -29,8 +29,8 @@ WRITTEN_ALONE = {
     'floor_height', 'floor_spread', 'ground_color', 'ground_shadow',
     'ground_shine', 'ground_spill', 'grounded', 'halo', 'lit', 'mapped',
     'mirroring', 'see_through', 'shadow_extent', 'shadow_projection',
-    'shadow_reach', 'shining', 'straight', 'veil', 'view_projection',
-    'view_rays', 'world',
+    'shadow_reach', 'share', 'shining', 'straight', 'veil',
+    'view_projection', 'view_rays', 'world',
 } | UNITS.keys()
 
 UNIFORM = re.compile(r'^uniform \w+ (\w+);', re.MULTILINE)

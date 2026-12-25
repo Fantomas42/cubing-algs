@@ -5,10 +5,11 @@ Image encoding for the GPU rendering backend.
 PNG is encoded in pure Python, so that the offscreen mode carries no
 dependency beyond moderngl itself.
 
-GIF is another matter: it takes a color quantization and an LZW coder,
-neither of which is worth writing again. Pillow does it, and is asked
-for only when an animation is being written, never at import time. An
-animation with no Pillow around comes out as a series of PNG frames.
+An animated file is another matter: a GIF takes a color quantization and
+an LZW coder, a WebP a whole video codec, none of which is worth writing
+again. Pillow does it, and is asked for only when an animation is being
+written, never at import time. An animation with no Pillow around, or
+with one built without WebP, comes out as a series of PNG frames.
 """
 import io
 import struct
@@ -19,14 +20,18 @@ from collections.abc import Iterator
 from collections.abc import Sequence
 from importlib.util import find_spec
 from itertools import groupby
+from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import PILLOW_MISSING
+from cubing_algs.display.gl.constants import WEBP_MISSING
 from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
 from cubing_algs.display.gl.presentation import Playback
+from cubing_algs.display.options import unknown_name
+from cubing_algs.exceptions import UnknownOptionError
 
 if TYPE_CHECKING:  # pragma: no cover
     from PIL import Image
@@ -67,6 +72,35 @@ GIF_DELAY_LIMIT = 0xFFFF
 
 # Pillow is told a delay in milliseconds, whatever the format holds.
 GIF_DELAY_MILLISECONDS = 10
+
+# How far a fine grid moves the color of a pixel at the most, either way,
+# for the few colors of a GIF to be mixed: about half of what separates
+# two colors of a palette of 255. The grid stays where it is, where an
+# error carried from a pixel to the next would make a still part of the
+# picture crawl, and every frame weigh its whole size.
+GIF_DITHER = 6
+GIF_DITHER_GRID = (
+    (0, 8, 2, 10),
+    (12, 4, 14, 6),
+    (3, 11, 1, 9),
+    (15, 7, 13, 5),
+)
+
+# A WebP counts the delay of a frame in milliseconds, on three bytes.
+WEBP_FRAME_RATE_LIMIT = 1000
+WEBP_DELAY_LIMIT = 0xFFFFFF
+
+# How close a compressed WebP stays to what was drawn, out of 100, and
+# how hard the encoder tries, out of 6.
+WEBP_QUALITY = 90
+WEBP_METHOD = 4
+
+# What an animation is written as, by the extension of its file.
+GIF = 'gif'
+WEBP = 'webp'
+PNG = 'png'
+ANIMATION_FORMATS = {'.webp': WEBP, '.gif': GIF, '.png': PNG}
+DEFAULT_EXTENSION = '.gif'
 
 
 def png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -171,7 +205,71 @@ def has_pillow() -> bool:
     return find_spec('PIL') is not None
 
 
-def gif_image(pixels: bytes, size: tuple[int, int]) -> 'Image.Image':
+def has_webp() -> bool:
+    """
+    Tell whether Pillow is there, and was built with WebP.
+
+    Returns:
+        True when an animation can be written as a WebP.
+
+    """
+    if not has_pillow():
+        return False
+
+    from PIL import features
+
+    return bool(features.check('webp'))
+
+
+def animation_format(path: str | Path, playback: Playback) -> str:
+    """
+    Read what an animation is written as, or refuse to write it.
+
+    Args:
+        path: Where the animation is to be written, a GIF when it
+            has no extension.
+        playback: How it runs.
+
+    Returns:
+        One of the formats of ``ANIMATION_FORMATS``: PNG, a file per
+        frame, in place of the one asked for when Pillow cannot write it.
+
+    Raises:
+        UnknownOptionError: When the extension names no format.
+        ValueError: When the format cannot hold what the playback asks
+            for.
+
+    """
+    extension = Path(path).suffix.lower() or DEFAULT_EXTENSION
+
+    if extension not in ANIMATION_FORMATS:
+        msg = unknown_name(
+            'animation extension', extension, ANIMATION_FORMATS,
+        )
+        raise UnknownOptionError(msg)
+
+    kind = ANIMATION_FORMATS[extension]
+
+    if playback.lossless and kind == GIF:
+        msg = 'A GIF holds 256 colors and cannot be lossless, a WebP can'
+        raise ValueError(msg)
+
+    if playback.dither and kind != GIF:
+        msg = 'Only a GIF is dithered: any other format holds every color'
+        raise ValueError(msg)
+
+    if kind == GIF and has_pillow():
+        check_frame_rate(playback, GIF_FRAME_RATE_LIMIT, 'GIF')
+        return kind
+
+    if kind == WEBP and has_webp():
+        check_frame_rate(playback, WEBP_FRAME_RATE_LIMIT, 'WebP')
+        return kind
+
+    return PNG
+
+
+def drawn_image(pixels: bytes, size: tuple[int, int]) -> 'Image.Image':
     """
     Read raw pixels into an image Pillow can work on.
 
@@ -244,9 +342,42 @@ def gif_palette(samples: Sequence['Image.Image']) -> 'Image.Image':
     return mosaic.quantize(colors=GIF_PALETTE_COLORS)
 
 
+def gif_grid(size: tuple[int, int]) -> 'Image.Image':
+    """
+    Build the grid the colors of a dithered GIF are mixed with.
+
+    Args:
+        size: Width and height of the frames, in pixels.
+
+    Returns:
+        How far each pixel is moved, from 0 to twice ``GIF_DITHER``.
+
+    """
+    from PIL import Image
+
+    side = len(GIF_DITHER_GRID)
+    steps = side * side - 1
+    tile = Image.new('RGB', (side, side))
+
+    for y, row in enumerate(GIF_DITHER_GRID):
+        for x, rank in enumerate(row):
+            moved = round(2 * GIF_DITHER * rank / steps)
+            tile.putpixel((x, y), (moved, moved, moved))
+
+    width, height = size
+    grid = Image.new('RGB', size)
+
+    for top in range(0, height, side):
+        for left in range(0, width, side):
+            grid.paste(tile, (left, top))
+
+    return grid
+
+
 def gif_frame(
         image: 'Image.Image',
         palette: 'Image.Image',
+        grid: 'Image.Image | None' = None,
 ) -> 'Image.Image':
     """
     Turn one frame into the paletted image a GIF holds.
@@ -258,14 +389,21 @@ def gif_frame(
     Args:
         image: The frame, with its alpha channel.
         palette: The palette the whole animation is drawn with.
+        grid: What its colors are mixed with, for a dithered animation.
 
     Returns:
         The frame, as a paletted Pillow image.
 
     """
     from PIL import Image
+    from PIL import ImageChops
 
-    frame = image.convert('RGB').quantize(
+    colors = image.convert('RGB')
+
+    if grid is not None:
+        colors = ImageChops.add(colors, grid, offset=-GIF_DITHER)
+
+    frame = colors.quantize(
         palette=palette,
         dither=Image.Dither.NONE,
     )
@@ -281,29 +419,35 @@ def gif_frame(
     return frame
 
 
-def check_gif_frame_rate(playback: Playback) -> None:
+def check_frame_rate(playback: Playback, limit: int, name: str) -> None:
     """
-    Refuse a frame rate no GIF can hold.
+    Refuse a frame rate a format cannot hold.
 
     Args:
         playback: How the animation runs.
+        limit: The most frames per second of the format.
+        name: What the format is called.
 
     Raises:
-        ValueError: When a frame would last less than a hundredth of a
-            second, the shortest delay of the format.
+        ValueError: When a frame would last less than the shortest delay
+            of the format.
 
     """
-    if playback.frame_rate > GIF_FRAME_RATE_LIMIT:
+    if playback.frame_rate > limit:
         msg = (
-            f'A GIF holds at most { GIF_FRAME_RATE_LIMIT } frames per second, '
+            f'A { name } holds at most { limit } frames per second, '
             f'got { playback.frame_rate }'
         )
         raise ValueError(msg)
 
 
-def gif_delays(durations: Iterable[float]) -> Iterator[int]:
+def frame_delays(
+        durations: Iterable[float],
+        rate: int = GIF_FRAME_RATE_LIMIT,
+        longest: int = GIF_DELAY_LIMIT,
+) -> Iterator[int]:
     """
-    Round the time each frame is shown for to what a GIF counts in.
+    Round the time each frame is shown for to what a format counts in.
 
     What is rounded is the instant a frame ends at, not how long it
     lasts: the error of a frame is made up for by the next one, where
@@ -311,16 +455,19 @@ def gif_delays(durations: Iterable[float]) -> Iterator[int]:
 
     Args:
         durations: The time each frame is shown for, in seconds.
+        rate: What the format counts in, as a share of a second: the
+            hundredths of a GIF when left out.
+        longest: The longest delay it holds.
 
     Yields:
-        The delay of each frame, in hundredths of a second, never null.
+        The delay of each frame, as many of those, never null.
 
     """
     instant = 0.0
     elapsed = 0
 
     for seconds in durations:
-        instant += min(seconds * GIF_FRAME_RATE_LIMIT, GIF_DELAY_LIMIT)
+        instant += min(seconds * rate, longest)
         delay = max(1, round(instant) - elapsed)
         elapsed += delay
 
@@ -405,10 +552,10 @@ def encode_gif(
     if not has_pillow():
         raise ImportError(PILLOW_MISSING)
 
-    check_gif_frame_rate(playback)
+    check_frame_rate(playback, GIF_FRAME_RATE_LIMIT, 'GIF')
 
     samples = list(convert_runs(
-        lambda frame: gif_sample(gif_image(frame, size)), frames(),
+        lambda frame: gif_sample(drawn_image(frame, size)), frames(),
     ))
 
     if not samples:
@@ -416,12 +563,13 @@ def encode_gif(
         raise ValueError(msg)
 
     palette = gif_palette(samples)
+    grid = gif_grid(size) if playback.dither else None
     images = gif_timed(
         convert_runs(
-            lambda frame: gif_frame(gif_image(frame, size), palette),
+            lambda frame: gif_frame(drawn_image(frame, size), palette, grid),
             frames(),
         ),
-        gif_delays(playback.durations(len(samples))),
+        frame_delays(playback.durations(len(samples))),
     )
 
     buffer = io.BytesIO()
@@ -472,6 +620,113 @@ def write_gif(
     return destination
 
 
+def encode_webp(
+        frames: Callable[[], Iterable[bytes]],
+        size: tuple[int, int],
+        runs: Sequence[int],
+        *,
+        playback: Playback = DEFAULT_PLAYBACK,
+) -> bytes:
+    """
+    Encode a series of raw frames into an animated WebP.
+
+    Every color of a frame is kept, and what is half transparent in it.
+    As in a GIF, holding the two ends of the animation costs no image.
+
+    The frames are read once and given to the encoder one by one: what is
+    kept is the compressed file, and a couple of them. Hence ``runs``:
+    Pillow wants to know how many images there are, and how long each is
+    shown for, before it is given the first.
+
+    Args:
+        frames: What gives the frames, each one rows of RGBA pixels.
+        size: Width and height of the images, in pixels.
+        runs: How many frames in a row show each image, which is then
+            written once.
+        playback: How the animation runs: frame rate, how long the first
+            and the last frame are held, how many times it plays, and
+            whether every pixel is kept.
+
+    Returns:
+        The bytes of the WebP file.
+
+    Raises:
+        ImportError: When Pillow is not installed, or without WebP.
+        ValueError: When there is no frame to encode, or more than 1000
+            of them per second.
+
+    """
+    if not has_webp():
+        raise ImportError(WEBP_MISSING)
+
+    check_frame_rate(playback, WEBP_FRAME_RATE_LIMIT, 'WebP')
+
+    if not runs:
+        msg = 'An animation needs at least one frame'
+        raise ValueError(msg)
+
+    from cubing_algs.display.gl.reel import Reel
+
+    delays = frame_delays(
+        playback.durations(sum(runs)), WEBP_FRAME_RATE_LIMIT, WEBP_DELAY_LIMIT,
+    )
+    shown = iter(frames())
+
+    # An image shown for several frames comes that many times
+    images = (
+        drawn_image([next(shown) for _ in range(run)][-1], size)
+        for run in runs
+    )
+
+    buffer = io.BytesIO()
+
+    Reel(images, size, len(runs)).save(
+        buffer,
+        format='WEBP',
+        save_all=True,
+        duration=[
+            min(sum(islice(delays, run)), WEBP_DELAY_LIMIT) for run in runs
+        ],
+        loop=playback.loop,
+        lossless=playback.lossless,
+        quality=WEBP_QUALITY,
+        method=WEBP_METHOD,
+    )
+
+    return buffer.getvalue()
+
+
+def write_webp(
+        path: str | Path,
+        frames: Callable[[], Iterable[bytes]],
+        size: tuple[int, int],
+        runs: Sequence[int],
+        *,
+        playback: Playback = DEFAULT_PLAYBACK,
+) -> Path:
+    """
+    Encode a series of raw frames and write them as an animated WebP.
+
+    Args:
+        path: Destination of the file.
+        frames: What gives the frames, each one rows of RGBA pixels,
+            bottom row first.
+        size: Width and height of the images, in pixels.
+        runs: How many frames in a row show each image.
+        playback: How the animation runs.
+
+    Returns:
+        The path the animation was written to.
+
+    """
+    destination = Path(path)
+    destination.write_bytes(
+        encode_webp(frames, size, runs, playback=playback),
+    )
+
+    return destination
+
+
 def write_frames(
         path: str | Path,
         frames: Iterable[bytes],
@@ -481,12 +736,12 @@ def write_frames(
     Write every frame of an animation as its own PNG file.
 
     What an animation falls back to when Pillow is missing: the frames
-    are numbered next to the file the GIF would have been, and whatever
+    are numbered next to the file the animation would have been, and whatever
     encoder the caller has at hand can assemble them. Each one is written
     before the next one is read.
 
     Args:
-        path: Destination the GIF would have been written to. Its stem
+        path: Destination of the animation. Its stem
             names the frames and its folder holds them.
         frames: The frames, each one rows of RGBA pixels.
         size: Width and height of the images, in pixels.
