@@ -50,23 +50,6 @@ const float BALL_STICKER = 0.80;
 const float PLASTIC_ROUGHNESS = 0.45;
 const float PLASTIC_COAT = 0.60;
 
-// Index of the widest of three values.
-int widest(vec3 values)
-{
-    if (values.x > values.y) {
-        return values.x > values.z ? 0 : 2;
-    }
-    return values.y > values.z ? 1 : 2;
-}
-
-// Index of the side at one end of an axis, in the order U R F D L B.
-int side_of(int axis, float place)
-{
-    int side = axis == 0 ? 1 : axis == 1 ? 0 : 2;
-
-    return place > 0.0 ? side : side + 3;
-}
-
 vec3 side_color(int side)
 {
     return side < 3 ? v_colors_low[side] : v_colors_high[side - 3];

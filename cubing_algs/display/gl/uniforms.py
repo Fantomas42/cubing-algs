@@ -86,16 +86,17 @@ def is_light(look: Look, material: Material) -> bool:
         True when what is drawn is still to be mapped to a screen.
 
     """
-    return look.is_studio or material.body != SOLID
+    return look.is_studio or look.is_flat or material.body != SOLID
 
 
 def look_uniforms(look: Look) -> dict[str, object]:
     """
     Read what the shaders are given of a look.
 
-    Every term under its own name, plus the two built from the direction
-    of the light: its unit vector, and how far the studio has turned
-    around the cube to follow it.
+    Every term under its own name, plus whether it is painted in flat
+    tones, and the two built from the direction of the light: its unit
+    vector, and how far the studio has turned around the cube to follow
+    it.
 
     Args:
         look: How the light falls on the cube.
@@ -113,6 +114,7 @@ def look_uniforms(look: Look) -> dict[str, object]:
         for term in fields(look)
         if term.name not in UNLIT
     } | {
+        'flattened': look.is_flat,
         'light_direction': tuple(light),
         'studio_turn': (math.cos(turn), math.sin(turn)),
     }

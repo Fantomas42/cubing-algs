@@ -12,6 +12,7 @@ uniform float ground_shine;
 uniform float ground_shadow;
 uniform float ground_spill;
 uniform bool see_through;
+uniform bool flattened;
 uniform mat4 shadow_projection;
 uniform float shadow_reach;
 uniform float shadow_extent;
@@ -111,6 +112,10 @@ vec4 ground(vec2 place)
             seen.rgb += ground_spill * exp(-1.5 * max(gap, 0.0))
                 * textureLod(mirror, place, 5.0).rgb;
         }
+    }
+
+    if (flattened) {
+        shade = tone_of(shade);
     }
 
     if (see_through) {

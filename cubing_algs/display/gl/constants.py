@@ -164,8 +164,8 @@ SHUTTER_STEP = math.radians(1.0)
 
 # The most moments an image is made of, in a file and in a window, where
 # there is another image to draw before the next refresh: each of them is
-# drawn as a whole image is, and one with a ground or a halo costs two or
-# three times a plain one.
+# drawn as a whole image is, and one with a ground, a halo or ink costs two
+# or three times a plain one.
 SHUTTER_STEPS = 24
 WINDOW_SHUTTER_STEPS = 4
 STAGED_SHUTTER_STEPS = 2

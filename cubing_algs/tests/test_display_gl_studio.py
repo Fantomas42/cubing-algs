@@ -31,6 +31,7 @@ from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.look import CLASSIC_LOOK
 from cubing_algs.display.look import STUDIO_LOOK
 from cubing_algs.display.options import MATERIALS
+from cubing_algs.tests.gpu import shared_programs
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -107,6 +108,7 @@ class StudioTestCase(unittest.TestCase):
     def setUpClass(cls) -> None:
         """Create the headless context every picture is drawn with."""
         cls.context = create_standalone_context()
+        cls.enterClassContext(shared_programs(cls.context))
 
     @classmethod
     def tearDownClass(cls) -> None:

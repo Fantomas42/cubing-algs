@@ -74,6 +74,7 @@ from cubing_algs.display.gl.uniforms import shape_uniforms
 from cubing_algs.display.gl.uniforms import uniform
 from cubing_algs.display.gl.uniforms import write_uniforms
 from cubing_algs.display.look import CLASSIC
+from cubing_algs.display.look import FLAT
 from cubing_algs.display.look import STUDIO
 from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.display.options import GLASS
@@ -104,6 +105,10 @@ PATTERNED = 'patterned'
 # The programs of the pieces drawn for the ground they stand on.
 SHADOW = 'shadow'
 MIRROR = 'mirror'
+
+# The program telling the pieces and their sides apart, for the edges of
+# a drawing.
+TRACE = 'trace'
 
 # The program of the pieces, and of the core, made of light.
 HOLOGRAM = 'hologram'
@@ -145,7 +150,12 @@ LAYOUTS = {
         (POSITION_FORMAT, *POSITION_ATTRIBUTES),
         (MODEL_FORMAT, *MODEL_ATTRIBUTES),
     ),
+    TRACE: (
+        (FACELESS_FORMAT, *FACELESS_ATTRIBUTES),
+        (MODEL_FORMAT, *MODEL_ATTRIBUTES),
+    ),
     f'{ MIRROR }-{ PATTERNED }': PATTERNED_LAYOUT,
+    f'{ PATTERNED }-{ FLAT }': PATTERNED_LAYOUT,
     f'{ PATTERNED }-{ CLASSIC }': PATTERNED_LAYOUT,
     f'{ PATTERNED }-{ STUDIO }': PATTERNED_LAYOUT,
 }
@@ -411,7 +421,7 @@ class Renderer:
 
         if (
                 material.printed
-                and not look.is_studio
+                and look.shading == CLASSIC
                 and not self.geometry.rounded
         ):
             return CHAMFERED
@@ -491,6 +501,57 @@ class Renderer:
         core = self.core.brush(SHADOW)
         framing.write(core.program)
         core.vertex_array.render()
+
+    def draw_trace(
+            self,
+            scene: Scene,
+            framing: Framing,
+            *,
+            hidden: bool,
+    ) -> None:
+        """
+        Draw which piece is seen where, and which of its sides.
+
+        The numbers of what is seen are the first two channels, and the
+        ones of the sides closing the cube at the back the last two.
+
+        Args:
+            scene: The cube.
+            framing: Where it is looked at from.
+            hidden: Whether the pieces are seen through, hence what is
+                behind them told as well.
+
+        """
+        import moderngl
+
+        context = self.context
+        self.write_instances(scene)
+
+        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        pieces = self.brush(TRACE)
+        framing.write(pieces.program)
+        pieces.vertex_array.render(instances=len(scene.instances))
+
+        core = self.inner_core() if hidden else self.core
+
+        if core is not None:
+            ball = core.brush(TRACE)
+            framing.write(ball.program)
+            ball.vertex_array.render()
+
+        if not hidden:
+            return
+
+        framebuffer = context.fbo
+        framebuffer.color_mask = (False, False, True, True)
+        framebuffer.clear(depth=0.0)
+        context.cull_face = 'front'
+        context.depth_func = '>'
+        pieces.vertex_array.render(instances=len(scene.instances))
+
+        context.depth_func = '<'
+        context.cull_face = 'back'
+        framebuffer.color_mask = (True, True, True, True)
 
     def draw_mirror(
             self,
@@ -655,7 +716,7 @@ class Renderer:
 
         if (heart := self.inner_core()) is not None:
             context.cull_face = 'back'
-            core = heart.brush(STUDIO)
+            core = heart.brush(FLAT if look.is_flat else STUDIO)
             core.write(framing, look, material, scene)
             core.vertex_array.render()
             context.cull_face = 'front'
@@ -778,7 +839,8 @@ class Renderer:
         with it once the cube is drawn. A studio look answers with light
         rather than with colors, and is drawn inside
         ``Pipeline.picture()``, which turns the one into the other. So
-        does a material seen through, which ``paint()`` takes care of.
+        does a material seen through, or anything painted flat, which
+        ``paint()`` takes care of.
 
         Args:
             scene: The cube to draw.
@@ -1028,8 +1090,9 @@ def render_film(
         film: The moments each frame is made of, read once per pass.
         geometry: The pieces of the cube being filmed.
         presentation: The picture to make. The image size, the look, the
-            material, the scenery and the orientation are read here: the
-            palette, the mode and the mask were spent building the scenes.
+            material, the scenery, the drawing and the orientation are read
+            here: the palette, the mode and the mask were spent building
+            the scenes.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 
@@ -1045,7 +1108,8 @@ def render_film(
 
         target = OffscreenTarget.create(
             context, presentation.size, Pipeline.landing_samples(
-                presentation.look, presentation.material, presentation.scenery,
+                presentation.look, presentation.material,
+                presentation.scenery, presentation.drawing,
             ),
         )
         built.callback(target.release)
@@ -1070,6 +1134,7 @@ def render_film(
                 Shot(
                     scene, camera, presentation.look, presentation.orientation,
                     presentation.material, presentation.scenery,
+                    presentation.drawing,
                 )
                 for scene, camera in frame
             ], straight=True)
@@ -1097,8 +1162,9 @@ def render_frames(
         scenes: The cubes to draw, all of the same geometry.
         camera: The camera looking at them.
         presentation: The picture to make. The image size, the look, the
-            material, the scenery and the orientation are read here: the
-            palette, the mode and the mask were spent building the scenes.
+            material, the scenery, the drawing and the orientation are read
+            here: the palette, the mode and the mask were spent building
+            the scenes.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 
@@ -1136,7 +1202,8 @@ def render_scene(
         scene: The cube to draw.
         camera: The camera looking at it.
         presentation: The picture to make, of which the image size, the
-            look, the material, the scenery and the orientation are read.
+            look, the material, the scenery, the drawing and the orientation
+            are read.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 

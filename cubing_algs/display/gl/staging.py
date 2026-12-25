@@ -12,17 +12,26 @@ standing on a ground, spilling a halo or seen through is drawn in steps:
 3. what is bright of it is blurred twice, for a halo;
 4. the ground is laid under all that, and the whole of it lands.
 
+A drawing is finished from there by ``draw()``, once every moment is in.
+
 The ground being laid under a cube already drawn, it cannot hide any of
 it, wherever the camera goes.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import WINDOW_SAMPLES
 from cubing_algs.display.gl.constants import Look
+from cubing_algs.display.gl.drawing import blank_material
+from cubing_algs.display.gl.drawing import finish_draw_calls
+from cubing_algs.display.gl.drawing import finish_values
+from cubing_algs.display.gl.drawing import flat_look
+from cubing_algs.display.gl.drawing import ink_values
+from cubing_algs.display.gl.drawing import trace_scale
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.pipeline import is_staged
@@ -37,11 +46,13 @@ from cubing_algs.display.gl.uniforms import Framing
 from cubing_algs.display.gl.uniforms import is_light
 from cubing_algs.display.gl.uniforms import look_uniforms
 from cubing_algs.display.gl.uniforms import scene_uniforms
+from cubing_algs.display.options import DEFAULT_DRAWING
 from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import GLASS
 from cubing_algs.display.options import LIGHT
 from cubing_algs.display.options import SOLID
+from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Material
 from cubing_algs.display.options import Scenery
 
@@ -86,6 +97,10 @@ UNITS = {
     'pieces': 5,
 }
 
+# The same for the pass finishing a drawing, and what finds its edges.
+INK_UNITS = {'picture': 0, 'inks': 1}
+TRACES = {'traces': 0}
+
 
 @dataclass(frozen=True, slots=True)
 class Shot:
@@ -102,10 +117,16 @@ class Shot:
     orientation: Quat = IDENTITY
     material: Material = DEFAULT_MATERIAL
     scenery: Scenery = DEFAULT_SCENERY
+    drawing: Drawing = DEFAULT_DRAWING
     see_through: bool = False
 
 
-def draw_calls(look: Look, material: Material, scenery: Scenery) -> int:
+def draw_calls(
+        look: Look,
+        material: Material,
+        scenery: Scenery,
+        drawing: Drawing = DEFAULT_DRAWING,
+) -> int:
     """
     Count the draw calls a picture takes, its axes left out.
 
@@ -116,15 +137,18 @@ def draw_calls(look: Look, material: Material, scenery: Scenery) -> int:
         look: How the light falls on the cube.
         material: What its pieces are made of.
         scenery: What it stands on.
+        drawing: The style it is drawn in.
 
     Returns:
         How many there are.
 
     """
-    calls = CUBE_DRAW_CALLS[material.body]
-    staged = is_staged(material, scenery)
+    finishing = finish_draw_calls(material, drawing)
+    material = blank_material(material, drawing)
+    calls = finishing + CUBE_DRAW_CALLS[material.body]
+    staged = is_staged(material, scenery, drawing)
 
-    if look.is_studio and material.body == SOLID:
+    if look.is_studio and material.body == SOLID and not drawing.flat:
         # The tone mapping of a staged picture is among its last passes
         calls += STUDIO_DRAW_CALLS - int(staged)
 
@@ -163,6 +187,9 @@ def paint(
     """
     look = shot.look
 
+    if shot.drawing.flat:
+        look = flat_look(look)
+
     if (shot.material.lit, shot.scenery.key) != (1.0, 1.0):
         look = dimmed_look(look, shot.material, shot.scenery)
 
@@ -178,7 +205,7 @@ def paint(
                 lit=is_light(look, shot.material),
             )
 
-    if not is_staged(shot.material, shot.scenery):
+    if not is_staged(shot.material, shot.scenery, shot.drawing):
         with pipeline.picture(look, straight=straight):
             draw()
 
@@ -246,11 +273,150 @@ def expose(
     screen, something bright moving over something dark would come out too
     dark. A single moment is ``paint()`` and nothing else.
 
+    A drawing is finished once all of them are in: ink and dots are laid
+    on the paper, and move with nothing.
+
     Args:
         pipeline: The passes, and what they are kept in.
         renderer: What draws the cube.
         shots: The moments, in order, each lasting as long as the others.
             They only differ by where the cube and the camera are.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube, when they are shown.
+
+    """
+    if shots[0].drawing.finish:
+        draw(pipeline, renderer, shots, straight=straight, axes=axes)
+    else:
+        take(pipeline, renderer, shots, straight=straight, axes=axes)
+
+
+def draw(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shots: Sequence[Shot],
+        *,
+        straight: bool,
+        axes: 'AxesRenderer | None',
+) -> None:
+    """
+    Make a picture of several moments, and finish it as a drawing.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube.
+        shots: The moments, in order.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube, when they are shown. The
+            colors of a cube left blank would hide them: they are drawn
+            over it.
+
+    """
+    drawing, material = shots[0].drawing, shots[0].material
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+    size = (viewport[2], viewport[3])
+    unfinished = replace(drawing, finish='')
+    picture = pipeline.aside('picture', size, min(
+        pipeline.limit, Pipeline.landing_samples(
+            shots[0].look, material, shots[0].scenery, unfinished,
+        ),
+    ))
+
+    try:
+        picture.use()
+        take(
+            pipeline, renderer,
+            [
+                replace(
+                    shot, material=blank_material(material, drawing),
+                    drawing=unfinished,
+                )
+                for shot in shots
+            ],
+            axes=None if drawing.blank else axes,
+        )
+        picture.resolve()
+
+        if drawing.line:
+            ink(pipeline, renderer, shots, size).texture.use(
+                INK_UNITS['inks'],
+            )
+    finally:
+        landing.use()
+        context.viewport = viewport
+
+    picture.texture.use(INK_UNITS['picture'])
+    pipeline.cover(
+        drawing.finish,
+        finish_values(drawing, size) | INK_UNITS | {'straight': straight},
+        over=not straight,
+    )
+
+    if drawing.blank and axes is not None:
+        axes.draw(shots[-1].camera, shots[-1].orientation)
+
+
+def ink(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shots: Sequence[Shot],
+        size: tuple[int, int],
+) -> OffscreenTarget:
+    """
+    Find the edges of a cube, from its pieces and not from its colors.
+
+    Args:
+        pipeline: What the result is kept in.
+        renderer: What draws the cube.
+        shots: The moments, in order, each inking its share of an edge.
+        size: Width and height of the picture, in pixels.
+
+    Returns:
+        How much ink every pixel takes, for the edges that are seen, then
+        for the ones behind a cube seen through.
+
+    """
+    scale = trace_scale(size)
+    traces = pipeline.aside('traces', (size[0] * scale, size[1] * scale))
+    inks = pipeline.aside('inks', size)
+    inks.use()
+    values = ink_values(shots[0].drawing, size) | TRACES | {
+        'share': 1.0 / len(shots),
+    }
+
+    for shot in shots:
+        traces.use()
+        renderer.draw_trace(
+            shot.scene, Framing.of(shot.camera, shot.orientation),
+            hidden=shot.material.body != SOLID,
+        )
+
+        inks.framebuffer.use()
+        traces.texture.use(TRACES['traces'])
+        pipeline.cover('ink', values, added=True)
+
+    return inks
+
+
+def take(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shots: Sequence[Shot],
+        *,
+        straight: bool = False,
+        axes: 'AxesRenderer | None' = None,
+) -> None:
+    """
+    Make a picture of several moments, before it is a drawing of any kind.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube.
+        shots: The moments, in order.
         straight: Whether the framebuffer is empty, and read back as an
             image.
         axes: What draws the axes of the cube, when they are shown.
@@ -266,6 +432,7 @@ def expose(
     size = (viewport[2], viewport[3])
     samples = min(pipeline.limit, Pipeline.landing_samples(
         shots[0].look, shots[0].material, shots[0].scenery,
+        shots[0].drawing,
     ))
     moment = pipeline.aside('moment', size, samples)
     exposure = pipeline.aside('exposure', size)

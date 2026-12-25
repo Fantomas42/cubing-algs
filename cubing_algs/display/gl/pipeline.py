@@ -28,9 +28,11 @@ from cubing_algs.display.gl.constants import RENDER_SAMPLES
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.glsl import program_sources
 from cubing_algs.display.gl.uniforms import write_uniforms
+from cubing_algs.display.options import DEFAULT_DRAWING
 from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import SOLID
+from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Material
 from cubing_algs.display.options import Scenery
 
@@ -212,20 +214,27 @@ class OffscreenTarget:
                     attachment.release()
 
 
-def is_staged(material: Material, scenery: Scenery) -> bool:
+def is_staged(
+        material: Material,
+        scenery: Scenery,
+        drawing: Drawing = DEFAULT_DRAWING,
+) -> bool:
     """
     Tell whether a picture takes more than the drawing of its cube.
 
     Args:
         material: What the pieces are made of.
         scenery: What the cube stands on.
+        drawing: The style it is drawn in.
 
     Returns:
-        True when there is a ground, a halo, or something seen through.
+        True when there is a ground, a halo, something seen through, or
+        flat tones, which are light under any lighting.
 
     """
     return bool(
-        scenery.ground or material.halo or material.body != SOLID,
+        scenery.ground or material.halo or material.body != SOLID
+        or drawing.flat,
     )
 
 
@@ -257,6 +266,7 @@ class Pipeline:
             look: Look,
             material: Material = DEFAULT_MATERIAL,
             scenery: Scenery = DEFAULT_SCENERY,
+            drawing: Drawing = DEFAULT_DRAWING,
     ) -> int:
         """
         Tell how many samples what a picture lands on should have.
@@ -265,13 +275,18 @@ class Pipeline:
             look: How the light falls on the cube.
             material: What its pieces are made of.
             scenery: What it stands on.
+            drawing: The style the picture is finished in.
 
         Returns:
             The samples of the look, or none when the pipeline has
             already resolved them on the way.
 
         """
-        if look.is_studio or is_staged(material, scenery):
+        if (
+                look.is_studio
+                or drawing.finish
+                or is_staged(material, scenery, drawing)
+        ):
             return 0
 
         return look.samples

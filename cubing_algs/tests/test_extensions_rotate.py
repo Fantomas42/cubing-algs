@@ -65,11 +65,12 @@ class TestGoldenMoves(unittest.TestCase):
             size = int(size_key)
             state = unique_state(size)
             for move in golden['moves']:
-                with self.subTest(size=size, move=move):
-                    self.assertEqual(
-                        rotate_move(state, move),
-                        expected_move(size, move, state),
-                    )
+                # No subtest each: reporting them took longer than all this
+                self.assertEqual(
+                    rotate_move(state, move),
+                    expected_move(size, move, state),
+                    f'{ move } on size { size }',
+                )
 
     def test_rotate_moves(self) -> None:
         """Long sequences mixing every kind of move."""

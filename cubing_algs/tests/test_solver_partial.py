@@ -133,24 +133,40 @@ class CrossTestCase(unittest.TestCase):
         ('aligned', keep(SOLVED, WHITE_EDGES), 8),
     )
 
-    def test_wildcards_in_the_source(self) -> None:
-        """Test the length of the cross from states at every distance."""
+    def check_source(self, goal: str, farthest: int) -> None:
+        """
+        Solve a cross from states at every distance of it.
+
+        Args:
+            goal: The cross, every other facelet unknown.
+            farthest: How many moves away the furthest states are.
+
+        """
         generator = random.Random(1)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
-        for name, goal, farthest in self.goals:
-            known = distances(goal)
-            self.assertEqual(max(known.values()), farthest)
-            for distance in range(farthest + 1):
-                states = [s for s, d in known.items() if d == distance]
-                for state in generator.sample(states, min(len(states), 15)):
-                    with self.subTest(name, state=state):
-                        algorithm, is_fallback = (
-                            facelets_to_facelets_partial(state, SOLVED)
-                        )
-                        self.assertFalse(is_fallback)
-                        self.assertEqual(len(algorithm), distance)
-                        self.assertEqual(
-                            rotate_moves(state, str(algorithm)), goal,
-                        )
+        known = distances(goal)
+        self.assertEqual(max(known.values()), farthest)
+        for distance in range(farthest + 1):
+            states = [s for s, d in known.items() if d == distance]
+            for state in generator.sample(states, min(len(states), 15)):
+                with self.subTest(state=state):
+                    algorithm, is_fallback = (
+                        facelets_to_facelets_partial(state, SOLVED)
+                    )
+                    self.assertFalse(is_fallback)
+                    self.assertEqual(len(algorithm), distance)
+                    self.assertEqual(
+                        rotate_moves(state, str(algorithm)), goal,
+                    )
+
+    def test_wildcards_in_the_source_of_a_free_cross(self) -> None:
+        """Test the length of the cross whose sides are unknown."""
+        _, goal, farthest = self.goals[0]
+        self.check_source(goal, farthest)
+
+    def test_wildcards_in_the_source_of_an_aligned_cross(self) -> None:
+        """Test the length of the cross whose sides are known."""
+        _, goal, farthest = self.goals[1]
+        self.check_source(goal, farthest)
 
     def test_wildcards_in_the_destination(self) -> None:
         """Test the length of the cross of scrambled cubes."""

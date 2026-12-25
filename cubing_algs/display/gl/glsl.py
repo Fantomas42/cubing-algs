@@ -26,6 +26,11 @@ and ``mirror``. ``develop``, ``blur`` and ``compose`` then take the place
 of ``tone`` to put a halo around the cube and a ground under it.
 ``expose`` adds up the moments a blurred image is made of.
 
+A drawing is painted in flat tones, by ``piece-flat`` and the like. Its
+edges are found by ``ink`` in what ``trace`` tells of the pieces, and one
+program per style, ``comic``, ``blueprint``, ``riso`` and ``pixel``, then
+finishes the picture.
+
 The look is entirely driven by uniforms, so that two variants can be
 compared within a single run: every one of them comes from a ``Look``,
 a ``Material`` or a ``Scene``.
@@ -87,14 +92,25 @@ PROGRAMS: dict[str, Shaders] = {
             'studio', 'piece_studio.frag',
         ),
     ),
+    'piece-flat': Shaders(
+        ('cube', 'shape', 'stand', 'piece.vert'),
+        ('cube', 'tones', 'surface', 'plain', 'tint', 'piece_flat.frag'),
+    ),
+    'patterned-flat': Shaders(
+        ('cube', 'shape', 'stand', 'piece.vert'),
+        ('cube', 'tones', 'surface', 'pattern', 'tint', 'piece_flat.frag'),
+    ),
     'glass': Shaders(
         ('cube', 'shape', 'stand', 'piece.vert'),
-        ('cube', 'tones', 'surface', 'plain', 'studio', 'glass.frag'),
+        (
+            'cube', 'tones', 'surface', 'plain', 'studio', 'tint',
+            'glass.frag',
+        ),
     ),
     'glass-far': Shaders(
         ('cube', 'shape', 'stand', 'piece.vert'),
         (
-            'cube', 'tones', 'surface', 'plain', 'studio', 'wire',
+            'cube', 'tones', 'surface', 'plain', 'studio', 'tint', 'wire',
             'glass_far.frag',
         ),
     ),
@@ -108,15 +124,15 @@ PROGRAMS: dict[str, Shaders] = {
     'mirror-piece': Shaders(
         ('cube', 'shape', 'stand', 'piece.vert'),
         (
-            'cube', 'tones', 'surface', 'plain', 'studio', 'mirror',
+            'cube', 'tones', 'surface', 'plain', 'studio', 'tint', 'mirror',
             'mirror.frag',
         ),
     ),
     'mirror-patterned': Shaders(
         ('cube', 'shape', 'stand', 'piece.vert'),
         (
-            'cube', 'tones', 'surface', 'pattern', 'studio', 'mirror',
-            'mirror.frag',
+            'cube', 'tones', 'surface', 'pattern', 'studio', 'tint',
+            'mirror', 'mirror.frag',
         ),
     ),
     'depth': Shaders(
@@ -130,14 +146,20 @@ PROGRAMS: dict[str, Shaders] = {
         ('core.vert',),
         ('cube', 'shape', 'grid', 'tones', 'studio', 'core_studio.frag'),
     ),
+    'core-flat': Shaders(('core.vert',), ('tones', 'tint', 'core_flat.frag')),
     'core-hologram': Shaders(
         ('core.vert',),
         ('cube', 'tones', 'mirror', 'hologram', 'core_hologram.frag'),
     ),
     'core-mirror': Shaders(
-        ('core.vert',), ('tones', 'studio', 'mirror', 'core_mirror.frag'),
+        ('core.vert',),
+        ('tones', 'studio', 'tint', 'mirror', 'core_mirror.frag'),
     ),
     'core-shadow': Shaders(('core.vert',), ('shadow.frag',)),
+    'trace': Shaders(
+        ('cube', 'shape', 'stand', 'trace.vert'), ('cube', 'trace.frag'),
+    ),
+    'core-trace': Shaders(('core.vert',), ('core_trace.frag',)),
     'axes': Shaders(('axes.vert',), ('tones', 'axes.frag')),
     'tone': Shaders(('screen.vert',), ('tones', 'tone.frag')),
     'copy': Shaders(('screen.vert',), ('copy.frag',)),
@@ -146,8 +168,13 @@ PROGRAMS: dict[str, Shaders] = {
     'blur': Shaders(('screen.vert',), ('blur.frag',)),
     'compose': Shaders(
         ('screen.vert',),
-        ('cube', 'shape', 'grid', 'tones', 'ground', 'compose.frag'),
+        ('cube', 'shape', 'grid', 'tones', 'tint', 'ground', 'compose.frag'),
     ),
+    'ink': Shaders(('screen.vert',), ('ink.frag',)),
+    'comic': Shaders(('screen.vert',), ('drawing', 'comic.frag')),
+    'blueprint': Shaders(('screen.vert',), ('drawing', 'blueprint.frag')),
+    'riso': Shaders(('screen.vert',), ('drawing', 'riso.frag')),
+    'pixel': Shaders(('screen.vert',), ('drawing', 'pixel.frag')),
 }
 
 

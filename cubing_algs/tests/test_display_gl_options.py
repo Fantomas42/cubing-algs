@@ -35,6 +35,7 @@ from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.parsing import parse_moves
+from cubing_algs.tests.gpu import shared_context
 from cubing_algs.tests.rendering_matrix import OUTPUTS
 from cubing_algs.tests.rendering_matrix import Options
 from cubing_algs.tests.rendering_matrix import axes_of
@@ -44,7 +45,7 @@ from cubing_algs.vcube import VCube
 SEXY = "R U R' U'"
 
 # How many tests share the combinations of an output.
-PARTS = 4
+PARTS = 8
 
 # The sizes the plan of the library is heading for, and then some.
 WIDE = {
@@ -121,6 +122,10 @@ class TestPairwise(unittest.TestCase):
 class TestMatrix(unittest.TestCase):
     """Tests drawing every output with every pair of options."""
 
+    def setUp(self) -> None:
+        """Draw a whole share of the combinations on a single context."""
+        self.enterContext(shared_context())
+
     def check_every_pair(self, number: int, part: int) -> None:
         """
         Draw a share of the combinations of an output.
@@ -141,6 +146,11 @@ class TestMatrix(unittest.TestCase):
                     TemporaryDirectory() as directory,
             ):
                 self.assertTrue(output.draw(dict(options), Path(directory)))
+
+
+@requires_gpu
+class TestDefaults(unittest.TestCase):
+    """Tests of the outputs left to create what they draw with."""
 
     def test_the_default_values_change_nothing(self) -> None:
         """Test that the defaults named are the defaults left out."""

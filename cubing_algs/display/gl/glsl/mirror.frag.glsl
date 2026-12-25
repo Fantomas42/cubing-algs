@@ -5,6 +5,7 @@ in vec3 v_facing;
 in vec3 v_world;
 
 uniform vec3 camera_position;
+uniform bool flattened;
 
 out vec4 f_color;
 
@@ -22,6 +23,12 @@ void main()
 
     vec3 light = dome(normal) * ambient
         + MIRROR_KEY * max(dot(normal, light_direction), 0.0);
+
+    if (flattened) {
+        light = vec3(
+            made.painted * tone_of(dot(normal, light_direction))
+        );
+    }
 
     f_color = vec4(
         to_linear(made.paint) * light * exposure + made.glow, 1.0

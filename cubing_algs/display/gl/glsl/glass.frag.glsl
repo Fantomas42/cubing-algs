@@ -5,6 +5,7 @@ uniform vec3 camera_position;
 uniform float specular_strength;
 uniform float cubie_half;
 uniform sampler2D behind;
+uniform bool flattened;
 
 flat in mat3 v_frame;
 in vec3 v_local;
@@ -42,6 +43,12 @@ void main()
         + key_strength * max(dot(normal, light_direction), 0.0);
 
     float mirror = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
+
+    if (flattened) {
+        light = vec3(tone_of(dot(normal, light_direction)));
+        mirror = 0.0;
+    }
+
     vec3 reflection = environment(reflect(-view, normal), made.roughness)
         * mirror * specular_strength * exposure;
 

@@ -62,8 +62,8 @@ is described in [RELEASING.md](RELEASING.md).
   `cubing_algs.display.options`, for every method and subcommand drawing
   a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
   for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-  `drawing`, `overlay` and `quality` have a single value each for now,
-  the current rendering.
+  `overlay` and `quality` have a single value each for now, the current
+  rendering.
 - `feel`: `magnetic`, `spring` and `robot` turn the layers some other way
   than `smooth`, in animations and windows. A `Feel` says its `curve`.
 - `shutter`, from 0 to 1, blurs what moves along its way, averaging
@@ -105,6 +105,13 @@ is described in [RELEASING.md](RELEASING.md).
   TAB opens in a window: the image holds it whole, and a viewer built
   with it starts open. A `Shape` says `rounding`, `pillow`, `twist` and
   `spread`.
+- `drawing`: `comic`, `blueprint`, `riso` and `pixel` finish the picture in
+  a graphic style, for every 3D output, material, shape, scenery and
+  lighting; `photo`, the default, changes nothing. The edges are found
+  from the pieces, not from their colors: two pieces of the same color
+  are told apart. Dots, lines and pixels are shares of the image, and the
+  background stays transparent without a scenery. A `Drawing` says
+  `finish`, `flat`, `blank`, `line` and `pitch`.
 - The `exposure` of a `Look` acts on the classic lighting too.
 - Palette `studio`, saturated colors made for the studio lighting, for
   every output taking a palette.

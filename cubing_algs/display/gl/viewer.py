@@ -790,6 +790,7 @@ class Viewer:
                 STAGED_SHUTTER_STEPS
                 if is_staged(
                     self.presentation.material, self.presentation.scenery,
+                    self.presentation.drawing,
                 )
                 else WINDOW_SHUTTER_STEPS
             ),
@@ -1018,6 +1019,7 @@ class Viewer:
                 Shot(
                     placed, seen_from, look, orientation,
                     self.presentation.material, self.presentation.scenery,
+                    self.presentation.drawing,
                     see_through=not stage.background[3],
                 )
                 for placed, seen_from in moments
@@ -1069,13 +1071,13 @@ class Viewer:
                 self.look.samples
                 if Pipeline.landing_samples(
                     self.look, self.presentation.material,
-                    self.presentation.scenery,
+                    self.presentation.scenery, self.presentation.drawing,
                 )
                 else min(self.look.samples, stage.pipeline.limit)
             ),
             draw_calls=int(self.show_axes) + draw_calls(
                 self.look, self.presentation.material,
-                self.presentation.scenery,
+                self.presentation.scenery, self.presentation.drawing,
             ),
             context=f'{ info["renderer"] } - { info["version"] }',
         )
@@ -1103,7 +1105,7 @@ class Viewer:
         target = OffscreenTarget.create(
             stage.context, stage.size, Pipeline.landing_samples(
                 self.look, self.presentation.material,
-                self.presentation.scenery,
+                self.presentation.scenery, self.presentation.drawing,
             ),
         )
 

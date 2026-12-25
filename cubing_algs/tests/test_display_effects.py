@@ -1409,24 +1409,44 @@ class TestMalformedParameters(unittest.TestCase):
                 rendered.append(background + foreground)
         return rendered
 
-    def test_malformed_values_keep_the_defaults(self) -> None:
-        """Test no effect is changed by a value it cannot use."""
+    def check_malformed(self, *values: str) -> None:
+        """
+        Give values to every parameter of every effect, to no avail.
+
+        A subtest by parameter and not by value: ten thousand of them
+        took longer to be reported than to be run.
+
+        Args:
+            values: What no effect can use.
+
+        """
         names = [*EffectParams.__annotations__, 'background_rgb', 'cube_size']
-        values = [
-            'abc', '5-', '', 'nan', 'inf', '-inf', '1e400', '1e300', '-1e300',
-            '9' * 5000, '1;2', 'red', '300;0;0', '-1;0;0',
-        ]
+
         for effect_name in list(EFFECTS):
             expected = self.render(effect_name)
             for name in names:
-                for value in values:
-                    with self.subTest(
-                            effect=effect_name, name=name, value=value[:10],
-                    ):
+                with self.subTest(effect=effect_name, name=name):
+                    for value in values:
                         self.assertEqual(
                             self.render(f'{ effect_name }({ name }={ value })'),
-                            expected,
+                            expected, value[:10],
                         )
+
+    def test_a_malformed_text_keeps_the_defaults(self) -> None:
+        """Test no effect is changed by what is not a number."""
+        self.check_malformed('abc', '5-', '', 'red')
+
+    def test_an_endless_number_keeps_the_defaults(self) -> None:
+        """Test no effect is changed by what is not a finite number."""
+        self.check_malformed('nan', 'inf', '-inf', '1e400')
+
+    def test_a_huge_number_keeps_the_defaults(self) -> None:
+        """Test no effect is changed by a number out of proportion."""
+        self.check_malformed('1e300', '-1e300', '9' * 5000)
+
+    def test_a_malformed_color_keeps_the_defaults(self) -> None:
+        """Test no effect is changed by what is not a color."""
+        self.check_malformed('1;2', '300;0;0', '-1;0;0')
 
     def test_malformed_mode_keeps_the_default(self) -> None:
         """Test an unknown mode, or a number, is no mode."""
@@ -1495,10 +1515,8 @@ class TestMalformedParameters(unittest.TestCase):
         """Test no accepted number writes a component out of 0-255."""
         for effect_name in list(EFFECTS):
             for name in EffectParams.__annotations__:
-                for value in ('-20', '20', '-1e100', '1e100'):
-                    with self.subTest(
-                            effect=effect_name, name=name, value=value,
-                    ):
+                with self.subTest(effect=effect_name, name=name):
+                    for value in ('-20', '20', '-1e100', '1e100'):
                         components = [
                             component
                             for colors in self.render(
@@ -1506,8 +1524,8 @@ class TestMalformedParameters(unittest.TestCase):
                             )
                             for component in colors
                         ]
-                        self.assertGreaterEqual(min(components), 0)
-                        self.assertLessEqual(max(components), 255)
+                        self.assertGreaterEqual(min(components), 0, value)
+                        self.assertLessEqual(max(components), 255, value)
 
     def test_cube_is_displayed(self) -> None:
         """Test the cube is displayed as with the defaults of the effect."""

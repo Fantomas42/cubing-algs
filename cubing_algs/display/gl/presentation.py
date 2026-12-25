@@ -150,8 +150,9 @@ class Presentation:
         own, their edges cut, unless something is drawn in them.
         Everything else is drawn on rounded edges, the ones a studio has
         something to be reflected in, and so are the pieces of any other
-        form. The pieces made of light stand apart, being seen through
-        one another.
+        form or painted in flat tones, a drawing being the same under
+        both lightings. The pieces made of light stand apart, being seen
+        through one another.
 
         Args:
             size: Size of the cube.
@@ -168,6 +169,7 @@ class Presentation:
                 or bool(self.material.pattern)
                 or self.material.body != SOLID
                 or not self.shape.plain
+                or self.drawing.flat
             ),
             gap=LIGHT_GAP if self.material.body == LIGHT else 0.0,
             shape=self.shape,
@@ -179,14 +181,16 @@ class Presentation:
         Tell how much of the picture the cube takes.
 
         Returns:
-            All it can, unless its scenery or its halo needs some room
-            around it.
+            All it can, unless its scenery, its halo or the ink around
+            it needs some room.
 
         """
-        if self.material.halo:
-            return min(self.scenery.fill, HALO_FILL)
+        fill = min(self.scenery.fill, 1.0 - 2.0 * self.drawing.line)
 
-        return self.scenery.fill
+        if self.material.halo and not self.drawing.blank:
+            return min(fill, HALO_FILL)
+
+        return fill
 
     def camera(self, radius: float) -> OrbitCamera:
         """

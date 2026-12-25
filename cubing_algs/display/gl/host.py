@@ -309,6 +309,7 @@ class GlfwHost:
         return Pipeline.landing_samples(
             viewer.look,
             viewer.presentation.material, viewer.presentation.scenery,
+            viewer.presentation.drawing,
         )
 
     def open(self) -> Stage:

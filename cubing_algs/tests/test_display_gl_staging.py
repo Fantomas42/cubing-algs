@@ -20,12 +20,14 @@ from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.staging import Shot
 from cubing_algs.display.gl.staging import draw_calls
+from cubing_algs.display.gl.staging import expose
 from cubing_algs.display.gl.staging import paint
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.look import CLASSIC_LOOK
 from cubing_algs.display.look import STUDIO_LOOK
+from cubing_algs.display.options import DRAWINGS
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import SCENERIES
 from cubing_algs.tests.test_display_gl_studio import FRONT
@@ -516,7 +518,7 @@ class TestDrawCalls(StudioTestCase):
     """Tests for the draw calls being the ones announced."""
 
     def test_they_are_counted_as_they_are_made(self) -> None:
-        """Test the count of every material, on a ground and on none."""
+        """Test the count of every material, scenery and drawing."""
         geometry = DAY.geometry(3)
         renderer = Renderer.create(self.context, geometry)
         self.addCleanup(renderer.release)
@@ -525,10 +527,12 @@ class TestDrawCalls(StudioTestCase):
         target = OffscreenTarget.create(self.context, (16, 16), samples=0)
         self.addCleanup(target.release)
         drawn = type(renderer.brush('depth').vertex_array)
+        scene = build_scene(VCube(), '', geometry)
+        camera = DAY.camera(geometry.radius)
 
-        for look, material, scenery in product(
+        for look, material, scenery, drawing in product(
                 (STUDIO_LOOK, CLASSIC_LOOK), MATERIALS.values(),
-                (SCENERIES['none'], SCENERIES['day']),
+                (SCENERIES['none'], SCENERIES['day']), DRAWINGS.values(),
         ):
             target.use()
 
@@ -536,18 +540,18 @@ class TestDrawCalls(StudioTestCase):
                     drawn, 'render', autospec=True,
                     side_effect=drawn.render,
             ) as made:
-                paint(pipeline, renderer, Shot(
-                    build_scene(VCube(), '', geometry),
-                    DAY.camera(geometry.radius), look,
-                    material=material, scenery=scenery,
-                ))
+                expose(pipeline, renderer, [Shot(
+                    scene, camera, look,
+                    material=material, scenery=scenery, drawing=drawing,
+                )])
 
             with self.subTest(
                     look=look.shading, material=material.name,
-                    scenery=scenery.name,
+                    scenery=scenery.name, drawing=drawing.name,
             ):
                 self.assertEqual(
-                    made.call_count, draw_calls(look, material, scenery),
+                    made.call_count,
+                    draw_calls(look, material, scenery, drawing),
                 )
 
 

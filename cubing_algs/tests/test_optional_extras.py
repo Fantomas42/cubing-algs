@@ -8,6 +8,9 @@ from pathlib import Path
 
 import cubing_algs.tests
 
+# How many tests share the test modules of the GL backend.
+SHARES = 3
+
 OPENGL_MODULES = ('glcontext', 'glfw', 'moderngl')
 
 TESTS = Path(cubing_algs.tests.__path__[0])
@@ -54,15 +57,33 @@ class TestWithoutOpenGL(unittest.TestCase):
 
     maxDiff = None
 
-    def test_gl_tests_pass_or_skip(self) -> None:
-        """Test that no test of the GL backend breaks without the extra."""
+    def check_share(self, share: int) -> None:
+        """
+        Run a share of the tests of the GL backend without the extra.
+
+        Args:
+            share: Which one, out of ``SHARES``.
+
+        """
         names = [
             f'cubing_algs.tests.{ path.stem }'
             for path in sorted(TESTS.glob('test_display_gl_*.py'))
-        ]
+        ][share::SHARES]
 
         with ProcessPoolExecutor(1, get_context('spawn')) as pool:
             count, broken = pool.submit(run_without_opengl, names).result()
 
         self.assertGreater(count, 0)
         self.assertEqual(broken, [])
+
+    def test_gl_tests_pass_or_skip(self) -> None:
+        """Test that no test of the GL backend breaks without the extra."""
+        self.check_share(0)
+
+    def test_the_other_gl_tests_pass_or_skip(self) -> None:
+        """Test the second share, for two workers to run them at once."""
+        self.check_share(1)
+
+    def test_the_last_gl_tests_pass_or_skip(self) -> None:
+        """Test the third share."""
+        self.check_share(2)

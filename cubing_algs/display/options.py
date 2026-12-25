@@ -57,6 +57,11 @@ GLASS = 'glass'
 LIGHT = 'light'
 BODIES = (SOLID, GLASS, LIGHT)
 
+# What a picture may be finished by, nothing coming first: a program of
+# the GPU backend each.
+PIXEL = 'pixel'
+FINISHES = ('', 'comic', 'blueprint', 'riso', PIXEL)
+
 
 @dataclass(frozen=True, slots=True)
 class Material:
@@ -228,9 +233,45 @@ class Scenery:
 
 @dataclass(frozen=True, slots=True)
 class Drawing:
-    """The graphic style a picture is finished in."""
+    """
+    The graphic style a picture is finished in.
+
+    ``finish``, one of ``FINISHES``, is what is done to the picture once
+    it is made, nothing for a photo. ``flat`` paints the cube in flat
+    tones rather than lighting it, and ``blank`` leaves its colors out.
+    ``line`` is how far from an edge the ink reaches, zero drawing no
+    edge, and ``pitch`` the distance between two dots of a screen, two
+    lines of a grid or two pixels of a sprite. Both are shares of the
+    smallest side of the picture, so that it is drawn the same at every
+    size.
+    """
 
     name: str
+    finish: str = ''
+    flat: bool = False
+    blank: bool = False
+    line: float = 0.0
+    pitch: float = 0.0
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a style nobody knows how to draw.
+
+        Raises:
+            UnknownOptionError: When there is no such finish.
+            ValueError: When a line or a pitch is no share of a picture.
+
+        """
+        if self.finish not in FINISHES:
+            msg = unknown_name('finish', self.finish, FINISHES[1:])
+            raise UnknownOptionError(msg)
+
+        for what in ('line', 'pitch'):
+            share = getattr(self, what)
+
+            if not 0.0 <= share < 1.0:
+                msg = f'A { what } goes from 0 to 1 excluded, got { share }'
+                raise ValueError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,7 +363,18 @@ SCENERIES: dict[str, Scenery] = {
     'water': Scenery('water', '#24505c', key=0.9, shine=0.8, fill=0.74),
     'rose': Scenery('rose', '#e6a3b4', key=1.05, shine=0.25, fill=0.74),
 }
-DRAWINGS: dict[str, Drawing] = {'photo': Drawing('photo')}
+DRAWINGS: dict[str, Drawing] = {
+    'photo': Drawing('photo'),
+    'comic': Drawing(
+        'comic', 'comic', flat=True, line=0.0042, pitch=6 / 480,
+    ),
+    'blueprint': Drawing(
+        'blueprint', 'blueprint', flat=True, blank=True,
+        line=0.0018, pitch=24 / 480,
+    ),
+    'riso': Drawing('riso', 'riso', pitch=5 / 480),
+    'pixel': Drawing('pixel', PIXEL, flat=True, pitch=1 / 72),
+}
 OVERLAYS: dict[str, Overlay] = {'none': Overlay('none')}
 QUALITIES: dict[str, str] = {'realtime': 'realtime'}
 FEELS: dict[str, Feel] = {
@@ -440,7 +492,23 @@ class PictureOptions(CubeOptions, total=False):
       only the shadow and the reflection are drawn, over the desktop.
     - ``drawing``: the graphic style of the image, a name of
       ``DRAWINGS`` or a ``Drawing``. ``photo`` adds nothing to what the
-      light does.
+      light does. ``comic`` paints the cube in flat tones, prints dots
+      where it is dark and draws every edge of every piece in ink,
+      whatever the colors on both sides of it. ``blueprint`` keeps the
+      edges alone, in white on blue squared paper: no color and no
+      material is left, but for ``glass`` and ``hologram`` whose hidden
+      edges show, fainter, and of a mask only its holes. ``riso`` prints
+      the finished image, light and shadows included, with the three inks
+      of a risograph. ``pixel`` is a sprite of 72 pixels a side in flat
+      tones. The flat tones take the place of the lighting, of which only
+      the palette and the direction are left; what shines by itself still
+      does, its halo with it. Every shape and every scenery goes through
+      all of them, a ground being the sheet of a ``blueprint``. Without
+      one the background stays transparent, the paper being printed under
+      the cube alone and its outline drawn just past it. Dots, lines and
+      pixels are shares of the image, the same at every size, and stay in
+      place when the cube moves. A blurred image is blurred first, and
+      drawn then. A drawing costs about twice a photo at most.
     - ``overlay``: the analysis painted on the stickers, a name of
       ``OVERLAYS`` or an ``Overlay``. ``none`` keeps their colors.
     - ``quality``: how the image is computed, a name of ``QUALITIES``.
@@ -473,7 +541,7 @@ class MotionOptions(PictureOptions, total=False):
       reflection with it. Such an image is made of several, more of them
       the faster the cube moves, and takes as many times longer: 24 of
       them at the most in a file, 4 in a window, 2 when it shows a
-      scenery, a halo or something seen through. An image in which
+      scenery, a halo, flat tones or something seen through. An image in which
       nothing moves costs nothing more. A GIF, which knows no half
       transparency, cuts the blur off along the outline of the cube,
       unless it stands on a scenery.

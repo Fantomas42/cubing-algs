@@ -27,6 +27,9 @@ CORE_COLOR: tuple[float, float, float] = (0.18, 0.62, 0.62)
 CLASSIC = 'classic'
 STUDIO = 'studio'
 
+# What a drawing makes of either: flat tones, no light being computed.
+FLAT = 'flat'
+
 
 def lerp(start: float, end: float, share: float) -> float:
     """
@@ -215,6 +218,17 @@ class Look:
 
         """
         return self.shading == STUDIO
+
+    @property
+    def is_flat(self) -> bool:
+        """
+        Tell whether the cube is painted in flat tones, for a drawing.
+
+        Returns:
+            True for the look a drawing turns the one asked for into.
+
+        """
+        return self.shading == FLAT
 
     def blended(self, other: 'Look', share: float) -> 'Look':
         """

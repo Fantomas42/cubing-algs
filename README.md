@@ -986,6 +986,18 @@ cube.render(shape='balls')
 cube.render(shape='twisted', material='metal', scenery='day')
 ```
 
+A `drawing` finishes the picture in a graphic style. `comic` is made of flat
+tones, dots and ink, `blueprint` keeps nothing but the edges of the pieces, on
+squared paper, `riso` prints the picture with three inks, and `pixel` is a
+sprite. They take every material, shape and scenery, and the background stays
+transparent without a scenery:
+
+```python
+cube.render(drawing='comic')
+cube.render(drawing='blueprint', material='glass')    # Its hidden edges too
+algo.animate('sprite.gif', drawing='pixel')
+```
+
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for
 `.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
 

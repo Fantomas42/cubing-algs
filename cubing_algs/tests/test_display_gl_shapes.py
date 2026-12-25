@@ -71,20 +71,18 @@ OLL = f'{ "1" * 9 }{ SIDES }{ "0" * 9 }{ SIDES }'
 F2L = OLL.translate(str.maketrans('01', '10'))
 
 
-def places(scene: Scene, orientation: Quat) -> list[Vec3]:
+def places(scene: Scene) -> list[Vec3]:
     """
     Locate every vertex of a cube, as the vertex shader does.
 
     Args:
         scene: The cube.
-        orientation: How it is held.
 
     Returns:
-        Where each stands in the world.
+        Where each stands, before the cube is held in any way.
 
     """
     shape = scene.geometry.shape
-    world = orientation.to_matrix()
     # A mesh repeats a corner once per triangle meeting there
     points = {
         tuple(vertex.position): vertex.position
@@ -92,13 +90,13 @@ def places(scene: Scene, orientation: Quat) -> list[Vec3]:
     }.values()
 
     return [
-        world.transform_point(twisted(
+        twisted(
             instance.model.transform_point(
                 pressed(instance.cubie.center + point, shape)
                 - instance.cubie.center,
             ),
             shape,
-        ))
+        )
         for instance in scene.instances
         for point in points
     ]
@@ -226,7 +224,7 @@ class TestShapedGeometry(unittest.TestCase):
         """Test that no form is cut, nor drawn smaller for nothing."""
         for shape, size in product(FORMS, (1, 2, 3, 4)):
             scene = solved(size, replace(PLAIN, shape=shape))
-            farthest = max(point.length() for point in places(scene, UPRIGHT))
+            farthest = max(point.length() for point in places(scene))
 
             with self.subTest(shape=shape.name, size=size):
                 self.assertGreaterEqual(
@@ -251,17 +249,21 @@ class TestShapedGeometry(unittest.TestCase):
 
     def test_the_ground_touches_the_cube(self) -> None:
         """Test that no form sinks in its ground, nor floats over it."""
-        for shape, size, held in product(FORMS, (2, 3), HELD):
+        for shape, size in product(FORMS, (2, 3)):
             scene = solved(size, replace(PLAIN, shape=shape))
-            lowest = min(point.y for point in places(scene, held))
+            points = places(scene)
             # The outline runs straight between two pieces flown apart
             delta = 0.04 if shape.deformed and shape.spread else 0.02
 
-            with self.subTest(shape=shape.name, size=size, held=held):
-                self.assertAlmostEqual(
-                    Ground.under(scene, STUDIO_LOOK, held).height, lowest,
-                    delta=delta,
-                )
+            for held in HELD:
+                world = held.to_matrix()
+                lowest = min(world.transform_point(point).y for point in points)
+
+                with self.subTest(shape=shape.name, size=size, held=held):
+                    self.assertAlmostEqual(
+                        Ground.under(scene, STUDIO_LOOK, held).height, lowest,
+                        delta=delta,
+                    )
 
 
 class TestShapedPicture(StudioTestCase):
@@ -284,20 +286,27 @@ class TestShapedPicture(StudioTestCase):
             context=self.context,
         )
 
-    def test_the_picture_is_where_it_was_computed(self) -> None:
-        """Test that the shader bends a cube as the camera is told."""
-        side = 128
+    def check_place(self, *, turned: bool) -> None:
+        """
+        Hold the outline of every form to where its vertices are.
 
-        for shape, turned in product(FORMS, (False, True)):
+        Args:
+            turned: Whether a layer is halfway through its turn.
+
+        """
+        side = 128
+        world = HELD[1].to_matrix()
+
+        for shape in FORMS:
             picture = replace(
                 PLAIN, shape=shape, image_size=side, orientation=HELD[1],
             )
             animation = Animation(VCube(), 'R', picture)
             scene = animation.advance(turned * animation.duration / 2)
             camera = picture.camera(scene.geometry.radius)
+            projected = camera.view_projection() @ world
             seen = [
-                camera.view_projection().transform_point(point)
-                for point in places(scene, HELD[1])
+                projected.transform_point(point) for point in places(scene)
             ]
             expected = [
                 (bound(axis) + 1.0) / 2.0 * side
@@ -309,12 +318,20 @@ class TestShapedPicture(StudioTestCase):
                 )
             ]
 
-            with self.subTest(shape=shape.name, turned=turned):
+            with self.subTest(shape=shape.name):
                 for drawn, place in zip(
                         box(self.picture(scene, picture), side), expected,
                         strict=True,
                 ):
                     self.assertAlmostEqual(drawn + 0.5, place, delta=1.5)
+
+    def test_the_picture_is_where_it_was_computed(self) -> None:
+        """Test that the shader bends a cube as the camera is told."""
+        self.check_place(turned=False)
+
+    def test_a_turn_is_where_it_was_computed(self) -> None:
+        """Test that a layer turning is bent the same way."""
+        self.check_place(turned=True)
 
     def test_nothing_is_cut(self) -> None:
         """Test that the border of an image is empty, layers turning."""
