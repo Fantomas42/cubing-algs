@@ -21,6 +21,8 @@ from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.shapes import pillow_bounds
+from cubing_algs.display.gl.trails import WAVES
+from cubing_algs.display.gl.trails import Trails
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
@@ -36,6 +38,10 @@ if TYPE_CHECKING:  # pragma: no cover
 # Terms of a look which are no uniform of a shader: what is built from
 # them, or nothing at all.
 UNLIT = frozenset({'shading', 'light_direction', 'samples'})
+
+# The side of the picture a thread of a ribbon is a pixel wide in, give or
+# take how close it is. It is the same share of any other.
+TRAIL_SIDE = 480
 
 # The same for a material.
 UNPAINTED = frozenset({'name', 'pattern', 'body', 'halo', 'lit', 'shadow'})
@@ -157,6 +163,35 @@ def shape_uniforms(geometry: CubeGeometry) -> dict[str, object]:
         'shape_twist': shape.twist,
         'shape_pillow': pillow_bounds(shape),
         'round_pieces': geometry.is_round,
+    }
+
+
+def trail_uniforms(
+        scene: Scene,
+        trails: Trails,
+        size: tuple[int, int],
+) -> dict[str, object]:
+    """
+    Read what the shaders are given of the ribbons around a cube.
+
+    Args:
+        scene: The cube.
+        trails: The ribbons.
+        size: Width and height of the picture, in pixels.
+
+    Returns:
+        The value of every uniform.
+
+    """
+    course = trails.course
+
+    return {
+        'draw_size': size,
+        'trail_apart': scene.apart if scene.instances else 0.0,
+        'trail_inset': (course.inset, course.step),
+        'trail_swell': (course.base, course.sine, course.cosine),
+        'trail_waves': (WAVES, trails.strength),
+        'trail_width': min(size) / TRAIL_SIDE,
     }
 
 

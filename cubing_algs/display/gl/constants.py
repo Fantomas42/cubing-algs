@@ -227,6 +227,12 @@ LIGHT_GAP = 0.14
 # this share, the border of the image cuts light one can see.
 HALO_FILL = 0.84
 
+# The same when trails run around it.
+TRAIL_FILL = 0.76
+
+# The same for trails alone, measured on the cube which is not drawn.
+FINGERPRINT_FILL = 0.76
+
 # How many times the arc between a face and the edge it rounds into is
 # cut. Its normals are interpolated, so this only decides how smooth the
 # silhouette is: at two, a chord misses its circle by a third of a pixel

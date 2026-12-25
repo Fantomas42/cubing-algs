@@ -5,7 +5,6 @@ import unittest
 from dataclasses import replace
 
 from cubing_algs.constants import FACE_ORDER
-from cubing_algs.display.gl.animation import Turn
 from cubing_algs.display.gl.animation import turned_scene
 from cubing_algs.display.gl.geometry import FACE_BASES
 from cubing_algs.display.gl.geometry import Cubie
@@ -35,6 +34,7 @@ from cubing_algs.display.gl.transforms import AXIS_Z
 from cubing_algs.display.gl.transforms import ORIGIN
 from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.gl.turns import Turn
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.mode import MODE_CONFIGS
 from cubing_algs.vcube import VCube

@@ -2,13 +2,16 @@
 import io
 import json
 import logging
+import tempfile
 import unittest
+import warnings
 from contextlib import redirect_stderr
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.cli import main
 from cubing_algs.display.gl.scene import build_scene
@@ -284,6 +287,66 @@ class ApplyCommandTestCase(CliTestCase):
             viewed.call_args.args[0].state,
             rendered.call_args.args[0].state,
         )
+
+
+class OverlayCommandTestCase(CliTestCase):
+    """Tests for an analysis painted from the command line."""
+
+    def test_no_mask_hides_an_overlay(self) -> None:
+        """What is painted is not dimmed by a mask nobody asked for."""
+        for command in (('apply', "R U R' U'"), ('case', 'OLL', '27')):
+            with TemporaryDirectory() as named, mock.patch.object(
+                    VCube, 'render', autospec=True, return_value=b'PNG',
+            ) as drawn:
+                self.run_cli(
+                    *command, '--overlay', 'mobility',
+                    '--render', str(Path(named) / 'x.png'),
+                )
+
+            with self.subTest(command=command[0]):
+                self.assertEqual(
+                    drawn.call_args.kwargs.get('overlay'), 'mobility',
+                )
+                self.assertFalse(drawn.call_args.kwargs.get('mask'))
+
+
+class FingerprintCommandTestCase(CliTestCase):
+    """Tests for the fingerprint subcommand."""
+
+    def test_the_image_is_written(self) -> None:
+        """The options are handed over, and the path is said."""
+        with tempfile.TemporaryDirectory() as named, mock.patch.object(
+                Algorithm, 'fingerprint', autospec=True, return_value=b'PNG',
+        ) as drawn:
+            path = Path(named) / 'sexy.png'
+            code, out, err = self.run_cli(
+                'fingerprint', "R U R' U'", '--out', str(path),
+                '--size', '4', '--orientation', 'DF', '--palette', 'pastel',
+            )
+            self.assertEqual(path.read_bytes(), b'PNG')
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out, f'Fingerprint: { path }\n')
+        self.assertEqual(drawn.call_args.args[1], 4)
+        self.assertEqual(
+            drawn.call_args.kwargs,
+            {'orientation': 'DF', 'palette': 'pastel'},
+        )
+
+    def test_a_cut_is_said(self) -> None:
+        """Curves left open are told of, on the error output."""
+        def cut(*_args: object, **_options: object) -> bytes:
+            warnings.warn('Fingerprint cut', stacklevel=1)
+            return b'PNG'
+
+        with tempfile.TemporaryDirectory() as named, mock.patch.object(
+                Algorithm, 'fingerprint', cut,
+        ):
+            code, _out, err = self.run_cli(
+                'fingerprint', 'R U', '--out', str(Path(named) / 'x.png'),
+            )
+
+        self.assertEqual((code, err), (0, 'Warning: Fingerprint cut\n'))
 
 
 class AnimateCommandTestCase(CliTestCase):

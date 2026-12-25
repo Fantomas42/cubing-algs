@@ -8,12 +8,16 @@ interactive window.
 Nothing here is imported when ``cubing_algs`` is loaded.
 """
 from cubing_algs.display.gl.api import animate
+from cubing_algs.display.gl.api import fingerprint
 from cubing_algs.display.gl.api import render
 from cubing_algs.display.gl.clock import MoveClock
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.film import timetable
+from cubing_algs.display.gl.overlay import Legend
+from cubing_algs.display.gl.overlay import legend
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
+from cubing_algs.display.gl.trails import closing_repetitions
 from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import orientation_basis
@@ -21,6 +25,7 @@ from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 
 __all__ = [
+    'Legend',
     'Look',
     'MoveClock',
     'OrientationTracker',
@@ -30,6 +35,9 @@ __all__ = [
     'Stage',
     'Viewer',
     'animate',
+    'closing_repetitions',
+    'fingerprint',
+    'legend',
     'orientation_basis',
     'render',
     'timetable',

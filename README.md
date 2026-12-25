@@ -998,6 +998,34 @@ cube.render(drawing='blueprint', material='glass')    # Its hidden edges too
 algo.animate('sprite.gif', drawing='pixel')
 ```
 
+An `overlay` paints what the moves did on the stickers: `mobility` counts how
+often each was carried, `impact` how far it ended from where it was, `cycles`
+tells apart the cycles its piece goes round in, and `ergonomics` adds up the
+effort of the moves that carried it. It reads the algorithm, or the history of a
+cube, and heats up as an animation plays. A mask asked for keeps the last word,
+`impact_mask=True` included, which an overlay turns off otherwise. `legend()`
+gives the scale:
+
+```python
+from cubing_algs.display.gl import legend
+
+algo.render(overlay='mobility')
+algo.animate('heat.webp', overlay='impact')
+
+scale = legend("R U R' U'", 'mobility')
+print(scale.title, scale.low, scale.high, scale.color(3))
+# Mobility 0.0 3.0 #ffd9d0
+```
+
+`trails` draws the way the stickers take through an algorithm around the cube,
+and `.fingerprint()` draws nothing else, repeating the algorithm until every
+sticker is back at its place, so that the curves close:
+
+```python
+cube.render(trails="R U R' U'")
+parse_moves("R U R' U'").fingerprint()    # PNG, six times the algorithm
+```
+
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for
 `.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
 
@@ -1146,6 +1174,11 @@ python -m cubing_algs animate "Rw U 3Rw' M2 x" --size 5 --out nxn.gif
 python -m cubing_algs case OLL 27 --animate oll27.gif   # the case being solved
 python -m cubing_algs animate "R U R' U'" --move-duration 0.6 --out slow.gif
 python -m cubing_algs animate "R U R' U'" --feel spring --shutter 0.5 --out spring.webp
+
+# Paint an analysis on the stickers, draw the way they take
+python -m cubing_algs apply "R U R' U'" --overlay mobility --render heat.png
+python -m cubing_algs apply "R U R' U'" --trails "R U R' U'" --render trails.png
+python -m cubing_algs fingerprint "R U R' U'" --out fingerprint.png
 
 # Open an interactive window
 python -m cubing_algs apply "R U R' U'" --mode=oll --view

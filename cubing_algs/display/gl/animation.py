@@ -10,11 +10,6 @@ own: ``advance()`` is handed the seconds gone by and gives back the
 scene to draw right now. Nothing blocks and nothing sleeps, so the very
 same animation plays in a window and in an offscreen encoder.
 
-Which cubies a move takes along is read from the move itself, no new
-table: ``Move.layers`` covers every notation there is, from ``R`` to
-``3-4Rw``, and the two cases it cannot tell apart on its own, the
-slices and the rotations, are named here.
-
 **A move carries a date, it starts on that date, and it lasts the gap
 separating it from the next one**, bounded by the beat and by a floor.
 A move with no date keeps the beat, so an ordinary algorithm plays
@@ -28,7 +23,7 @@ from collections import deque
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Sequence
 from dataclasses import replace
 from itertools import chain
 from itertools import islice
@@ -36,29 +31,32 @@ from operator import is_
 from typing import TYPE_CHECKING
 from typing import NamedTuple
 
-from cubing_algs.constants import INNER_MOVES
 from cubing_algs.display.feel import steepest
 from cubing_algs.display.gl.constants import FRAME_RATE
-from cubing_algs.display.gl.constants import HALF_TURN_FACTOR
 from cubing_algs.display.gl.constants import MILLISECONDS
 from cubing_algs.display.gl.constants import MINIMUM_MOVE_DURATION
 from cubing_algs.display.gl.constants import MOVE_DURATION
-from cubing_algs.display.gl.constants import MOVE_TURNS
 from cubing_algs.display.gl.constants import PAUSE_DURATION
-from cubing_algs.display.gl.constants import QUARTER_TURN
 from cubing_algs.display.gl.constants import clamp
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import Cubie
+from cubing_algs.display.gl.overlay import Gauge
+from cubing_algs.display.gl.overlay import read_history
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.scene import UNTURNED
 from cubing_algs.display.gl.scene import Anchor
+from cubing_algs.display.gl.scene import Color
 from cubing_algs.display.gl.scene import CubieInstance
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import Turning
 from cubing_algs.display.gl.scene import build_scene
+from cubing_algs.display.gl.scene import paint_scene
 from cubing_algs.display.gl.scene import resolve_display
-from cubing_algs.display.gl.transforms import Mat4
+from cubing_algs.display.gl.scene import shown_colors
+from cubing_algs.display.gl.trails import trace
+from cubing_algs.display.gl.turns import Turn
+from cubing_algs.display.gl.turns import build_turn
 from cubing_algs.display.options import DEFAULT_FEEL
 from cubing_algs.display.options import Feel
 from cubing_algs.move import Move
@@ -66,18 +64,6 @@ from cubing_algs.parsing import parse_moves
 
 if TYPE_CHECKING:  # pragma: no cover
     from cubing_algs.vcube import VCube
-
-# The three rotation matrices, indexed by the axis they turn around.
-ROTATION_BUILDERS = (Mat4.rotation_x, Mat4.rotation_y, Mat4.rotation_z)
-
-# Faces lying at the far end of their axis: their layers are counted
-# from there down, the other three straight up from the origin.
-FAR_FACES = frozenset({'R', 'U', 'F'})
-
-# The middle slices, which turn a single layer whatever the notation
-# says. Move.is_inner_move also answers True for a layered move such as
-# ``2R``, so the base move is what has to be looked at here.
-SLICE_MOVES = frozenset(INNER_MOVES)
 
 
 class Cue(NamedTuple):
@@ -102,82 +88,6 @@ class Cue(NamedTuple):
 
         """
         return self.start + self.duration
-
-
-@dataclass(frozen=True, slots=True)
-class Turn:
-    """
-    The rotation one move applies, and the cubies it takes along.
-
-    The angle is the whole turn, signed: a quarter turn one way or the
-    other, or a half turn. Where the move stands at a given moment is
-    a matter of progress, not of state.
-    """
-
-    axis: int
-    angle: float
-    coordinates: frozenset[int]
-
-    def carries(self, cubie: Cubie) -> bool:
-        """
-        Tell whether a cubie turns along with the move.
-
-        Args:
-            cubie: The cubie to look at.
-
-        Returns:
-            True when the cubie belongs to a layer the move turns.
-
-        """
-        return cubie[self.axis] in self.coordinates
-
-    def duration(self, base: float) -> float:
-        """
-        Tell how long the turn should be given to happen.
-
-        A half turn covers twice the angle of a quarter one, so the same
-        beat makes it go twice as fast. It gets a longer one instead,
-        read on the angle rather than on the notation: ``M2`` and ``z2``
-        are half turns as much as ``R2`` is.
-
-        Args:
-            base: How long a quarter turn lasts, in seconds.
-
-        Returns:
-            How long this turn lasts, in seconds.
-
-        """
-        if abs(self.angle) > QUARTER_TURN:
-            return base * HALF_TURN_FACTOR
-
-        return base
-
-    def matrix(self, progress: float) -> Mat4:
-        """
-        Build the rotation the turn has reached.
-
-        Args:
-            progress: How far the turn has gone, from 0 to 1.
-
-        Returns:
-            The rotation matrix, to be applied before the model matrix
-            of an instance: the cubie turns around the center of the
-            cube, not around itself.
-
-        """
-        return ROTATION_BUILDERS[self.axis](self.angle * progress)
-
-    @property
-    def quarters(self) -> int:
-        """
-        Count the quarter turns of the move, the way its axis goes.
-
-        Returns:
-            Their number, from 1 to 3, a turn the other way being three
-            of them.
-
-        """
-        return round(self.angle / QUARTER_TURN) % 4
 
 
 def turned_anchors(
@@ -233,56 +143,6 @@ def turned_anchors(
     return moved
 
 
-def turn_coordinates(move: Move, size: int) -> frozenset[int]:
-    """
-    Pick the layers of the grid a move takes along.
-
-    Args:
-        move: The move to animate.
-        size: Size of the cube.
-
-    Returns:
-        The indices, along the axis of the move, of the layers it turns.
-
-    """
-    if move.is_rotation_move:
-        return frozenset(range(size))
-
-    if move.base_move in SLICE_MOVES:
-        return frozenset({size // 2})
-
-    if move.base_move in FAR_FACES:
-        return frozenset(size - 1 - layer for layer in move.layers)
-
-    return frozenset(move.layers)
-
-
-def build_turn(move: Move, size: int) -> Turn | None:
-    """
-    Read the rotation a move applies to a cube of a given size.
-
-    Args:
-        move: The move to animate.
-        size: Size of the cube.
-
-    Returns:
-        The turn of the move, or None when it turns nothing at all, as
-        a pause does.
-
-    """
-    quarters = move.quarter_turns
-    if not quarters:
-        return None
-
-    axis, direction = MOVE_TURNS[move.base_move]
-
-    return Turn(
-        axis=axis,
-        angle=direction * quarters * QUARTER_TURN,
-        coordinates=turn_coordinates(move, size),
-    )
-
-
 def turned_scene(scene: Scene, turn: Turn, progress: float) -> Scene:
     """
     Build the scene a turn has reached, part way through a move.
@@ -327,7 +187,69 @@ def turned_scene(scene: Scene, turn: Turn, progress: float) -> Scene:
         angle=turn.angle * progress,
     )
 
-    return Scene(scene.geometry, placed, scene.plastic, turning, scene.time)
+    return Scene(
+        scene.geometry, placed, scene.plastic, turning, scene.time,
+        scene.trails,
+    )
+
+
+def mixed(
+        colors: tuple[Color, ...],
+        reached: tuple[Color, ...],
+        share: float,
+) -> tuple[Color, ...]:
+    """
+    Take the colors of a piece some of the way to others.
+
+    Args:
+        colors: The six colors it leaves.
+        reached: The ones it goes to.
+        share: How far, from 0 to 1.
+
+    Returns:
+        The colors in between, or the very ones it leaves when nothing
+        changes.
+
+    """
+    if colors == reached:
+        return colors
+
+    return tuple([
+        (
+            red + (red_to - red) * share,
+            green + (green_to - green) * share,
+            blue + (blue_to - blue) * share,
+        )
+        for (red, green, blue), (red_to, green_to, blue_to) in zip(
+            colors, reached, strict=True,
+        )
+    ])
+
+
+def faded_scene(
+        scene: Scene,
+        reached: Sequence[tuple[Color, ...]],
+        share: float,
+) -> Scene:
+    """
+    Take the colors of a whole cube some of the way to others.
+
+    Args:
+        scene: The cube.
+        reached: The colors each of its pieces goes to.
+        share: How far, from 0 to 1.
+
+    Returns:
+        The same cube, the pieces keeping their colors left untouched.
+
+    """
+    return replace(scene, instances=tuple([
+        instance if (
+            colors := mixed(instance.colors, goal, share)
+        ) is instance.colors
+        else replace(instance, colors=colors)
+        for instance, goal in zip(scene.instances, reached, strict=True)
+    ]))
 
 
 class Animation:
@@ -414,20 +336,43 @@ class Animation:
         self.anchors: dict[Cubie, Anchor] = dict.fromkeys(
             self.geometry.cubies, UNTURNED,
         )
+        # What an overlay paints now, once the move under way has landed,
+        # and whether it knows of every move that is waiting
+        self.gauge = (
+            Gauge(presentation.overlay, self.cube.size)
+            if presentation.overlay.measure else None
+        )
+        self.ahead = self.gauge
+        self.reached: tuple[tuple[Color, ...], ...] = ()
+        self.surprised = False
+
+        self.trails = trace(
+            presentation.trails,
+            shown_colors(self.cube, presentation.colors, self.mask),
+            self.cube.size,
+        ) if presentation.trails else None
+
         self.resting = self.build_scene()
 
         self.extend(moves)
         self.load()
 
-    def build_scene(self) -> Scene:
+    def build_scene(self, painted: Sequence[Color] = ()) -> Scene:
         """
         Build the scene of the cube as it stands right now.
+
+        Args:
+            painted: The colors of an overlay. What it now measures when
+                left out.
 
         Returns:
             The scene of the current state of the cube, its patterns
             where the moves have taken them.
 
         """
+        if self.gauge is not None and not painted:
+            painted = self.gauge.paint()
+
         scene = build_scene(
             self.cube,
             self.presentation.colors,
@@ -435,10 +380,32 @@ class Animation:
             mask=self.mask,
         )
 
+        if painted:
+            scene = paint_scene(scene, self.cube, self.mask, painted)
+
+        if self.trails is not None:
+            scene = replace(scene, trails=self.trails)
+
         if not self.presentation.material.pattern:
             return scene
 
         return scene.anchored(self.anchors)
+
+    def resume(self) -> None:
+        """
+        Have an overlay go on from the history of the cube.
+
+        It otherwise tells of the moves the animation plays, and of those
+        alone. To be called before any is.
+        """
+        if self.gauge is None:
+            return
+
+        self.gauge = self.ahead = Gauge(
+            self.presentation.overlay, self.cube.size,
+            read_history(self.cube),
+        )
+        self.resting = self.build_scene()
 
     @property
     def following(self) -> float | None:
@@ -498,6 +465,7 @@ class Animation:
                 date = base + (move.timed - anchor) / MILLISECONDS
 
             self.pending.append((move.untimed, date))
+            self.surprised = True
 
         if not waiting:
             self.revise()
@@ -598,6 +566,7 @@ class Animation:
             self.turn = turn
             self.elapsed = self.clock - start
             self.step = self.schedule(turn, date, self.following)
+            self.look_ahead(move)
 
             return
 
@@ -606,6 +575,34 @@ class Animation:
         self.turn = None
         self.elapsed = 0.0
         self.step = self.duration
+
+    def look_ahead(self, move: Move) -> None:
+        """
+        Work out the colors of an overlay once a move has landed.
+
+        They are what the pieces go to while it turns. A scale moved by
+        what was added to the queue is taken in here, with them, so that
+        nothing ever changes at once.
+
+        Args:
+            move: The move about to turn.
+
+        """
+        if self.gauge is None:
+            return
+
+        self.ahead = self.gauge.copy()
+        self.ahead.play(move)
+
+        if self.surprised:
+            self.ahead.foresee([waiting for waiting, _ in self.pending])
+            self.surprised = False
+
+        self.reached = tuple([
+            instance.colors for instance in self.build_scene(
+                self.ahead.paint(self.gauge.tracker.standing),
+            ).instances
+        ])
 
     def cues(self) -> Iterator[Cue]:
         """
@@ -710,6 +707,11 @@ class Animation:
 
             # A layer waiting where it is going is the very same picture
             if self.turned is None or self.turned[0] != progress:
+                if self.gauge is not None:
+                    scene = faded_scene(
+                        scene, self.reached, clamp(progress),
+                    )
+
                 self.turned = (
                     progress, turned_scene(scene, self.turn, progress),
                 )
@@ -741,6 +743,7 @@ class Animation:
                 self.anchors, self.turn, self.cube.size,
             )
 
+        self.gauge = self.ahead
         self.resting = self.build_scene()
         self.load()
 

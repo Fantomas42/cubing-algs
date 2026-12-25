@@ -64,6 +64,7 @@ from cubing_algs.display.gl.film import Operator
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.metrics import Monitor
 from cubing_algs.display.gl.metrics import RenderProfile
+from cubing_algs.display.gl.overlay import Legend
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.pipeline import is_staged
@@ -108,6 +109,7 @@ from cubing_algs.transform.timing import untime_moves
 if TYPE_CHECKING:  # pragma: no cover
     import moderngl
 
+    from cubing_algs.algorithm import Algorithm
     from cubing_algs.vcube import VCube
 
 # Letters turning a face of the cube, and the ones turning a middle
@@ -382,12 +384,13 @@ class Viewer:
     before it was opened.
 
     ``lighting``, ``material``, ``shape``, ``scenery``, ``drawing``,
-    ``overlay``, ``quality``, ``feel``, ``shutter`` and ``speed`` are the
-    options of ``WindowOptions``, by name or by value, and ``camera_mode``
-    is its ``camera``, ``steered`` telling that the mouse took it from the
-    director. ``moments`` is what the last frame is made of when the
-    shutter saw something move. A ``lighting`` given wins over ``look``.
-    What they resolve to is held in ``presentation`` and ``playback``.
+    ``overlay``, ``quality``, ``trails``, ``feel``, ``shutter`` and
+    ``speed`` are the options of ``WindowOptions``, by name or by value,
+    and ``camera_mode`` is its ``camera``, ``steered`` telling that the
+    mouse took it from the director. ``moments`` is what the last frame
+    is made of when the shutter saw something move. A ``lighting`` given
+    wins over ``look``. What they resolve to is held in ``presentation``
+    and ``playback``.
 
     ``debug`` turns the performance monitoring on: what a frame costs is
     always measured on the processor, two clock readings being nothing
@@ -415,6 +418,7 @@ class Viewer:
     drawing: str | Drawing = DEFAULT_DRAWING
     overlay: str | Overlay = DEFAULT_OVERLAY
     quality: str = DEFAULT_QUALITY
+    trails: 'str | Algorithm' = ''
     feel: str | Feel = DEFAULT_FEEL
     camera_mode: str = DEFAULT_CAMERA
     shutter: float = 0.0
@@ -559,6 +563,20 @@ class Viewer:
         return self.presentation.shape.spread or EXPLODE_SPREAD
 
     @property
+    def legend(self) -> Legend | None:
+        """
+        Tell what the colors of the overlay now stand for.
+
+        Returns:
+            The ramp and its bounds, which follow the moves as they come,
+            or nothing without an overlay.
+
+        """
+        gauge = self.animation.gauge
+
+        return gauge.legend if gauge is not None else None
+
+    @property
     def framing_fov(self) -> float:
         """
         Tell the field of view holding the whole cube, before any zoom.
@@ -595,6 +613,7 @@ class Viewer:
             duration=self.duration,
             feel=self.playback.feel,
         )
+        self.animation.resume()
 
         self.moments = ()
         self.hold(self.animation.cube)
@@ -1078,6 +1097,7 @@ class Viewer:
             draw_calls=int(self.show_axes) + draw_calls(
                 self.look, self.presentation.material,
                 self.presentation.scenery, self.presentation.drawing,
+                trails=self.scene.trails is not None,
             ),
             context=f'{ info["renderer"] } - { info["version"] }',
         )

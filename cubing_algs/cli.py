@@ -8,6 +8,7 @@ Exposes the most common library operations as subcommands of
 - ``metrics``: compute algorithm metrics (HTM, QTM, STM, ...)
 - ``apply``: apply an algorithm on a virtual cube and display it
 - ``animate``: write an algorithm playing on a cube as a WebP or a GIF
+- ``fingerprint``: draw the way the stickers take through an algorithm
 - ``transform``: apply named transforms to an algorithm
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
 - ``cases``: list case collections or the cases of a collection
@@ -22,6 +23,7 @@ import argparse
 import json
 import logging
 import sys
+import warnings
 from collections.abc import Callable
 from collections.abc import Sequence
 from pathlib import Path
@@ -38,6 +40,7 @@ from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
@@ -380,6 +383,38 @@ def run_animate(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_fingerprint(args: argparse.Namespace) -> int:
+    """
+    Draw the trails of an algorithm repeated until they close, as a PNG.
+
+    What was cut for being too long is said on the error output.
+
+    Returns:
+        Process exit code.
+
+    """
+    algo = parse_moves(args.moves, trust_input=False)
+
+    options = given_options(args, FingerprintOptions)
+
+    if orientation := getattr(args, 'orientation', ''):
+        options['orientation'] = orientation
+
+    with warnings.catch_warnings(record=True) as cuts:
+        warnings.simplefilter('always', UserWarning)
+        image = algo.fingerprint(args.size, **options)
+
+    path = Path(args.out)
+    path.write_bytes(image)
+
+    for cut in cuts:
+        sys.stderr.write(f'Warning: { cut.message }\n')
+
+    output(f'Fingerprint: { path }')
+
+    return 0
+
+
 def run_transform(args: argparse.Namespace) -> int:
     """
     Apply a chain of named transforms to an algorithm.
@@ -717,6 +752,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_cube_arguments(animate_parser)
     animate_parser.set_defaults(handler=run_animate)
+
+    fingerprint_parser = subparsers.add_parser(
+        'fingerprint',
+        help='Draw the way the stickers take until they are all back',
+        parents=[options_parser(FingerprintOptions)],
+    )
+    fingerprint_parser.add_argument('moves', help='Algorithm to draw')
+    fingerprint_parser.add_argument(
+        '--out',
+        required=True,
+        metavar='PATH',
+        help='Where the PNG is written',
+    )
+    add_size_argument(fingerprint_parser)
+    fingerprint_parser.set_defaults(handler=run_fingerprint)
 
     transform_parser = subparsers.add_parser(
         'transform',

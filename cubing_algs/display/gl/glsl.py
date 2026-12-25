@@ -31,6 +31,9 @@ edges are found by ``ink`` in what ``trace`` tells of the pieces, and one
 program per style, ``comic``, ``blueprint``, ``riso`` and ``pixel``, then
 finishes the picture.
 
+``trail`` draws the ribbons an algorithm leaves, on their own, and
+``lay-trails`` lays them over the finished picture.
+
 The look is entirely driven by uniforms, so that two variants can be
 compared within a single run: every one of them comes from a ``Look``,
 a ``Material`` or a ``Scene``.
@@ -175,6 +178,8 @@ PROGRAMS: dict[str, Shaders] = {
     'blueprint': Shaders(('screen.vert',), ('drawing', 'blueprint.frag')),
     'riso': Shaders(('screen.vert',), ('drawing', 'riso.frag')),
     'pixel': Shaders(('screen.vert',), ('drawing', 'pixel.frag')),
+    'trail': Shaders(('shape', 'trail.vert'), ('trail.frag',)),
+    'lay-trails': Shaders(('screen.vert',), ('lay_trails.frag',)),
 }
 
 

@@ -12,7 +12,8 @@ standing on a ground, spilling a halo or seen through is drawn in steps:
 3. what is bright of it is blurred twice, for a halo;
 4. the ground is laid under all that, and the whole of it lands.
 
-A drawing is finished from there by ``draw()``, once every moment is in.
+A drawing is finished from there by ``draw()``, once every moment is in,
+and the trails of an algorithm are laid over that by ``lay_trails()``.
 
 The ground being laid under a cube already drawn, it cannot hide any of
 it, wherever the camera goes.
@@ -97,6 +98,21 @@ UNITS = {
     'pieces': 5,
 }
 
+# Draw calls the trails take: the depth of the cube and of its core, the
+# ribbons, twice when they are seen through it, the two passes of their
+# glow and what lays them.
+TRAIL_DRAW_CALLS = {SOLID: 6, GLASS: 7, LIGHT: 7}
+
+# The samples the edge of a cube hides a ribbon with. More of them take
+# twice as long and show no better, the threads being smoothed on their own.
+TRAIL_SAMPLES = 2
+
+# The glow of a ribbon, as the ones of ``HALOS``.
+GLOW = (256, 2.67)
+
+# Where the pass laying the trails reads what it is given.
+TRAIL_UNITS = {'picture': 0, 'ribbons': 1, 'glow': 2}
+
 # The same for the pass finishing a drawing, and what finds its edges.
 INK_UNITS = {'picture': 0, 'inks': 1}
 TRACES = {'traces': 0}
@@ -126,6 +142,8 @@ def draw_calls(
         material: Material,
         scenery: Scenery,
         drawing: Drawing = DEFAULT_DRAWING,
+        *,
+        trails: bool = False,
 ) -> int:
     """
     Count the draw calls a picture takes, its axes left out.
@@ -138,6 +156,7 @@ def draw_calls(
         material: What its pieces are made of.
         scenery: What it stands on.
         drawing: The style it is drawn in.
+        trails: Whether an algorithm leaves its trails around it.
 
     Returns:
         How many there are.
@@ -160,6 +179,9 @@ def draw_calls(
 
     if material.halo:
         calls += HALO_DRAW_CALLS
+
+    if trails:
+        calls += TRAIL_DRAW_CALLS[material.body]
 
     return calls
 
@@ -274,7 +296,7 @@ def expose(
     dark. A single moment is ``paint()`` and nothing else.
 
     A drawing is finished once all of them are in: ink and dots are laid
-    on the paper, and move with nothing.
+    on the paper, and move with nothing. So are trails, over all of it.
 
     Args:
         pipeline: The passes, and what they are kept in.
@@ -286,10 +308,104 @@ def expose(
         axes: What draws the axes of the cube, when they are shown.
 
     """
+    if shots[0].scene.trails is not None:
+        lay_trails(pipeline, renderer, shots, straight=straight, axes=axes)
+    else:
+        finish(pipeline, renderer, shots, straight=straight, axes=axes)
+
+
+def finish(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shots: Sequence[Shot],
+        *,
+        straight: bool,
+        axes: 'AxesRenderer | None',
+) -> None:
+    """
+    Make a picture of several moments, whatever its style.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube.
+        shots: The moments, in order.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube, when they are shown.
+
+    """
     if shots[0].drawing.finish:
         draw(pipeline, renderer, shots, straight=straight, axes=axes)
     else:
         take(pipeline, renderer, shots, straight=straight, axes=axes)
+
+
+def lay_trails(
+        pipeline: Pipeline,
+        renderer: 'Renderer',
+        shots: Sequence[Shot],
+        *,
+        straight: bool,
+        axes: 'AxesRenderer | None',
+) -> None:
+    """
+    Make a picture of several moments, and lay its trails over it.
+
+    They are drawn on their own, hidden by the cube of each moment, so
+    that no style, no ground and no halo changes anything to them.
+
+    Args:
+        pipeline: The passes, and what they are kept in.
+        renderer: What draws the cube and its trails.
+        shots: The moments, in order.
+        straight: Whether the framebuffer is empty, and read back as an
+            image.
+        axes: What draws the axes of the cube, when they are shown.
+
+    """
+    first = shots[0]
+    context = pipeline.context
+    landing = context.fbo
+    viewport = context.viewport
+    size = (viewport[2], viewport[3])
+    beneath = pipeline.aside('beneath', size, min(
+        pipeline.limit, Pipeline.landing_samples(
+            first.look, first.material, first.scenery, first.drawing,
+        ),
+    ))
+    ribbons = pipeline.aside('ribbons', size, TRAIL_SAMPLES)
+
+    try:
+        beneath.use()
+        finish(pipeline, renderer, shots, straight=False, axes=axes)
+        beneath.resolve()
+
+        ribbons.use()
+
+        for shot in shots:
+            renderer.draw_trails(
+                shot.scene, Framing.of(shot.camera, shot.orientation),
+                blank_material(shot.material, shot.drawing), size,
+                1.0 / len(shots),
+            )
+
+        ribbons.resolve()
+        ribbons.texture.build_mipmaps()
+        blur(pipeline, ribbons, 'glow', *GLOW).texture.use(
+            TRAIL_UNITS['glow'],
+        )
+    finally:
+        landing.use()
+        context.viewport = viewport
+
+    beneath.texture.use(TRAIL_UNITS['picture'])
+    ribbons.texture.use(TRAIL_UNITS['ribbons'])
+    pipeline.cover(
+        'lay-trails', TRAIL_UNITS | {
+            'straight': straight, 'opaque': bool(first.scenery.ground),
+        },
+        over=not straight,
+    )
 
 
 def draw(
@@ -526,7 +642,7 @@ def draw_ground(
         'ground_color': ground_color(shot.scenery),
         # What lets the light through is reflected as faintly
         'ground_shine': shot.scenery.shine * (material.shadow or 1.0),
-        'ground_shadow': material.shadow,
+        'ground_shadow': 0.0 if scene.hidden else material.shadow,
         'ground_spill': SPILL * material.halo,
         'shadow_projection': ground.shadow.values,
         'shadow_reach': ground.reach,

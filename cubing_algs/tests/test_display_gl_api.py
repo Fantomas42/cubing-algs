@@ -39,7 +39,9 @@ from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:
-    from cubing_algs.display.options import WindowOptions
+    from cubing_algs.display.options import OVERLAYS
+from cubing_algs.display.options import OVERLAYS
+from cubing_algs.display.options import WindowOptions
 
 SEXY = "R U R' U'"
 
@@ -240,6 +242,35 @@ class BackendHandOverTestCase(unittest.TestCase):
         self.assertEqual(
             presentation, Presentation(mask=mask, **self.options),
         )
+
+    def test_an_overlay_leaves_the_impact_mask_out(self) -> None:
+        """The impact mask hides no analysis, unless it is asked for."""
+        algo = parse_moves(SEXY)
+        _cube, impact = algo.get_cube_and_impact_mask(size=3)
+
+        for overlay, asked, expected in (
+                ('mobility', None, ''),
+                (OVERLAYS['mobility'], None, ''),
+                ('mobility', False, ''),
+                ('mobility', True, impact),
+                ('none', None, impact),
+                (OVERLAYS['none'], None, impact),
+                ('none', False, ''),
+        ):
+            with self.subTest(overlay=overlay, impact_mask=asked):
+                algo.render(overlay=overlay, impact_mask=asked)
+                self.assertEqual(self.render.call_args.args[1].mask, expected)
+
+                with mock.patch.object(Viewer, 'run', autospec=True) as run:
+                    algo.view(overlay=overlay, impact_mask=asked)
+
+                self.assertEqual(viewer_of(run).mask, expected)
+
+        algo.render(overlay='mobility')
+        self.assertEqual(self.render.call_args.args[1].mask, '')
+
+        algo.render(overlay='mobility', mask='1' * 54)
+        self.assertEqual(self.render.call_args.args[1].mask, '1' * 54)
 
     def test_algorithm_animate(self) -> None:
         """An algorithm plays on a solved cube, masked on demand only."""

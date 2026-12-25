@@ -18,6 +18,7 @@ Pure Python, no external dependency, and nothing of the GPU backend.
 """
 import inspect
 import math
+import re
 from collections.abc import Callable
 from collections.abc import Collection
 from collections.abc import Mapping
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
 from difflib import get_close_matches
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import TypedDict
 
@@ -41,6 +43,13 @@ from cubing_algs.display.look import Look
 from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.display.rotation import rotation_argument
 from cubing_algs.exceptions import UnknownOptionError
+
+if TYPE_CHECKING:  # pragma: no cover
+    from cubing_algs.algorithm import Algorithm
+
+# The most moves whose trails are drawn: past that, a picture is so full
+# of light that nothing is read in it.
+TRAIL_LIMIT = 1000
 
 # What may be drawn in the mass of a material, nothing coming first. The
 # shader knows a pattern by its place here.
@@ -61,6 +70,30 @@ BODIES = (SOLID, GLASS, LIGHT)
 # the GPU backend each.
 PIXEL = 'pixel'
 FINISHES = ('', 'comic', 'blueprint', 'riso', PIXEL)
+
+# What may be measured of an algorithm on every facelet, nothing coming
+# first.
+MOBILITY = 'mobility'
+IMPACT = 'impact'
+CYCLES = 'cycles'
+ERGONOMICS = 'ergonomics'
+MEASURES = ('', MOBILITY, IMPACT, CYCLES, ERGONOMICS)
+
+# From nothing to the most there is, as a heat camera shows it.
+HEAT = (
+    '#1b2733', '#1f5673', '#2a9d8f', '#e9c46a', '#f4722b', '#ff3b30',
+    '#ffd9d0',
+)
+
+# Nothing, then hues as far apart as they come: a cycle is no more than
+# another, only another one.
+HUES = (
+    '#1b2733', '#ff3b30', '#ff9f1c', '#f7e04b', '#3fbf5f', '#22c3c9',
+    '#3d7bff', '#c65bff',
+)
+
+# A color of a ramp, as it is written.
+RAMP_COLOR = re.compile(r'#[0-9a-fA-F]{6}')
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,9 +309,44 @@ class Drawing:
 
 @dataclass(frozen=True, slots=True)
 class Overlay:
-    """The analysis painted on the stickers in place of their colors."""
+    """
+    The analysis painted on the stickers in place of their colors.
+
+    ``measure``, one of ``MEASURES``, is what is told of every facelet,
+    nothing leaving the colors alone. ``ramp`` is what it is painted
+    with: the first color for zero, the last one for the most there is,
+    and as many as wanted in between, evenly apart. ``title`` names the
+    measure and ``unit`` what it counts, for whoever writes a legend.
+    """
 
     name: str
+    measure: str = ''
+    ramp: tuple[str, ...] = HEAT
+    title: str = ''
+    unit: str = ''
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a measure nobody takes, and a ramp nobody can paint.
+
+        Raises:
+            UnknownOptionError: When there is no such measure.
+            ValueError: When the ramp is not made of two colors at least,
+                written ``#rrggbb``.
+
+        """
+        if self.measure not in MEASURES:
+            msg = unknown_name('measure', self.measure, MEASURES[1:])
+            raise UnknownOptionError(msg)
+
+        if len(self.ramp) < 2 or not all(
+                RAMP_COLOR.fullmatch(color) for color in self.ramp
+        ):
+            msg = (
+                'A ramp is two colors or more, written #rrggbb, '
+                f'got { self.ramp }'
+            )
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -375,7 +443,13 @@ DRAWINGS: dict[str, Drawing] = {
     'riso': Drawing('riso', 'riso', pitch=5 / 480),
     'pixel': Drawing('pixel', PIXEL, flat=True, pitch=1 / 72),
 }
-OVERLAYS: dict[str, Overlay] = {'none': Overlay('none')}
+OVERLAYS: dict[str, Overlay] = {
+    'none': Overlay('none'),
+    'mobility': Overlay('mobility', MOBILITY, HEAT, 'Mobility', 'moves'),
+    'impact': Overlay('impact', IMPACT, HEAT, 'Impact', 'facelets'),
+    'cycles': Overlay('cycles', CYCLES, HUES, 'Cycles', 'cycles'),
+    'ergonomics': Overlay('ergonomics', ERGONOMICS, HEAT, 'Effort'),
+}
 QUALITIES: dict[str, str] = {'realtime': 'realtime'}
 FEELS: dict[str, Feel] = {
     'smooth': Feel('smooth', ease),
@@ -464,9 +538,13 @@ class CubeOptions(TypedDict, total=False):
     shape: str | Shape
 
 
-class PictureOptions(CubeOptions, total=False):
+class FingerprintOptions(CubeOptions, total=False):
     """
-    What a picture of the cube looks like, on top of ``CubeOptions``.
+    What a picture looks like, on top of ``CubeOptions``.
+
+    They are the options of every image. A fingerprint takes them all,
+    but shows no cube: what is only seen on one - its material, its
+    overlay - changes nothing there.
 
     - ``image_size``: width and height of the image in pixels, 512 by
       default. In a window, the side of a square one.
@@ -509,8 +587,29 @@ class PictureOptions(CubeOptions, total=False):
       pixels are shares of the image, the same at every size, and stay in
       place when the cube moves. A blurred image is blurred first, and
       drawn then. A drawing costs about twice a photo at most.
-    - ``overlay``: the analysis painted on the stickers, a name of
-      ``OVERLAYS`` or an ``Overlay``. ``none`` keeps their colors.
+    - ``overlay``: the analysis painted on the stickers in place of
+      their colors, a name of ``OVERLAYS`` or an ``Overlay``. ``none``
+      keeps them. ``mobility`` counts the moves which carried a sticker.
+      ``impact`` is how far it ended from where it started, in facelets
+      walked along the faces on a 3x3x3; on the other sizes, whether it
+      moved. ``cycles`` gives a color to each cycle of pieces trading
+      places, a piece turned on the spot being one. ``ergonomics`` adds
+      up how awkward the moves which carried it are for a right hand,
+      from 0 to 1 each.
+      What is described is the algorithm of an ``Algorithm`` and the
+      history of a ``VCube``, which has nothing to show without one:
+      every sticker is then at zero. An animation describes the moves it
+      plays, and those alone; a window goes on from the history. A
+      rotation of the whole cube counts for nothing, no piece being told
+      apart by it, so that a cube reads the same however it is held.
+      The colors go with their stickers, and change while a layer turns.
+      The scale ends on the highest value reached, over the whole of an
+      animation; in a window it follows the moves as they come.
+      The mask has the last word: only a facelet it plainly shows is
+      painted, a dimmed, masked, oriented or hidden one staying as it is.
+      It goes with every material, shape, scenery and drawing, but a
+      ``blueprint``, which has no color. It costs nothing to draw.
+      ``cubing_algs.display.gl.legend()`` gives the ramp and its bounds.
     - ``quality``: how the image is computed, a name of ``QUALITIES``.
       ``realtime`` takes milliseconds.
     """
@@ -523,6 +622,31 @@ class PictureOptions(CubeOptions, total=False):
     drawing: str | Drawing
     overlay: str | Overlay
     quality: str
+
+
+class PictureOptions(FingerprintOptions, total=False):
+    """
+    What a picture of the cube looks like.
+
+    On top of ``FingerprintOptions``, which has all of it but this:
+
+    - ``trails``: an algorithm, whose every move leaves the way the
+      stickers it carries would take, as ribbons of light of their colors
+      around the cube. It starts from the cube as it is drawn, or as an
+      animation or a window finds it, and is turned with it by
+      ``orientation``. The ribbons go behind the cube and through its
+      holes, show fainter through ``glass`` and plainly through a
+      ``hologram``, and follow the ``shape``. They are laid over the
+      finished image, whatever its ``drawing``, and have neither shadow
+      nor reflection in a ``scenery``. A facelet the mask hides leaves
+      none, a dimmed one a dim one. They stay still while an animation
+      plays. The cube is drawn smaller, to leave them some room. Past
+      ``TRAIL_LIMIT`` moves the rest is left out, and a ``UserWarning``
+      says so. A GIF, which knows no half transparency, only keeps them
+      whole on a scenery. ``Algorithm.fingerprint()`` draws them alone.
+    """
+
+    trails: 'str | Algorithm'
 
 
 class MotionOptions(PictureOptions, total=False):
@@ -689,6 +813,9 @@ OPTIONS: dict[str, Option] = {
     'drawing': Option('Graphic style of the image', DRAWINGS),
     'overlay': Option('Analysis painted on the stickers', OVERLAYS),
     'quality': Option('How the image is computed', QUALITIES),
+    'trails': Option(
+        'Algorithm whose moves leave trails of light', metavar='MOVES',
+    ),
     'feel': Option('How a layer turns', FEELS),
     'shutter': Option(
         'Share of the time between two images the shutter is open, 0 to 1',
@@ -863,5 +990,6 @@ def land_options(
         landing: resolve_option(name, value)
         for name, value in options.items()
         if (landing := RENAMED.get(name, name)) in fields
-        and value not in {'', None}
+        # An algorithm is a list, which no set can look for
+        and value is not None and value != ''  # ruff: ignore[compare-to-empty-string]
     }

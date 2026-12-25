@@ -30,9 +30,11 @@ from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
+from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
+from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
 # Side of the images of the matrix, in pixels.
@@ -47,7 +49,9 @@ PACE = 12.5
 type Options = dict[str, Any]
 
 # Values to try of the options no registry names, the default first.
-NUMBERS: dict[str, list[Any]] = {'shutter': [0.0, 0.5], 'speed': [1.0, 2.0]}
+NUMBERS: dict[str, list[Any]] = {
+    'shutter': [0.0, 0.5], 'speed': [1.0, 2.0], 'trails': ['', 'R U'],
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +106,17 @@ def draw_render(options: Options, _directory: Path) -> bytes:
 
     """
     return scrambled().render(**{'image_size': SMALL, **options})
+
+
+def draw_fingerprint(options: Options, _directory: Path) -> bytes:
+    """
+    Draw the trails of an algorithm alone.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    return parse_moves(MOVES).fingerprint(**{'image_size': SMALL, **options})
 
 
 def draw_animate(options: Options, directory: Path) -> bytes:
@@ -209,6 +224,22 @@ def draw_command_render(options: Options, directory: Path) -> bytes:
     return written(directory)
 
 
+def draw_command_fingerprint(options: Options, directory: Path) -> bytes:
+    """
+    Draw the trails of an algorithm from the command line.
+
+    Returns:
+        The bytes of the PNG.
+
+    """
+    run_command(
+        'fingerprint', MOVES, '--out', str(directory / 'moves.png'),
+        *arguments(options),
+    )
+
+    return written(directory)
+
+
 def draw_command_animate(options: Options, directory: Path) -> bytes:
     """
     Write an animation from the command line.
@@ -230,9 +261,13 @@ def draw_command_animate(options: Options, directory: Path) -> bytes:
 # be tried with everything.
 OUTPUTS: tuple[Output, ...] = (
     Output('render', PictureOptions, draw_render),
+    Output('fingerprint', FingerprintOptions, draw_fingerprint),
     Output('animate', AnimationOptions, draw_animate),
     Output('window', WindowOptions, draw_window),
     Output('command render', PictureOptions, draw_command_render),
+    Output(
+        'command fingerprint', FingerprintOptions, draw_command_fingerprint,
+    ),
     Output('command animate', AnimationOptions, draw_command_animate),
 )
 

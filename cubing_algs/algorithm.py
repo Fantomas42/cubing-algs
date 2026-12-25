@@ -38,6 +38,7 @@ from cubing_algs.structure import compute_structure
 if TYPE_CHECKING:
     from cubing_algs.display.options import AnimationOptions
     from cubing_algs.display.options import CubeOptions
+    from cubing_algs.display.options import FingerprintOptions
     from cubing_algs.display.options import PictureOptions
     from cubing_algs.display.options import WindowOptions
     from cubing_algs.vcube import VCube
@@ -589,7 +590,7 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
             size: int,
             options: 'CubeOptions',
             *,
-            impact_mask: bool,
+            impact_mask: bool | None,
     ) -> tuple['VCube', CubeDisplayMask]:
         """
         Apply this algorithm to a fresh cube, and settle its mask.
@@ -598,13 +599,25 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
             size: Size of the cube.
             options: The options of a 3D rendering, whose mask wins.
             impact_mask: Whether the facelets moved by the algorithm are
-                highlighted when the options carry no mask.
+                highlighted when the options carry no mask. None leaves
+                it to the options: they are, unless an overlay paints
+                the cube.
 
         Returns:
             The cube after the algorithm, and the mask to draw it with.
 
         """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.options import DEFAULT_OVERLAY
+        from cubing_algs.display.options import resolve_option
+        # ruff: enable[import-outside-top-level]
+
         mask = options.get('mask', '')
+
+        if impact_mask is None:
+            impact_mask = resolve_option(
+                'overlay', options.get('overlay', DEFAULT_OVERLAY),
+            ) == DEFAULT_OVERLAY
 
         cube, impact = self.get_cube_and_impact_mask(
             size=size, impact_mask=impact_mask and not mask,
@@ -723,7 +736,7 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
-            impact_mask: bool = True,
+            impact_mask: bool | None = None,
             **options: 'Unpack[PictureOptions]',
     ) -> bytes:
         """
@@ -739,7 +752,9 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         Args:
             size: Size of the cube (default 3).
             impact_mask: If True, highlight facelets moved by the
-                algorithm. A ``mask`` among the options replaces it.
+                algorithm. Left out, it is True unless an ``overlay`` is
+                asked for, which it would hide most of. A ``mask`` among
+                the options replaces it.
             options: The options of ``VCube.render()``, described in
                 ``cubing_algs.display.options.PictureOptions``.
 
@@ -757,7 +772,7 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
             self,
             size: int = DEFAULT_CUBE_SIZE,
             *,
-            impact_mask: bool = True,
+            impact_mask: bool | None = None,
             **options: 'Unpack[WindowOptions]',
     ) -> 'VCube':
         """
@@ -771,7 +786,9 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         Args:
             size: Size of the cube (default 3).
             impact_mask: If True, highlight facelets moved by the
-                algorithm. A ``mask`` among the options replaces it.
+                algorithm. Left out, it is True unless an ``overlay`` is
+                asked for, which it would hide most of. A ``mask`` among
+                the options replaces it.
             options: The options of ``VCube.view()``, described in
                 ``cubing_algs.display.options.WindowOptions``.
 
@@ -829,6 +846,57 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         )
 
         return VCube(size=size).animate(self, path, **options)
+
+    def fingerprint(
+            self,
+            size: int = DEFAULT_CUBE_SIZE,
+            **options: 'Unpack[FingerprintOptions]',
+    ) -> bytes:
+        """
+        Draw the way every sticker takes, until all are back home.
+
+        The algorithm is repeated until every facelet of the cube is at
+        its very place again, and the cube is left out: what remains is a
+        knot of light which is the one of this algorithm. The curves are
+        closed whatever the moves, slices, wide moves and rotations
+        included, which may take more repetitions than ``cycles`` says.
+
+        Past ``cubing_algs.display.options.TRAIL_LIMIT`` moves, a
+        thousand, the curves are left open and a ``UserWarning`` tells how
+        many repetitions are drawn and how many would close them.
+        ``cubing_algs.display.gl.closing_repetitions()`` tells it
+        beforehand.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            size: Size of the cube (default 3).
+            options: The picture to make, the options of ``render()``
+                but ``trails``: ``palette``, ``image_size``, ``rotation``,
+                ``scenery``... Each one is described in
+                ``cubing_algs.display.options.FingerprintOptions``. The
+                ones only seen on a cube change nothing.
+
+        Returns:
+            The bytes of a PNG image, its background left transparent.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import fingerprint
+        from cubing_algs.display.options import FingerprintOptions
+        from cubing_algs.display.options import check_options
+        from cubing_algs.vcube import VCube
+        # ruff: enable[import-outside-top-level]
+
+        check_options(FingerprintOptions, options)
+        self.validate_cube_size(size)
+
+        return fingerprint(
+            VCube(size=size).held(options),
+            self,
+            Presentation.from_options(options),
+        )
 
     def to_dict(self, size: int = DEFAULT_CUBE_SIZE) -> dict[str, Any]:
         """

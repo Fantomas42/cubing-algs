@@ -41,6 +41,7 @@ from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.palettes import hex_to_rgba
 
 if TYPE_CHECKING:  # pragma: no cover
+    from cubing_algs.display.gl.trails import Trails
     from cubing_algs.vcube import VCube
 
 # A color of the scene, as three channels running from 0 to 1.
@@ -71,6 +72,10 @@ PLASTIC_KEY = 'cube_color'
 # ways. The other four say a color, and only the SVG backend resolves
 # them.
 MASK_HIDDEN = '3'
+
+# The code of a facelet a mask has nothing to say of: the only one an
+# overlay paints, the mask having the last word.
+MASK_VISIBLE = '1'
 
 # Layout of an instance in the buffer, as moderngl reads it: model
 # matrix, then the six colors as two mat3, three colors per matrix, then
@@ -492,7 +497,9 @@ class Scene:
     one cubie, one state or one mask to the next.
 
     ``time`` is how long the cube has been there, in seconds, which only
-    a material changing by itself is drawn from.
+    a material changing by itself is drawn from. ``trails`` is what is
+    drawn around the cube, and ``hidden`` leaves that alone in the
+    picture, the core gone with the pieces.
     """
 
     geometry: CubeGeometry
@@ -500,6 +507,8 @@ class Scene:
     plastic: Color
     turning: Turning | None = None
     time: float = 0.0
+    trails: 'Trails | None' = None
+    hidden: bool = False
 
     # The very same cube with no piece in it, built once and handed
     # back as itself afterwards. A renderer skips the upload of a scene
@@ -759,6 +768,71 @@ def resolve_display(
         cube = cube.oriented_copy(orientation, full=True)
 
     return cube, mask or mode_mask
+
+
+def shown_colors(
+        cube: 'VCube',
+        palette_name: str = '',
+        mask: CubeDisplayMask = '',
+) -> list[Color | None]:
+    """
+    Tell the color every facelet of a cube is seen in.
+
+    Args:
+        cube: The cube, already turned the way its mode wants it shown.
+        palette_name: Name of the color palette. Empty for the default
+            one.
+        mask: Display mask, as ``resolve_display()`` gives it.
+
+    Returns:
+        A color per facelet, in the order of the state string, none for
+        the ones the mask hides.
+
+    """
+    display = ImageDisplay(cube, palette_name)
+    codes = display.map_mask(cube, mask)
+    colors = build_colors(display, cube.state, codes)
+
+    return [
+        None if pair[1] == MASK_HIDDEN else colors[pair]
+        for pair in zip(cube.state, codes, strict=True)
+    ]
+
+
+def paint_scene(
+        scene: Scene,
+        cube: 'VCube',
+        mask: CubeDisplayMask,
+        painted: Sequence[Color],
+) -> Scene:
+    """
+    Paint the facelets of a scene the colors of an overlay.
+
+    The mask has the last word: only the facelets it plainly shows are
+    painted.
+
+    Args:
+        scene: The scene of the cube, as ``build_scene()`` made it.
+        cube: The cube, already turned the way its mode wants it shown.
+        mask: Display mask, as ``resolve_display()`` gives it.
+        painted: The color of each facelet, by its place in the state
+            string.
+
+    Returns:
+        The same scene, in other colors.
+
+    """
+    codes = ImageDisplay(cube).map_mask(cube, mask)
+
+    return scene.mapped(lambda instance: replace(instance, colors=tuple(
+        color
+        if index is None or codes[index] != MASK_VISIBLE
+        else painted[index]
+        for index, color in zip(
+            cubie_facelets(instance.cubie, scene.size), instance.colors,
+            strict=True,
+        )
+    )))
 
 
 def build_scene(

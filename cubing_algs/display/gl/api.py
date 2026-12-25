@@ -6,9 +6,12 @@ in one place: build a scene, frame it, draw it, encode the result. The
 modules underneath stay free of any glue.
 """
 from collections.abc import Iterable
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from cubing_algs.display.gl.camera import OrbitCamera
+from cubing_algs.display.gl.constants import FINGERPRINT_FILL
 from cubing_algs.display.gl.encode import GIF
 from cubing_algs.display.gl.encode import WEBP
 from cubing_algs.display.gl.encode import animation_format
@@ -17,6 +20,8 @@ from cubing_algs.display.gl.encode import write_frames
 from cubing_algs.display.gl.encode import write_gif
 from cubing_algs.display.gl.encode import write_webp
 from cubing_algs.display.gl.film import Film
+from cubing_algs.display.gl.overlay import Gauge
+from cubing_algs.display.gl.overlay import read_history
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Playback
@@ -24,6 +29,11 @@ from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import render_film
 from cubing_algs.display.gl.renderer import render_scene
 from cubing_algs.display.gl.scene import build_scene
+from cubing_algs.display.gl.scene import paint_scene
+from cubing_algs.display.gl.scene import resolve_display
+from cubing_algs.display.gl.scene import shown_colors
+from cubing_algs.display.gl.trails import trace
+from cubing_algs.display.gl.trails import trace_closed
 from cubing_algs.move import Move
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -54,13 +64,30 @@ def render(
         The bytes of a PNG image, its background left transparent.
 
     """
+    # The colors of an overlay and the start of the trails are read on the
+    # cube as its mode holds it
+    cube, mask = resolve_display(
+        cube, presentation.palette,
+        mode=presentation.mode, mask=presentation.mask,
+    )
+    overlay = presentation.overlay
+
     scene = build_scene(
         cube,
         presentation.colors,
         presentation.geometry(cube.size),
-        mode=presentation.mode,
-        mask=presentation.mask,
+        mask=mask,
     )
+
+    if overlay.measure:
+        gauge = Gauge(overlay, cube.size, read_history(cube))
+        scene = paint_scene(scene, cube, mask, gauge.paint())
+
+    if presentation.trails:
+        scene = replace(scene, trails=trace(
+            presentation.trails,
+            shown_colors(cube, presentation.colors, mask), cube.size,
+        ))
 
     pixels = render_scene(
         scene,
@@ -69,6 +96,53 @@ def render(
     )
 
     return encode_png(pixels, presentation.size)
+
+
+def fingerprint(
+        cube: 'VCube',
+        moves: Iterable[Move | str] | Move | str,
+        presentation: Presentation = DEFAULT_PRESENTATION,
+) -> bytes:
+    """
+    Draw the trails of an algorithm alone, closed on themselves.
+
+    The algorithm is repeated until every facelet is back at its place,
+    ``closing_repetitions()`` telling how many times that is, and the way
+    each one took is drawn without the cube. When that takes more than
+    ``TRAIL_LIMIT`` moves, a ``UserWarning`` says how many times it was
+    repeated and how many were needed.
+
+    Args:
+        cube: The cube the trails start from, whose colors they take.
+        moves: The algorithm.
+        presentation: How the picture is made, as for ``render()``. What
+            is only seen on a cube changes nothing.
+
+    Returns:
+        The bytes of a PNG image, its background left transparent.
+
+    """
+    cube, mask = resolve_display(
+        cube, presentation.palette,
+        mode=presentation.mode, mask=presentation.mask,
+    )
+    trails = trace_closed(
+        moves, shown_colors(cube, presentation.colors, mask), cube.size,
+    )
+    geometry = presentation.geometry(cube.size)
+    scene = replace(
+        build_scene(cube, presentation.colors, geometry),
+        instances=(), trails=trails, hidden=True,
+    )
+    fill = min(presentation.fill, FINGERPRINT_FILL)
+    camera = OrbitCamera.from_rotation(
+        presentation.rotation, presentation.distance, geometry.radius,
+        fill=fill,
+    )
+
+    return encode_png(
+        render_scene(scene, camera, presentation), presentation.size,
+    )
 
 
 def animate(

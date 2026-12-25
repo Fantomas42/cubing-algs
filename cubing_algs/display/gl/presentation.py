@@ -36,6 +36,7 @@ from cubing_algs.display.gl.constants import LIGHT_GAP
 from cubing_algs.display.gl.constants import LOOP_LIMIT
 from cubing_algs.display.gl.constants import MOVE_DURATION
 from cubing_algs.display.gl.constants import RENDER_SIZE
+from cubing_algs.display.gl.constants import TRAIL_FILL
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import build_cube_geometry
@@ -55,13 +56,14 @@ from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Feel
+from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import Material
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import Overlay
-from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import Scenery
 from cubing_algs.display.options import Shape
 from cubing_algs.display.options import land_options
+from cubing_algs.parsing import parse_moves
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +73,8 @@ class Presentation:
 
     Every field has the default the library renders with, so that
     ``Presentation()`` is the plain picture and a variant is one
-    ``dataclasses.replace()`` away.
+    ``dataclasses.replace()`` away. ``trails`` is written as a string,
+    whatever the option was.
     """
 
     palette: str = ''
@@ -88,9 +91,10 @@ class Presentation:
     drawing: Drawing = DEFAULT_DRAWING
     overlay: Overlay = DEFAULT_OVERLAY
     quality: str = DEFAULT_QUALITY
+    trails: str = ''
 
     @classmethod
-    def from_options(cls, options: PictureOptions) -> Self:
+    def from_options(cls, options: FingerprintOptions) -> Self:
         """
         Describe the picture a set of options asks for.
 
@@ -113,6 +117,11 @@ class Presentation:
 
         # Zero is how the size of the library is asked for by name
         landed['image_size'] = landed.get('image_size') or RENDER_SIZE
+
+        if 'trails' in landed:
+            landed['trails'] = str(
+                parse_moves(landed['trails'], trust_input=False),
+            )
 
         return cls(**landed)
 
@@ -181,11 +190,14 @@ class Presentation:
         Tell how much of the picture the cube takes.
 
         Returns:
-            All it can, unless its scenery, its halo or the ink around
-            it needs some room.
+            All it can, unless its scenery, its halo, its trails or the
+            ink around it needs some room.
 
         """
         fill = min(self.scenery.fill, 1.0 - 2.0 * self.drawing.line)
+
+        if self.trails:
+            fill = min(fill, TRAIL_FILL)
 
         if self.material.halo and not self.drawing.blank:
             return min(fill, HALO_FILL)

@@ -18,10 +18,12 @@ from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_scene
+from cubing_algs.display.gl.scene import shown_colors
 from cubing_algs.display.gl.staging import Shot
 from cubing_algs.display.gl.staging import draw_calls
 from cubing_algs.display.gl.staging import expose
 from cubing_algs.display.gl.staging import paint
+from cubing_algs.display.gl.trails import trace
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
@@ -530,9 +532,12 @@ class TestDrawCalls(StudioTestCase):
         scene = build_scene(VCube(), '', geometry)
         camera = DAY.camera(geometry.radius)
 
-        for look, material, scenery, drawing in product(
+        trails = trace('R', shown_colors(VCube()))
+
+        for look, material, scenery, drawing, ribbons in product(
                 (STUDIO_LOOK, CLASSIC_LOOK), MATERIALS.values(),
                 (SCENERIES['none'], SCENERIES['day']), DRAWINGS.values(),
+                (None, trails),
         ):
             target.use()
 
@@ -541,17 +546,21 @@ class TestDrawCalls(StudioTestCase):
                     side_effect=drawn.render,
             ) as made:
                 expose(pipeline, renderer, [Shot(
-                    scene, camera, look,
+                    replace(scene, trails=ribbons), camera, look,
                     material=material, scenery=scenery, drawing=drawing,
                 )])
 
             with self.subTest(
                     look=look.shading, material=material.name,
                     scenery=scenery.name, drawing=drawing.name,
+                    trails=bool(ribbons),
             ):
                 self.assertEqual(
                     made.call_count,
-                    draw_calls(look, material, scenery, drawing),
+                    draw_calls(
+                        look, material, scenery, drawing,
+                        trails=bool(ribbons),
+                    ),
                 )
 
 

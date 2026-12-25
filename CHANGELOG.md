@@ -43,6 +43,8 @@ is described in [RELEASING.md](RELEASING.md).
   `.webp`, `.gif`, or `.png` for a numbered file per frame. Any other
   one raises `UnknownOptionError` before anything is drawn, where a GIF
   was written whatever the path said. Without any, a GIF still is.
+- `Turn`, `build_turn` and `turn_coordinates` moved from
+  `cubing_algs.display.gl.animation` to `cubing_algs.display.gl.turns`.
 - `ease` moved from `cubing_algs.display.gl.animation` to
   `cubing_algs.display.feel`; `gif_image`, `gif_delays` and
   `check_gif_frame_rate` of `display.gl.encode` became `drawn_image`,
@@ -62,8 +64,22 @@ is described in [RELEASING.md](RELEASING.md).
   `cubing_algs.display.options`, for every method and subcommand drawing
   a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
   for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-  `overlay` and `quality` have a single value each for now, the current
-  rendering.
+  `quality` has a single value for now, the current rendering.
+- `overlay` paints an analysis of the moves on the stickers: `mobility`
+  (how often each was carried), `impact` (how far it went), `cycles` (the
+  cycle its piece belongs to) or `ergonomics` (the effort of the moves
+  that carried it). It tells of the algorithm, or of the history of a
+  `VCube`, follows the pieces along an animation, and leaves alone what a
+  mask hides, dims or marks. With one, the `impact_mask` of
+  `Algorithm.render()` and `Algorithm.view()`, now `None` by default, is
+  off unless it is `True`; without any, it is on as before. `cubing_algs.display.gl.legend()` and
+  `Viewer.legend` give its title, its bounds and its colors.
+- `trails` draws the way the stickers take through an algorithm, given as
+  a string or an `Algorithm`, around the cube of every 3D output.
+- `Algorithm.fingerprint()`, and the subcommand `fingerprint`: the same
+  ribbons without the cube, the algorithm being repeated until every
+  sticker is back at its place. `display.gl.closing_repetitions()` counts
+  the times. Past 1000 moves both are cut, with a `UserWarning`.
 - `feel`: `magnetic`, `spring` and `robot` turn the layers some other way
   than `smooth`, in animations and windows. A `Feel` says its `curve`.
 - `shutter`, from 0 to 1, blurs what moves along its way, averaging

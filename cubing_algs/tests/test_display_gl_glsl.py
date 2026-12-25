@@ -16,10 +16,14 @@ from cubing_algs.display.gl.glsl import read_chunk
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.staging import INK_UNITS
 from cubing_algs.display.gl.staging import TRACES
+from cubing_algs.display.gl.staging import TRAIL_UNITS
 from cubing_algs.display.gl.staging import UNITS
+from cubing_algs.display.gl.trails import FREE_COURSE
+from cubing_algs.display.gl.trails import Trails
 from cubing_algs.display.gl.uniforms import look_uniforms
 from cubing_algs.display.gl.uniforms import material_uniforms
 from cubing_algs.display.gl.uniforms import scene_uniforms
+from cubing_algs.display.gl.uniforms import trail_uniforms
 from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.vcube import VCube
 
@@ -32,9 +36,10 @@ WRITTEN_ALONE = {
     'floor_height', 'floor_spread', 'ground_color', 'ground_shadow',
     'ground_shine', 'ground_spill', 'grounded', 'halo', 'lit', 'mapped',
     'mirroring', 'see_through', 'shadow_extent', 'shadow_projection',
-    'shadow_reach', 'share', 'shining', 'straight', 'veil',
+    'opaque', 'shadow_reach', 'share', 'shining', 'straight', 'trail_share',
+    'veil',
     'view_projection', 'view_rays', 'world',
-} | UNITS.keys() | INK_UNITS.keys() | TRACES.keys()
+} | UNITS.keys() | INK_UNITS.keys() | TRACES.keys() | TRAIL_UNITS.keys()
 
 UNIFORM = re.compile(r'^uniform \w+ (\w+);', re.MULTILINE)
 
@@ -119,6 +124,9 @@ class TestAssembly(unittest.TestCase):
             | look_uniforms(Look()).keys()
             | material_uniforms(DEFAULT_MATERIAL).keys()
             | scene_uniforms(build_scene(VCube())).keys()
+            | trail_uniforms(
+                build_scene(VCube()), Trails((), FREE_COURSE), (1, 1),
+            ).keys()
         )
 
         for name in PROGRAMS:

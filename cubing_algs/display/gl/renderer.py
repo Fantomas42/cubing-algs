@@ -64,6 +64,11 @@ from cubing_algs.display.gl.scene import PLAIN_FORMAT
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.staging import Shot
 from cubing_algs.display.gl.staging import expose
+from cubing_algs.display.gl.trails import ARC_ATTRIBUTES
+from cubing_algs.display.gl.trails import ARC_FORMAT
+from cubing_algs.display.gl.trails import THREAD_VERTICES
+from cubing_algs.display.gl.trails import THREADS
+from cubing_algs.display.gl.trails import Trails
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.uniforms import Framing
@@ -71,6 +76,7 @@ from cubing_algs.display.gl.uniforms import look_uniforms
 from cubing_algs.display.gl.uniforms import material_uniforms
 from cubing_algs.display.gl.uniforms import scene_uniforms
 from cubing_algs.display.gl.uniforms import shape_uniforms
+from cubing_algs.display.gl.uniforms import trail_uniforms
 from cubing_algs.display.gl.uniforms import uniform
 from cubing_algs.display.gl.uniforms import write_uniforms
 from cubing_algs.display.look import CLASSIC
@@ -79,6 +85,7 @@ from cubing_algs.display.look import STUDIO
 from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.display.options import GLASS
 from cubing_algs.display.options import LIGHT
+from cubing_algs.display.options import SOLID
 from cubing_algs.display.options import Material
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -112,6 +119,12 @@ TRACE = 'trace'
 
 # The program of the pieces, and of the core, made of light.
 HOLOGRAM = 'hologram'
+
+# The program of the ribbons an algorithm leaves around a cube.
+TRAIL = 'trail'
+
+# How much of a ribbon shows through what is in front of it.
+SEEN_THROUGH = {SOLID: 0.0, GLASS: 0.45, LIGHT: 1.0}
 
 # How opaque the two layers seen through a glass cube are: the sides
 # closing it at the back, then the walls right behind the ones in front.
@@ -339,6 +352,74 @@ class CoreRenderer:
 
 
 @dataclass(slots=True)
+class RibbonRenderer:
+    """
+    The ribbons an algorithm leaves around a cube.
+
+    Owned by the ``Renderer`` of the cube, which knows what hides them,
+    and holding one ``Trails`` at a time.
+    """
+
+    context: 'moderngl.Context'
+    trails: Trails
+    program: 'moderngl.Program'
+    buffer: 'moderngl.Buffer'
+    vertex_array: 'moderngl.VertexArray'
+
+    @classmethod
+    def create(
+            cls,
+            context: 'moderngl.Context',
+            trails: Trails,
+            geometry: CubeGeometry,
+    ) -> Self:
+        """
+        Upload some ribbons.
+
+        Args:
+            context: The context owning the buffer and the program.
+            trails: The ribbons, one arc at least.
+            geometry: The cube, whose form they follow.
+
+        Returns:
+            A renderer ready to draw them.
+
+        """
+        program = build_program(context, TRAIL)
+        write_uniforms(program, shape_uniforms(geometry))
+        buffer = context.buffer(trails.pack())
+
+        return cls(
+            context, trails, program, buffer,
+            context.vertex_array(
+                program, [(buffer, ARC_FORMAT, *ARC_ATTRIBUTES)],
+            ),
+        )
+
+    def draw(self, share: float) -> None:
+        """
+        Add the ribbons to what the framebuffer in use holds.
+
+        Args:
+            share: How much of them is added.
+
+        """
+        import moderngl
+
+        uniform(self.program, 'trail_share').value = share
+        self.vertex_array.render(
+            moderngl.TRIANGLE_STRIP, vertices=THREAD_VERTICES * THREADS,
+            instances=len(self.trails.arcs),
+        )
+
+    def release(self) -> None:
+        """Give every GPU resource of the renderer back."""
+        self.vertex_array.release()
+        self.buffer.release()
+        self.program.release()
+
+
+@dataclass(slots=True)
 class Renderer:
     """
     The GPU side of a cube: one mesh, one instance buffer.
@@ -359,6 +440,7 @@ class Renderer:
     core: CoreRenderer
 
     heart: CoreRenderer | None = field(init=False, default=None)
+    ribbons: RibbonRenderer | None = field(init=False, default=None)
     behind: OffscreenTarget | None = field(init=False, default=None)
     copy: 'moderngl.VertexArray | None' = field(init=False, default=None)
     brushes: dict[str, Brush] = field(init=False, default_factory=dict)
@@ -478,6 +560,100 @@ class Renderer:
         brush.vertex_array.render(instances=instances)
         framebuffer.color_mask = mask
 
+    def draw_trails(
+            self,
+            scene: Scene,
+            framing: Framing,
+            material: Material,
+            size: tuple[int, int],
+            share: float,
+    ) -> None:
+        """
+        Add the ribbons of a cube to the picture in use, over nothing.
+
+        The cube is drawn first, its depth and no color, for the ribbons
+        to go behind it. What is seen through a piece is drawn on its
+        own, fainter.
+
+        Args:
+            scene: The cube, and its ribbons.
+            framing: Where it is looked at from.
+            material: What its pieces are made of.
+            size: Width and height of the picture, in pixels.
+            share: How much of the ribbons this picture is.
+
+        """
+        import moderngl
+
+        context, trails = self.context, scene.trails
+
+        if trails is None or not trails.arcs:
+            return
+
+        if self.ribbons is None or self.ribbons.trails is not trails:
+            if self.ribbons is not None:
+                self.ribbons.release()
+
+            self.ribbons = RibbonRenderer.create(
+                context, trails, self.geometry,
+            )
+
+        framebuffer = context.fbo
+        framebuffer.color_mask = (False, False, False, False)
+        framebuffer.clear(depth=1.0)
+        context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+
+        if not scene.hidden:
+            self.write_instances(scene)
+            self.draw_depth(framing, len(scene.instances))
+            self.draw_core_depth(framing, material)
+
+        framebuffer.color_mask = (True, True, True, True)
+        framebuffer.depth_mask = False
+        # The masks of a framebuffer are only read when it is bound
+        framebuffer.use()
+        context.enable_only(moderngl.DEPTH_TEST | moderngl.BLEND)
+        context.blend_func = moderngl.ONE, moderngl.ONE
+
+        framing.write(self.ribbons.program)
+        write_uniforms(
+            self.ribbons.program,
+            trail_uniforms(scene, trails, size) | {
+                'camera_position': framing.position,
+            },
+        )
+        self.ribbons.draw(share)
+
+        if through := SEEN_THROUGH[material.body]:
+            context.depth_func = '>='
+            self.ribbons.draw(share * through)
+            context.depth_func = '<'
+
+        context.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        framebuffer.depth_mask = True
+        framebuffer.use()
+
+    def draw_core_depth(self, framing: Framing, material: Material) -> None:
+        """
+        Draw where the core is, and no color.
+
+        Args:
+            framing: Where the cube is looked at from.
+            material: What its pieces are made of, the core of a cube
+                seen through being another one.
+
+        """
+        core = self.core if material.body == SOLID else self.inner_core()
+
+        if core is not None:
+            brush = core.brush(SHADOW)
+            framing.write(brush.program)
+            framebuffer = self.context.fbo
+            mask = framebuffer.color_mask
+            framebuffer.color_mask = (False, False, False, False)
+            brush.vertex_array.render()
+            framebuffer.color_mask = mask
+
     def draw_shadow(self, scene: Scene, framing: Framing) -> None:
         """
         Draw how far over the ground the lowest part of a cube is.
@@ -490,6 +666,9 @@ class Renderer:
         import moderngl
 
         self.write_instances(scene)
+
+        if scene.hidden:
+            return
 
         # The light comes through the ground: no side is the front one
         self.context.enable_only(moderngl.DEPTH_TEST)
@@ -526,6 +705,9 @@ class Renderer:
 
         context = self.context
         self.write_instances(scene)
+
+        if scene.hidden:
+            return
 
         context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
         pieces = self.brush(TRACE)
@@ -575,6 +757,9 @@ class Renderer:
         import moderngl
 
         self.write_instances(scene)
+
+        if scene.hidden:
+            return
 
         if material.body == LIGHT:
             self.draw_light(scene, framing, look, material, {
@@ -858,6 +1043,9 @@ class Renderer:
 
         self.write_instances(scene)
 
+        if scene.hidden:
+            return
+
         if material.body == GLASS:
             self.draw_glass(scene, framing, look, material)
             return
@@ -894,6 +1082,9 @@ class Renderer:
         if self.heart is not None:
             self.heart.release()
 
+        if self.ribbons is not None:
+            self.ribbons.release()
+
         if self.behind is not None:
             self.behind.release()
 
@@ -901,7 +1092,7 @@ class Renderer:
             self.copy.program.release()
             self.copy.release()
 
-        self.heart = self.behind = self.copy = None
+        self.heart = self.behind = self.copy = self.ribbons = None
 
         for brush in self.brushes.values():
             brush.release()

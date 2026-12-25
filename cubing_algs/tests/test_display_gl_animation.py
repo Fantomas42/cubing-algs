@@ -3,9 +3,6 @@ import math
 import unittest
 
 from cubing_algs.display.gl.animation import Animation
-from cubing_algs.display.gl.animation import Turn
-from cubing_algs.display.gl.animation import build_turn
-from cubing_algs.display.gl.animation import turn_coordinates
 from cubing_algs.display.gl.animation import turned_scene
 from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import HALF_TURN_FACTOR
@@ -24,6 +21,9 @@ from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.gl.turns import Turn
+from cubing_algs.display.gl.turns import build_turn
+from cubing_algs.display.gl.turns import turn_coordinates
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
