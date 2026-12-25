@@ -79,6 +79,10 @@ is described in [RELEASING.md](RELEASING.md).
   their place on an American one: on an AZERTY keyboard `A` closed the
   window, `Q` did not, and `M` and `Z` played nothing. A keyboard of
   another alphabet is still read at the American place of its keys.
+- A cube put in a `Viewer` (`viewer.cube = other`) takes its place among
+  the moves pushed: the ones pushed before it, not drawn yet, were played
+  on top of it. One put from another thread while the viewer loads the
+  one before is no longer lost.
 
 ## 1.0.21 - 2026-12-20
 

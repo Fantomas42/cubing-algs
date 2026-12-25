@@ -27,6 +27,7 @@ from dataclasses import field
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Self
+from typing import cast
 
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.display.constants import DISTANCE
@@ -304,7 +305,7 @@ class Stage:
         self.renderer.release()
 
 
-@dataclass(slots=True)
+@dataclass(slots=True)  # ruff: ignore[too-many-public-methods]
 class Viewer:
     """
     A cube turning under the mouse and the keyboard, in any host.
@@ -366,6 +367,8 @@ class Viewer:
     pending: deque[tuple[str, float]] = field(
         init=False, default_factory=deque[tuple[str, float]],
     )
+    awaited: 'tuple[VCube, deque[tuple[str, float]]]' = field(init=False)
+    played: 'tuple[VCube, deque[tuple[str, float]]]' = field(init=False)
 
     def __post_init__(self) -> None:
         """Settle what is drawn, and how it is framed, once and for all."""
@@ -378,10 +381,57 @@ class Viewer:
         self.geometry = build_cube_geometry(self.cube.size)
         self.reload()
 
+        self.played = self.awaited = (self.cube, self.pending)
+
         width, height = self.window_size
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance, self.geometry.radius, width / height,
         )
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """
+        Give a cube put in the viewer a queue of moves of its own.
+
+        Only the order they come in tells the moves a state already
+        holds from the ones to play on it. A new queue is opened for
+        those behind it, and the ones in front go with the old one,
+        which is never emptied: the loop may be reading it.
+
+        The cube and its queue are handed over as one, in a single
+        write, so that a producer of its own thread never has the loop
+        play the moves of a state on another.
+
+        Args:
+            name: The attribute to write.
+            value: What to write in it.
+
+        """
+        object.__setattr__(self, name, value)
+
+        # Unset until the viewer is built on the cube it was given
+        if name == 'cube' and hasattr(self, 'awaited'):
+            # Not read back: the loop may have written its own meanwhile
+            queue: deque[tuple[str, float]] = deque()
+            self.pending = queue
+            self.awaited = (cast('VCube', value), queue)
+
+    def hold(self, cube: 'VCube') -> None:
+        """
+        Write the cube of the viewer without taking it for a new state.
+
+        Args:
+            cube: The cube the viewer is to answer with.
+
+        """
+        # The only way around the __setattr__ of the class
+        # ruff: ignore[unnecessary-dunder-call]
+        object.__setattr__(self, 'cube', cube)
+
+    def take(self) -> None:
+        """Start playing on the last cube put in the viewer."""
+        self.played = self.awaited
+        self.hold(self.played[0])
+        self.reload()
 
     @property
     def framing_fov(self) -> float:
@@ -410,7 +460,7 @@ class Viewer:
             duration=self.duration,
         )
 
-        self.cube = self.animation.cube
+        self.hold(self.animation.cube)
         self.assembled = self.animation.resting
         self.scene = self.assembled.exploded(self.spread)
 
@@ -596,6 +646,10 @@ class Viewer:
         age it has reached on this very frame - the two clocks are never
         assumed to have the same origin.
 
+        A cube put in the viewer is taken here: a fresh animation starts
+        on it, the moves that came before are dropped, being in it
+        already, and the ones that came after are played on it.
+
         The opening of the cube travels here too, and the scene is only
         rebuilt when something moved: a cube standing still, open or
         closed, hands the very same scene over frame after frame, which
@@ -618,13 +672,14 @@ class Viewer:
         if isinstance(self.orientation, OrientationTracker):
             self.orientation.advance(delta)
 
-        if self.cube is not self.animation.cube:
-            self.reload()
+        if self.awaited is not self.played:
+            self.take()
 
         clock = self.animation.clock + max(delta, 0.0)
+        queue = self.played[1]
 
-        while self.pending:
-            notation, arrival = self.pending.popleft()
+        while queue:
+            notation, arrival = queue.popleft()
             self.animation.extend(notation, at=clock - (start - arrival))
 
         spread = settle_spread(
@@ -645,8 +700,7 @@ class Viewer:
     def reset_cube(self) -> None:
         """Put the cube back to the state the viewer opened on."""
         self.cube = self.origin.copy(full=True)
-        self.pending.clear()
-        self.reload()
+        self.take()
 
     def reset_camera(self) -> None:
         """Frame the cube again, as it was framed when the window opened."""

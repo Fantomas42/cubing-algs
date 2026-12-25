@@ -20,6 +20,7 @@ from typing import ClassVar
 from unittest import mock
 
 from cubing_algs.display.constants import DISTANCE
+from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import EXPLODE_SPREAD
 from cubing_algs.display.gl.constants import SCREENSHOT_NAME
@@ -28,6 +29,7 @@ from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
+from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.scene import INSTANCE_SIZE
@@ -74,6 +76,23 @@ def queued(viewer: Viewer) -> list[str]:
 
     """
     return [notation for notation, _arrival in viewer.pending]
+
+
+def cube_after(moves: str) -> VCube:
+    """
+    Build the cube some moves lead to from the solved one.
+
+    Args:
+        moves: The moves to play.
+
+    Returns:
+        The cube once they are played.
+
+    """
+    cube = VCube()
+    cube.rotate(moves)
+
+    return cube
 
 
 def play(viewer: Viewer, moves: int = 1) -> None:
@@ -385,6 +404,91 @@ class TestViewer(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
         expected.rotate('F R')
 
         self.assertEqual(self.viewer.cube.state, expected.state)
+
+    def test_a_state_takes_its_place_among_the_moves(self) -> None:
+        """Test that a state holds the moves before it, and no other."""
+        cases = (
+            (('R', 'F'), 'F'),
+            (('F', 'R', 'U'), 'F R U'),
+            (('R', 'F', 'U'), 'F U'),
+            (('R', 'F', 'U', 'B', 'L'), 'B L'),
+            (('F', 'B'), 'B'),
+        )
+
+        for entries, played in cases:
+            with self.subTest(entries=entries):
+                viewer = Viewer(self.cube, window_size=WINDOW_SIZE)
+
+                for entry in entries:
+                    if entry in {'F', 'B'}:
+                        viewer.cube = cube_after(entry)
+                    else:
+                        viewer.push(entry)
+
+                play(viewer, moves=len(entries))
+
+                self.assertEqual(
+                    viewer.cube.state, cube_after(played).state,
+                )
+                self.assertEqual(len(viewer.pending), 0)
+
+    def test_a_state_is_read_back_before_it_is_played(self) -> None:
+        """Test that a cube put in the viewer is the one it answers with."""
+        other = cube_after('F')
+
+        self.viewer.push('R')
+        self.viewer.cube = other
+
+        self.assertIs(self.viewer.cube, other)
+        self.assertEqual(queued(self.viewer), [])
+
+    def test_a_state_ends_the_turn_under_way(self) -> None:
+        """Test that a move still turning does not land on a later state."""
+        self.viewer.push('R')
+        self.viewer.advance(self.viewer.duration / 2)
+        self.assertFalse(self.viewer.animation.finished)
+
+        self.viewer.cube = cube_after('F')
+        self.viewer.advance(0.0)
+
+        self.assertTrue(self.viewer.animation.finished)
+
+        play(self.viewer)
+
+        self.assertEqual(self.viewer.cube.state, cube_after('F').state)
+
+    def test_a_state_set_while_another_is_loaded(self) -> None:
+        """Test that a producer is heard while the loop builds a cube."""
+        late = [cube_after('B')]
+
+        def interrupted(
+                cube: VCube, moves: str,
+                presentation: Presentation, *, duration: float,
+        ) -> Animation:
+            if late:
+                self.viewer.cube = late.pop()
+                self.viewer.push('L')
+
+            return Animation(cube, moves, presentation, duration=duration)
+
+        self.viewer.cube = cube_after('F')
+
+        with mock.patch(
+                'cubing_algs.display.gl.viewer.Animation', interrupted,
+        ):
+            play(self.viewer, moves=2)
+
+        self.assertEqual(self.viewer.cube.state, cube_after('B L').state)
+
+    def test_reset_cube_forgets_a_state_never_played(self) -> None:
+        """Test that a state waiting does not come back after a reset."""
+        self.viewer.cube = cube_after('F')
+        self.viewer.push('R')
+
+        self.viewer.reset_cube()
+        play(self.viewer)
+
+        self.assertEqual(self.viewer.cube.state, self.cube.state)
 
     def test_a_burst_of_moves_never_leaves_the_cube_behind(self) -> None:
         """Test that hammering the keyboard is caught up with, not queued."""
