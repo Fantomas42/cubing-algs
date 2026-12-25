@@ -1,7 +1,8 @@
 /*
  * What is drawn in the mass of a material: veins, molten rock, a galaxy,
- * a film of oil, or the light a color gives. It is computed from a place carved in the piece, which
- * goes wherever the piece does, and never from where the piece stands.
+ * a film of oil, or the light a color gives. It is computed from a place
+ * carved in the piece, which goes wherever the piece does, and never from
+ * where the piece stands.
  */
 uniform int material_pattern;
 uniform float material_glow;
@@ -102,13 +103,8 @@ void adorn(inout Surface made, vec3 place, float facing)
             facing * 1.5 + 1.1 + 0.55 * depth + vec3(0.0, 0.33, 0.67)
         ));
 
-        // As bright as what it covers, for a dimmed facelet to stay dim
-        film *= max(max(color.r, max(color.g, color.b)), 0.15);
-
-        // Thin where a facelet is seen face on: its color has to be told
-        float share = 0.16 * smoothstep(0.35, 0.6, depth)
-            + 0.9 * pow(1.0 - facing, 3.5);
-        color = mix(color, film, min(share, 1.0)) + film * 0.05;
+        // The colors are lost in it, on purpose
+        color = mix(color, film, 0.62) * 1.05 + 0.05;
     } else if (material_pattern == LAVA) {
         float crack = abs(
             clouds(point * 2.3 + vec3(0.0, time * 0.05, 0.0)) - 0.47

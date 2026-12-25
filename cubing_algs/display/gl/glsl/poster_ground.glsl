@@ -4,6 +4,9 @@ uniform sampler2D traced_seen;
 uniform sampler2D traced_shade;
 uniform bool shining;
 
+// A drawing in flat tones has no light to follow.
+const bool flattened = false;
+
 // How much deeper than it is a shadow is drawn: the light a cube sends back
 // around it fills its own, and it would not stand on anything.
 const float DEEPENED = 2.0;

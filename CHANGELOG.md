@@ -105,7 +105,8 @@ is described in [RELEASING.md](RELEASING.md).
 - Seven more materials: `frosted`, `metal`, `clay`, `marble`,
   `iridescent`, `lava` and `galaxy`, for every 3D output and under both
   lightings. A pattern goes with its piece when a layer turns, and `lava`
-  and `galaxy` change with time, in a window at rest too. A `Material`
+  and `galaxy` change with time, in a window at rest too. The colors of
+  the cube are lost in `iridescent`, on purpose. A `Material`
   also says `scatter`, `tint`, `tinted`, `pattern`, `glow` and `flow`.
 - `scenery`: `day`, `night`, `red`, `water` and `rose` stand the cube on a
   colored ground, with its shadow and its reflection, which never hides

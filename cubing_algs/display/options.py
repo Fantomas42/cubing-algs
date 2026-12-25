@@ -412,7 +412,7 @@ MATERIALS: dict[str, Material] = {
         'galaxy', roughness=0.08, pattern='galaxy', flow=1.0, halo=1.0,
     ),
     'iridescent': Material(
-        'iridescent', roughness=0.16, metalness=0.4, pattern='iridescent',
+        'iridescent', roughness=0.16, metalness=1.0, pattern='iridescent',
     ),
     'marble': Material('marble', roughness=0.12, pattern='marble'),
 }
@@ -504,15 +504,17 @@ class CubeOptions(TypedDict, total=False):
       side of the cube through the near one, slightly bent: a drawing of
       glass, which the ``poster`` quality computes. ``hologram`` is made
       of light alone, every side of every piece seen through the others,
-      the holes of a mask staying holes. ``neon`` is a cube of lit stickers in a
-      dark room, whatever the lighting. ``marble`` is veined and
-      ``iridescent`` covered with a film of oil. ``lava`` glows through
-      the cracks of a dark crust and ``galaxy`` holds a cloud of stars:
-      both live in an animation, and in a window even when nothing
-      turns. A pattern goes with its piece when it turns; an image
-      always holds the same one, drawn as if the cube had never been
-      turned. The patterns are dearer to draw than the plain materials,
-      and so is ``glass``, which is drawn three times over.
+      the holes of a mask staying holes. ``neon`` is a cube of lit
+      stickers in a dark room, whatever the lighting. ``marble`` is veined
+      and ``iridescent`` covered with a film of oil the colors are lost
+      in, on purpose: it is made to be looked at, not to be read, be it a
+      scramble, a mask or an overlay. ``lava`` glows through the cracks
+      of a dark crust and ``galaxy`` holds a cloud of stars: both live in
+      an animation, and in a window even when nothing turns. A pattern
+      goes with its piece when it turns; an image always holds the same
+      one, drawn as if the cube had never been turned. The patterns are
+      dearer to draw than the plain materials, and so is ``glass``,
+      which is drawn three times over.
       ``hologram``, ``neon``, ``lava`` and ``galaxy`` spill a halo around
       them, half transparent where there is no scenery: it is right over
       any background, brightest over a dark one. A GIF, which knows no

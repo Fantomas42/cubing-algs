@@ -30,7 +30,9 @@ void main()
         cube.rgb = min(cube.rgb + spilt, cube.a);
     }
 
-    if (grounded && cube.a < 1.0) {
+    // A tone is blended over how much it changes to the next pixel, which
+    // has to be computed too, even under the cube
+    if (grounded && (flattened || cube.a < 1.0)) {
         cube += (1.0 - cube.a) * ground(place);
     }
 

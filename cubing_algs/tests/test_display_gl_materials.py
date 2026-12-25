@@ -481,16 +481,20 @@ class TestMaterialPicture(StudioTestCase):
         self.assertNotEqual(first, target.read())
 
     def test_the_colors_are_told_apart(self) -> None:
-        """Test that six faces are six colors, in every material."""
+        """Test that six faces are six colors, in every material but one."""
+        # A film of oil drowns the colors on purpose: it is worn for its
+        # looks, and tells no face from another
+        told = [
+            material for material in MATERIALS.values()
+            if material.name != 'iridescent'
+        ]
         cubes = [VCube()]
 
         for turn in ('x', "x'", 'x2', 'y', "y'"):
             cubes.append(VCube())
             cubes[-1].rotate(turn)
 
-        for material, look in product(
-                MATERIALS.values(), (STUDIO_LOOK, CLASSIC_LOOK),
-        ):
+        for material, look in product(told, (STUDIO_LOOK, CLASSIC_LOOK)):
             picture = Presentation(
                 image_size=64, rotation='x-30', material=material, look=look,
             )

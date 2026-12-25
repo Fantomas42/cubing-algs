@@ -447,6 +447,26 @@ class TestTones(DrawingTestCase):
                     )
 
 
+class TestSteady(DrawingTestCase):
+    """Tests for a drawing coming out the same every time."""
+
+    def test_the_same_drawing_comes_out_every_time(self) -> None:
+        """Test that no pixel is left to what its neighbor never computed."""
+        cube = VCube()
+        cube.rotate("R2 U F' L D2 B R' U2")
+
+        for drawn, scenery in product(
+                (COMIC, BLUEPRINT, PIXEL), ('rose', 'night'),
+        ):
+            picture = replace(
+                drawn, image_size=256, scenery=SCENERIES[scenery],
+            )
+            pictures = {self.picture(picture, cube=cube) for _ in range(5)}
+
+            with self.subTest(drawing=drawn.drawing.name, scenery=scenery):
+                self.assertEqual(len(pictures), 1)
+
+
 class TestPaper(DrawingTestCase):
     """Tests for what is laid over a picture, and what is left of it."""
 

@@ -961,7 +961,8 @@ cube.render(palette='default')                          # The former colors
 The pieces can be made of something else: `frosted`, `metal`, `clay`, `glass`,
 `hologram`, `neon`, `lava`, `galaxy`, `iridescent` or `marble`. A vein or a crack
 stays on the piece it is on when a layer turns, and `lava` and `galaxy` live even
-on a cube at rest:
+on a cube at rest. The colors are lost in the film of oil of `iridescent`, on
+purpose: it is there for its looks, not for reading a cube:
 
 ```python
 cube.view(material='lava')
