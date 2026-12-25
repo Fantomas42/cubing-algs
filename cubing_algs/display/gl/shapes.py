@@ -9,6 +9,7 @@ lowest point, which its ground touches.
 Pure Python, no external dependency.
 """
 import math
+from collections.abc import Iterable
 from functools import lru_cache
 from itertools import product
 
@@ -83,6 +84,36 @@ def pressed(point: Vec3, shape: Shape) -> Vec3:
     return point if reached == length else point.scaled(reached / length)
 
 
+def pressed_normal(point: Vec3, normal: Vec3, shape: Shape) -> Vec3:
+    """
+    Tell where a surface faces once pressed into a pillow.
+
+    Args:
+        point: A point of it, the cube at rest.
+        normal: Where it faced there.
+        shape: The form of the cube.
+
+    Returns:
+        Where it faces, one long.
+
+    """
+    length = point.length()
+    start, end = pillow_bounds(shape)
+
+    if not end or length <= start:
+        return normal
+
+    # Along its ray, a place is pressed more than the ones around it are
+    # brought together
+    left = math.exp((start - length) / (end - start))
+    share = pressed_length(length, shape) / length
+    ray = point.scaled(1.0 / length)
+
+    return (
+        normal + ray.scaled((share / left - 1.0) * ray.dot(normal))
+    ).normalized()
+
+
 def twisted(point: Vec3, shape: Shape) -> Vec3:
     """
     Twist a point of the cube, its layers turned, around its axis.
@@ -103,6 +134,58 @@ def twisted(point: Vec3, shape: Shape) -> Vec3:
         point.y,
         sine * point.x + cosine * point.z,
     )
+
+
+def twist_around(
+        points: Iterable[Vec3],
+        normals: Iterable[Vec3],
+        axis: Vec3,
+        shape: Shape,
+) -> tuple[list[Vec3], list[Vec3]]:
+    """
+    Twist a surface around any axis, in one go.
+
+    A piece whose layer has turned is twisted around the axis of the cube,
+    which goes through it another way: telling it in the frame of the
+    piece spares turning every point there and back.
+
+    Args:
+        points: The points of the surface.
+        normals: Where it faces at each one.
+        axis: The axis, one long.
+        shape: The form of the cube.
+
+    Returns:
+        Where the points are left, and where the surface faces there.
+
+    """
+    a, b, c = axis
+    twist = shape.twist
+    places = []
+    facings = []
+
+    for (x, y, z), (nx, ny, nz) in zip(points, normals, strict=True):
+        along = a * x + b * y + c * z
+        cosine, sine = math.cos(twist * along), -math.sin(twist * along)
+        # Across the axis, and across the place
+        ax, ay, az = b * z - c * y, c * x - a * z, a * y - b * x
+        rest = along * (1.0 - cosine)
+        places.append(Vec3(
+            cosine * x + sine * ax + rest * a,
+            cosine * y + sine * ay + rest * b,
+            cosine * z + sine * az + rest * c,
+        ))
+        # Going along the axis slides a place sideways
+        rest = (a * nx + b * ny + c * nz) * (1.0 - cosine) + twist * (
+            nx * ax + ny * ay + nz * az
+        )
+        ax = cosine * nx + sine * (b * nz - c * ny) + rest * a
+        ay = cosine * ny + sine * (c * nx - a * nz) + rest * b
+        az = cosine * nz + sine * (a * ny - b * nx) + rest * c
+        length = math.sqrt(ax * ax + ay * ay + az * az)
+        facings.append(Vec3(ax / length, ay / length, az / length))
+
+    return places, facings
 
 
 @lru_cache(maxsize=OUTLINES)

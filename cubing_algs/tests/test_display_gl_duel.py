@@ -237,9 +237,10 @@ class TestDuelFilm(unittest.TestCase):
 class TestOutputs(unittest.TestCase):
     """Tests for the image and the animation of a duel."""
 
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         """Draw every duel on a single context."""
-        self.enterContext(shared_context())
+        cls.enterClassContext(shared_context())
 
     def test_the_image_is_two_pictures_and_a_band(self) -> None:
         """Test that an image is twice as wide, and higher by its captions."""
@@ -260,7 +261,8 @@ class TestOutputs(unittest.TestCase):
         self.assertLess(min(bounds), max(bounds) / 2)
 
         with mock.patch(
-                'cubing_algs.display.gl.duel.Artist', side_effect=RuntimeError,
+                'cubing_algs.display.gl.duel.Artist.of',
+                side_effect=RuntimeError,
         ) as artist:
             with self.assertRaises(RuntimeError):
                 duel.render(image_size=SMALL, overlay=overlay)
@@ -269,7 +271,7 @@ class TestOutputs(unittest.TestCase):
                 duel.animate('duel.gif', image_size=SMALL, overlay=overlay)
 
         viewer = DuelViewer(duel, {'overlay': overlay})
-        told = [call.args[3] for call in artist.call_args_list]
+        told = [call.args[2] for call in artist.call_args_list]
         told.append(legends_of([side.animation for side in viewer.sides]))
         viewer.advance(1.0)
         told.append(legends_of([side.animation for side in viewer.sides]))

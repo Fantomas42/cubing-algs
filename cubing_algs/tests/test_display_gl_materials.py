@@ -8,6 +8,7 @@ on the pixels the shader makes of them.
 import unittest
 from collections.abc import Iterator
 from dataclasses import replace
+from functools import cache
 from itertools import combinations
 from itertools import pairwise
 from itertools import product
@@ -23,6 +24,7 @@ from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.renderer import render_frames
 from cubing_algs.display.gl.renderer import render_scene
 from cubing_algs.display.gl.scene import Anchor
+from cubing_algs.display.gl.scene import Color
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.transforms import Vec3
@@ -82,11 +84,32 @@ def carved(point: Vec3, anchor: Anchor) -> Vec3:
         The place its pattern is read at.
 
     """
-    x, y, z = (
+    return Vec3(*[
         point[abs(axis) - 1] * (1 if axis > 0 else -1) for axis in anchor
-    )
+    ])
 
-    return Vec3(x, y, z)
+
+@cache
+def corner_colors(
+        colors: tuple[Color, ...],
+        corner: Vec3,
+) -> tuple[Color, ...]:
+    """
+    List the colors of the sides a corner of a piece is on.
+
+    Args:
+        colors: The colors of the piece, face by face.
+        corner: The corner, from its middle.
+
+    Returns:
+        The colors, sorted.
+
+    """
+    return tuple(sorted(
+        color
+        for color, basis in zip(colors, FACE_BASES, strict=True)
+        if basis.normal.dot(corner) > 0
+    ))
 
 
 def seen_points(scene: Scene) -> Seen:
@@ -107,15 +130,9 @@ def seen_points(scene: Scene) -> Seen:
         for signs in product((-half, half), repeat=3):
             corner = Vec3(*signs)
             place = carved(instance.cubie.center + corner, instance.anchor)
-            colors = tuple(sorted(
-                color
-                for color, basis in zip(
-                    instance.colors, FACE_BASES, strict=True,
-                )
-                if basis.normal.dot(corner) > 0
-            ))
-            seen[tuple(round(value, 4) + 0.0 for value in place)] = (
-                instance.model.transform_point(corner), colors,
+            seen[tuple([round(value, 4) + 0.0 for value in place])] = (
+                instance.model.transform_point(corner),
+                corner_colors(tuple(instance.colors), corner),
             )
 
     return seen

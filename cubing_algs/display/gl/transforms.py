@@ -17,6 +17,7 @@ happens on the way to a shader:
 import math
 import struct
 from dataclasses import dataclass
+from itertools import chain
 from typing import NamedTuple
 from typing import Self
 
@@ -463,11 +464,7 @@ class Mat4:
             The matrix, stored column major.
 
         """
-        return cls(tuple(
-            rows[row][column]
-            for column in range(4)
-            for row in range(4)
-        ))
+        return cls(tuple(chain.from_iterable(zip(*rows, strict=True))))
 
     @classmethod
     def identity(cls) -> Self:
@@ -663,10 +660,9 @@ class Mat4:
             The rows of the matrix, as written on paper.
 
         """
-        return tuple(
-            tuple(self.values[column * 4 + row] for column in range(4))
-            for row in range(4)
-        )
+        values = self.values
+
+        return values[0::4], values[1::4], values[2::4], values[3::4]
 
     def __matmul__(self, other: 'Mat4') -> 'Mat4':
         """

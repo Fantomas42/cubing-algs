@@ -175,9 +175,10 @@ class TestRefused(unittest.TestCase):
 class TestStrip(unittest.TestCase):
     """Tests for the strip itself."""
 
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         """Draw every strip on a single context."""
-        self.enterContext(shared_context())
+        cls.enterClassContext(shared_context())
 
     def test_the_size_is_the_one_of_the_grid(self) -> None:
         """Test that rows are added as moves are."""

@@ -52,6 +52,7 @@ from cubing_algs.display.options import DIRECTOR
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import Overlay
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import check_options
 from cubing_algs.exceptions import DuelError
@@ -351,14 +352,39 @@ class Artist:
     What draws the images of a duel on a sheet, once each.
 
     A side which did not move since the last image is not drawn again.
+    ``draw`` is the hand it is lent to draw one of the two cubes.
     """
 
-    draw: Callable[[Frame], bytes]
     board: Board
     sides: tuple[Contender, Contender]
     legends: tuple[Legend | None, Legend | None]
+    draw: Callable[[Frame], bytes] = field(init=False)
     kept: list[tuple[Frame, bytes]] = field(init=False, default_factory=list)
     papers: list[Paper] = field(init=False, default_factory=list)
+
+    @classmethod
+    def of(
+            cls,
+            side: int,
+            sides: tuple[Contender, Contender],
+            legends: tuple[Legend | None, Legend | None],
+    ) -> 'Artist':
+        """
+        Prepare to draw two square pictures and their captions.
+
+        Args:
+            side: The side of a picture, in pixels.
+            sides: The two contenders.
+            legends: What the colors of an overlay stand for on each side.
+
+        Returns:
+            The artist.
+
+        """
+        return cls(
+            Board.square(side, sides, legend=legends[0] is not None),
+            sides, legends,
+        )
 
     def sheet(self, meeting: Meeting) -> Sheet:
         """
@@ -369,6 +395,29 @@ class Artist:
 
         Returns:
             The two pictures, and their captions.
+
+        """
+        sheet = Sheet(*self.board.size)
+        side = self.board.height
+        self.lay(sheet, meeting)
+        # Read once, for the bands not to flicker with what they are under
+        self.papers = self.papers or [
+            Paper.around(pixels, (side, side)) for _, pixels in self.kept
+        ]
+
+        write_captions(sheet, self.board, side, map(
+            Caption, self.sides, meeting.clocks, self.legends, self.papers,
+        ))
+
+        return sheet
+
+    def lay(self, sheet: Sheet, meeting: Meeting) -> None:
+        """
+        Draw the two cubes on a sheet, with nothing under them.
+
+        Args:
+            sheet: The sheet.
+            meeting: What each side is made of.
 
         """
         kept = [
@@ -382,21 +431,10 @@ class Artist:
             (frame, pixels or self.draw(frame)) for frame, pixels in kept
         ]
 
-        sheet = Sheet(*self.board.size)
         side = self.board.height
-        # Read once, for the bands not to flicker with what they are under
-        self.papers = self.papers or [
-            Paper.around(pixels, (side, side)) for _, pixels in self.kept
-        ]
 
         for left, (_, pixels) in zip(self.board.lefts, self.kept, strict=True):
             sheet.lay(pixels, (side, side), left)
-
-        write_captions(sheet, self.board, side, map(
-            Caption, self.sides, meeting.clocks, self.legends, self.papers,
-        ))
-
-        return sheet
 
 
 def legends_of(
@@ -521,6 +559,82 @@ class Duel:
             for moves in (self.first, self.second)
         )
 
+    def moment(
+            self,
+            options: PictureOptions,
+            presentation: Presentation,
+    ) -> tuple[Artist, Meeting]:
+        """
+        Set up the moment the first of the two is done.
+
+        Args:
+            options: The options of the picture, of which the orientation
+                is read.
+            presentation: The picture they ask for.
+
+        Returns:
+            What draws it, without its hand yet, and what it is made of.
+
+        """
+        sides = self.contenders()
+        done = min(side.time for side in sides)
+        scale = self.scale(presentation.overlay)
+        animations = [
+            Film(
+                self.cube.held(options), side.moves, presentation,
+                Playback(duration=side.duration), scale,
+            ).animation()
+            for side in sides
+        ]
+        camera = presentation.camera(animations[0].geometry.radius)
+        first, second = (
+            (Moment(animation.advance(
+                # Past any rounding, for the last move to have landed
+                side.time + 1.0 if side.time == done else done,
+            ), camera),)
+            for animation, side in zip(animations, sides, strict=True)
+        )
+
+        return (
+            Artist.of(presentation.image_size, sides, legends_of(animations)),
+            Meeting((first, second), (done, done)),
+        )
+
+    def film(
+            self,
+            options: PlayOptions,
+            presentation: Presentation,
+    ) -> tuple[Artist, DuelFilm]:
+        """
+        Set up both algorithms playing at once.
+
+        Args:
+            options: The options of the animation, of which the pace and
+                the orientation are read.
+            presentation: The picture they ask for.
+
+        Returns:
+            What draws its images, without its hand yet, and all of them.
+
+        """
+        playback = Playback.from_options(options)
+        cube = self.cube.held(options)
+        sides = self.contenders(options.get('move_duration'))
+        scale = self.scale(presentation.overlay)
+        first, second = (
+            Film(
+                cube, side.moves, presentation,
+                replace(playback, duration=side.duration), scale,
+            )
+            for side in sides
+        )
+        legends = legends_of([first.animation(), second.animation()])
+
+        return (
+            Artist.of(presentation.image_size, sides, legends),
+            DuelFilm((first, second), sides),
+        )
+
     def render(self, **options: Unpack[PictureOptions]) -> bytes:
         """
         Draw the moment the first of the two is done.
@@ -538,38 +652,13 @@ class Duel:
         check_options(PictureOptions, options)
 
         presentation = Presentation.from_options(options)
-        sides = self.contenders()
-        done = min(side.time for side in sides)
-        scale = self.scale(presentation.overlay)
-        animations = [
-            Film(
-                self.cube.held(options), side.moves, presentation,
-                Playback(duration=side.duration), scale,
-            ).animation()
-            for side in sides
-        ]
-        geometry = animations[0].geometry
-        camera = presentation.camera(geometry.radius)
-        first, second = (
-            (Moment(animation.advance(
-                # Past any rounding, for the last move to have landed
-                side.time + 1.0 if side.time == done else done,
-            ), camera),)
-            for animation, side in zip(animations, sides, strict=True)
-        )
-        legends = legends_of(animations)
+        artist, meeting = self.moment(options, presentation)
 
         with film_studio(
-                geometry, presentation, paths=poster.IMAGE_PATHS,
-        ) as draw:
-            sheet = Artist(
-                draw,
-                Board.square(
-                    presentation.image_size, sides,
-                    legend=legends[0] is not None,
-                ),
-                sides, legends,
-            ).sheet(Meeting((first, second), (done, done)))
+                presentation.geometry(self.cube.size), presentation,
+                paths=poster.IMAGE_PATHS,
+        ) as artist.draw:
+            sheet = artist.sheet(meeting)
 
         return encode_png(sheet.pixels, sheet.size)
 
@@ -599,33 +688,53 @@ class Duel:
         presentation = Presentation.from_options(options)
         playback = Playback.from_options(options)
         kind = animation_format(path, playback)
-        cube = self.cube.held(options)
-        sides = self.contenders(options.get('move_duration'))
-        scale = self.scale(presentation.overlay)
-        first, second = (
-            Film(
-                cube, side.moves, presentation,
-                replace(playback, duration=side.duration), scale,
-            )
-            for side in sides
-        )
-        film = DuelFilm((first, second), sides)
+        artist, film = self.film(options, presentation)
         runs = film.runs()
-        legends = legends_of([first.animation(), second.animation()])
-        board = Board.square(
-            presentation.image_size, sides, legend=legends[0] is not None,
-        )
 
         with film_studio(
-                presentation.geometry(cube.size), presentation,
-        ) as draw:
-            artist = Artist(draw, board, sides, legends)
-
+                presentation.geometry(self.cube.size), presentation,
+        ) as artist.draw:
             return write_animation(
                 kind, path,
                 lambda: (bytes(artist.sheet(image).pixels) for image in film),
-                board.size, runs, playback=playback,
+                artist.board.size, runs, playback=playback,
             )
+
+    def show_3d(self, **options: Unpack[PictureOptions]) -> None:
+        """
+        Show the moment the first of the two is done in the terminal.
+
+        What ``render()`` writes under each cube is text here.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            options: The options of ``VCube.show_3d()``, described in
+                ``cubing_algs.display.options.PictureOptions``.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.display.gl.duel_terminal import show_duel
+
+        check_options(PictureOptions, options)
+        show_duel(self, options)
+
+    def play_3d(self, **options: Unpack[PlayOptions]) -> None:
+        """
+        Play both algorithms at once in the terminal.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            options: The options of ``VCube.play_3d()``, described in
+                ``cubing_algs.display.options.PlayOptions``.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.display.gl.duel_terminal import play_duel
+
+        check_options(PlayOptions, options)
+        play_duel(self, options)
 
     def view(self, **options: Unpack[WindowOptions]) -> None:
         """

@@ -43,6 +43,7 @@ WRITTEN_ALONE = {
     'veil', 'bounces', 'box_count', 'faded_paths', 'glassy', 'lamplit',
     'landing', 'picture_size', 'sample_index',
     'view_projection', 'view_rays', 'world',
+    'baked', 'glow_peak', 'glowing', 'spread_reach',
 } | {
     name
     for units in (

@@ -365,9 +365,10 @@ def letters_of(options: Options) -> list[str]:
 class TestPicture(unittest.TestCase):
     """Tests of the pixels a wall is drawn with."""
 
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         """Draw everything on a single context."""
-        self.enterContext(shared_context())
+        cls.enterClassContext(shared_context())
 
     def test_the_picture_is_the_one_of_the_faces(self) -> None:
         """Test every sticker at its place, whatever the quality."""

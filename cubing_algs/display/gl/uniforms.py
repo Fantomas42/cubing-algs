@@ -75,8 +75,9 @@ def write_uniforms(
 
     """
     for name, value in values.items():
-        if name in program:
-            uniform(program, name).value = value
+        # Asking whether a program has a name goes through all of them
+        if (held := program.get(name, None)) is not None:
+            cast('moderngl.Uniform', held).value = value
 
 
 def is_light(look: Look, material: Material) -> bool:

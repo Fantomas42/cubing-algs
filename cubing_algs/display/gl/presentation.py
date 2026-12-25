@@ -58,10 +58,12 @@ from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Feel
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import Material
+from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import Overlay
 from cubing_algs.display.options import Scenery
 from cubing_algs.display.options import Shape
+from cubing_algs.display.options import SoundOptions
 from cubing_algs.display.options import land_options
 from cubing_algs.parsing import parse_moves
 
@@ -94,7 +96,10 @@ class Presentation:
     trails: str = ''
 
     @classmethod
-    def from_options(cls, options: FingerprintOptions) -> Self:
+    def from_options(
+            cls,
+            options: FingerprintOptions | ModelOptions,
+    ) -> Self:
         """
         Describe the picture a set of options asks for.
 
@@ -280,7 +285,11 @@ class Playback:
             raise ValueError(msg)
 
     @classmethod
-    def from_options(cls, options: MotionOptions | AnimationOptions) -> Self:
+    def from_options(
+            cls,
+            options: MotionOptions | AnimationOptions | ModelOptions
+            | SoundOptions,
+    ) -> Self:
         """
         Describe the pace a set of options asks for.
 

@@ -92,6 +92,12 @@ HUES = (
     '#3d7bff', '#c65bff',
 )
 
+# The forms of the sound of an instrument.
+SINE = 'sine'
+TRIANGLE = 'triangle'
+SAWTOOTH = 'sawtooth'
+WAVES = (SINE, TRIANGLE, SAWTOOTH)
+
 # A color of a ramp, as it is written.
 RAMP_COLOR = re.compile(r'#[0-9a-fA-F]{6}')
 
@@ -380,6 +386,46 @@ class Feel:
             raise ValueError(msg)
 
 
+@dataclass(frozen=True, slots=True)
+class Voice:
+    """
+    The instrument an algorithm is played on.
+
+    ``wave``, one of ``WAVES``, is the form of its sound, ``pitch`` what
+    every note is multiplied by and ``ring`` how long one is heard, in
+    seconds. What is above ``bright``, in hertz, is dulled; a note growing
+    duller as it dies ends on ``dull``.
+    """
+
+    name: str
+    wave: str
+    pitch: float
+    ring: float
+    bright: float
+    dull: float
+
+    def __post_init__(self) -> None:
+        """
+        Refuse an instrument nobody can play.
+
+        Raises:
+            UnknownOptionError: When there is no such wave.
+            ValueError: When one of its numbers is not more than zero.
+
+        """
+        if self.wave not in WAVES:
+            msg = unknown_name('wave', self.wave, WAVES)
+            raise UnknownOptionError(msg)
+
+        for what in ('pitch', 'ring', 'bright', 'dull'):
+            if not 0.0 < getattr(self, what) < math.inf:
+                msg = (
+                    f'The { what } of a voice is more than 0, '
+                    f'got { getattr(self, what) }'
+                )
+                raise ValueError(msg)
+
+
 # The values every option names. The default comes first.
 LIGHTINGS: dict[str, Look] = {
     'studio': STUDIO_LOOK,
@@ -458,6 +504,11 @@ FEELS: dict[str, Feel] = {
     'robot': Feel('robot', robot),
 }
 CAMERAS: dict[str, str] = {'fixed': 'fixed', 'director': 'director'}
+VOICES: dict[str, Voice] = {
+    'music-box': Voice('music-box', TRIANGLE, 1.0, 1.1, 5000.0, 5000.0),
+    'bass': Voice('bass', SAWTOOTH, 0.25, 0.34, 900.0, 180.0),
+    'glass': Voice('glass', SINE, 2.0, 1.9, 9000.0, 9000.0),
+}
 
 # What is drawn when nothing is asked for.
 DEFAULT_MATERIAL = MATERIALS['stickerless']
@@ -469,6 +520,7 @@ POSTER = QUALITIES['poster']
 DEFAULT_QUALITY = QUALITIES['realtime']
 DEFAULT_FEEL = FEELS['smooth']
 DEFAULT_CAMERA = CAMERAS['fixed']
+DEFAULT_VOICE = VOICES['music-box']
 
 # The camera going where the moves are best seen from.
 DIRECTOR = CAMERAS['director']
@@ -550,7 +602,9 @@ class FingerprintOptions(CubeOptions, total=False):
     overlay - changes nothing there.
 
     - ``image_size``: width and height of the image in pixels, 512 by
-      default. In a window, the side of a square one.
+      default. In a window, the side of a square one. In a terminal, all
+      the room there is by default, and never more: a column is one pixel
+      wide, but where the terminal shows true images.
     - ``rotation``: where the cube is looked at from, as axis and angle
       pairs: ``y45x-34`` by default.
     - ``distance``: how far the camera stands from the center of the
@@ -730,18 +784,34 @@ class MotionOptions(PictureOptions, total=False):
     move_duration: float
 
 
-class AnimationOptions(MotionOptions, total=False):
+class PlayOptions(MotionOptions, total=False):
     """
-    How an animation is written, on top of ``MotionOptions``.
+    How an animation runs from end to end, on top of ``MotionOptions``.
+
+    They are the options of the ones played in a terminal.
+
+    - ``frame_rate``: images per second, 25 by default. A GIF holds 100
+      at most, a WebP 1000. A terminal skips the images it has no time
+      to draw.
+    - ``loop``: how many times the animation plays, 0 for ever, which is
+      the default of a file. A terminal plays it once by default.
+    - ``hold_start``, ``hold_end``: how long the first and the last
+      images are held, in seconds, 1 by default. No image is added.
+    """
+
+    frame_rate: float
+    loop: int
+    hold_start: float
+    hold_end: float
+
+
+class AnimationOptions(PlayOptions, total=False):
+    """
+    How an animation is written, on top of ``PlayOptions``.
 
     A series of PNG frames, asked for or written where Pillow is missing,
     only reads ``frame_rate``: it carries no timing of its own.
 
-    - ``frame_rate``: images per second, 25 by default. A GIF holds 100
-      at most, a WebP 1000.
-    - ``loop``: how many times the animation plays, 0 for ever.
-    - ``hold_start``, ``hold_end``: how long the first and the last
-      images are held, in seconds, 1 by default. No image is added.
     - ``lossless``: whether a WebP keeps every pixel as it was drawn. It
       is otherwise compressed at quality 90, some three times lighter. A
       GIF, which holds 256 colors, refuses it.
@@ -750,10 +820,6 @@ class AnimationOptions(MotionOptions, total=False):
       makes a heavier file. A WebP has no use for it, and refuses it.
     """
 
-    frame_rate: float
-    loop: int
-    hold_start: float
-    hold_end: float
     lossless: bool
     dither: bool
 
@@ -774,6 +840,77 @@ class WindowOptions(MotionOptions, total=False):
     window_size: tuple[int, int] | None
     debug: bool
     show_axes: bool
+
+
+class StillModelOptions(CubeOptions, total=False):
+    """
+    The 3D object a cube is written as, on top of ``CubeOptions``.
+
+    An object is not a picture: the light, the ground, the camera and the
+    drawing belong to whoever shows it, and are refused. Every material
+    and every shape goes through, in the terms such a file has for them:
+
+    - ``material``: the plain ones say the same as in a picture.
+      ``frosted`` gives back a little light of its color for the one that
+      wanders inside. ``glass`` is transmissive in a ``.glb``, where most
+      viewers show no piece through another one, and see-through in a
+      ``.usdz``. ``hologram`` is made of colors without any light,
+      half transparent, its edges brighter. ``marble``, ``iridescent``,
+      ``lava`` and ``galaxy`` are baked in textures, which takes the
+      ``opengl`` extra, and are still there: the lava does not flow, and
+      the film of ``iridescent`` keeps the colors it has seen from the
+      default angle. A halo is the one the viewer draws, if it does,
+      around what shines.
+    - ``palette``: ``studio`` when left out, as under the ``studio``
+      lighting.
+    - ``overlay``: as in a picture, the mask having the last word. In an
+      object that moves, the colors of a piece change at once, halfway
+      through each move carrying it.
+    """
+
+    overlay: str | Overlay
+
+
+class ModelOptions(StillModelOptions, total=False):
+    """
+    A 3D object that plays an algorithm, on top of ``StillModelOptions``.
+
+    Its moves start and last as the ones of an animation do, timestamps,
+    pauses and half turns included. The object says nothing of how many
+    times it plays: most viewers start over for ever.
+
+    - ``feel``: how a layer turns, as in ``MotionOptions``.
+    - ``speed``: how fast everything goes, 1 by default.
+    - ``move_duration``: how long a quarter turn lasts, in seconds, 0.28
+      by default.
+
+    The layers of a ``twisted`` cube bend as they turn: they are written
+    as forms melting into one another, for fifteen moves some 9 MiB in a
+    ``.glb`` and 30 in a ``.usdz``, where others take one or two.
+    """
+
+    feel: str | Feel
+    speed: float
+    move_duration: float
+
+
+class SoundOptions(TypedDict, total=False):
+    """
+    How an algorithm sounds.
+
+    - ``voice``: the instrument, a name of ``VOICES`` or a ``Voice``.
+      ``music-box``, the default, is bright and rings for a second.
+      ``bass`` is two octaves lower and short, ``glass`` one octave
+      higher and long.
+    - ``speed``: how fast the moves follow one another, 1 by default. The
+      notes stay the same.
+    - ``move_duration``: how long a quarter turn lasts, in seconds, 0.28
+      by default.
+    """
+
+    voice: str | Voice
+    speed: float
+    move_duration: float
 
 
 # How many cubes a row of a mosaic holds when nothing is said.
@@ -921,6 +1058,7 @@ OPTIONS: dict[str, Option] = {
         read=float, metavar='FACTOR',
     ),
     'camera': Option('Who holds the camera', CAMERAS),
+    'voice': Option('What the moves sound like', VOICES),
     'move_duration': Option(
         'How long a quarter turn lasts', read=float, metavar='SECONDS',
     ),

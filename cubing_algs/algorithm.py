@@ -39,7 +39,10 @@ if TYPE_CHECKING:
     from cubing_algs.display.options import AnimationOptions
     from cubing_algs.display.options import CubeOptions
     from cubing_algs.display.options import FingerprintOptions
+    from cubing_algs.display.options import ModelOptions
     from cubing_algs.display.options import PictureOptions
+    from cubing_algs.display.options import PlayOptions
+    from cubing_algs.display.options import SoundOptions
     from cubing_algs.display.options import StripOptions
     from cubing_algs.display.options import WindowOptions
     from cubing_algs.vcube import VCube
@@ -768,6 +771,150 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         )
 
         return cube.render(**options)
+
+    def show_3d(
+            self,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            impact_mask: bool | None = None,
+            **options: 'Unpack[PictureOptions]',
+    ) -> 'VCube':
+        """
+        Print the cube the algorithm leads to in the terminal, in 3D.
+
+        The picture is the one of ``render()``, as ``VCube.show_3d()``
+        shows it.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            size: Size of the cube (default 3).
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. Left out, it is True unless an ``overlay`` is
+                asked for, which it would hide most of. A ``mask`` among
+                the options replaces it.
+            options: The options of ``VCube.show_3d()``, described in
+                ``cubing_algs.display.options.PictureOptions``.
+
+        Returns:
+            A VCube object with the algorithm applied.
+
+        """
+        cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
+        )
+
+        cube.show_3d(**options)
+
+        return cube
+
+    def play_3d(
+            self,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            impact_mask: bool = False,
+            **options: 'Unpack[PlayOptions]',
+    ) -> None:
+        """
+        Play the algorithm on a solved cube in the terminal.
+
+        It is what ``animate()`` writes, played in place, once unless
+        ``loop`` says otherwise. ``VCube.play_3d()`` plays it on any other
+        cube.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            size: Size of the cube (default 3).
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.play_3d()``, described in
+                ``cubing_algs.display.options.PlayOptions``.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        _cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
+        )
+
+        VCube(size=size).play_3d(self, **options)
+
+    def to_model(
+            self,
+            path: str | Path,
+            size: int = DEFAULT_CUBE_SIZE,
+            *,
+            impact_mask: bool = False,
+            **options: 'Unpack[ModelOptions]',
+    ) -> Path:
+        """
+        Write the algorithm playing on a solved cube as a 3D object.
+
+        ``VCube.to_model()`` says what is written, plays the algorithm on
+        any other cube, and writes the one the algorithm leads to.
+
+        Args:
+            path: Where the object is written, ``.glb`` or ``.usdz``.
+            size: Size of the cube (default 3).
+            impact_mask: If True, highlight facelets moved by the
+                algorithm. A ``mask`` among the options replaces it.
+            options: The options of ``VCube.to_model()``, described in
+                ``cubing_algs.display.options.ModelOptions``.
+
+        Returns:
+            The path written to.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        _cube, options['mask'] = self.get_cube_and_mask(
+            size, options, impact_mask=impact_mask,
+        )
+
+        return VCube(size=size).to_model(path, self, **options)
+
+    def to_wav(
+            self,
+            path: str | Path,
+            **options: 'Unpack[SoundOptions]',
+    ) -> Path:
+        """
+        Write the algorithm as a tune, one face being one note.
+
+        A move going backwards is an octave lower and a half turn is
+        struck twice. A wide move sounds as its face does. Every note is
+        struck when ``animate()`` starts the move at the same ``speed``
+        and ``move_duration``, timestamps and pauses included, the first
+        one at the very start of the file: ``hold_start`` comes before it
+        in an animation, a second by default.
+
+        Args:
+            path: Where the sound is written, a ``.wav`` file: one
+                channel, 16 bits, 44 100 samples a second.
+            options: ``voice``, ``speed`` and ``move_duration``, described
+                in ``cubing_algs.display.options.SoundOptions``.
+
+        Returns:
+            The path written to.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Playback
+        from cubing_algs.display.gl import write_sound
+        from cubing_algs.display.options import DEFAULT_VOICE
+        from cubing_algs.display.options import SoundOptions
+        from cubing_algs.display.options import check_options
+        from cubing_algs.display.options import land_options
+        # ruff: enable[import-outside-top-level]
+
+        check_options(SoundOptions, options)
+
+        voice = land_options(options, {'voice'}).get('voice', DEFAULT_VOICE)
+
+        return write_sound(self, path, voice, Playback.from_options(options))
 
     def view(
             self,

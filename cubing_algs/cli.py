@@ -8,6 +8,7 @@ Exposes the most common library operations as subcommands of
 - ``metrics``: compute algorithm metrics (HTM, QTM, STM, ...)
 - ``apply``: apply an algorithm on a virtual cube and display it
 - ``animate``: write an algorithm playing on a cube as a WebP or a GIF
+- ``wav``: write an algorithm as a tune
 - ``fingerprint``: draw the way the stickers take through an algorithm
 - ``strip``: draw every move of an algorithm, one after the other
 - ``duel``: play two algorithms side by side
@@ -21,8 +22,11 @@ Exposes the most common library operations as subcommands of
 
 ``apply``, ``case``, ``duel``, ``identicon`` and ``mosaic`` draw on the GPU
 rendering backend, which the ``opengl`` extra ships: ``--view`` opens an
-interactive window, and ``--render`` writes a PNG. Both say so plainly when
-the extra is missing.
+interactive window, ``--render`` writes a PNG and ``--terminal`` shows the
+cube where the text goes, playing in ``animate`` and in ``duel``. They say so
+plainly when the extra is missing. ``--model`` writes a 3D object, still in
+``apply`` and in ``identicon``, playing in ``animate`` and in ``case``, and
+only needs the extra for the materials something is drawn in.
 """
 import argparse
 import json
@@ -48,9 +52,13 @@ from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
+from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MosaicOptions
 from cubing_algs.display.options import MosaicWindowOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import SoundOptions
+from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
@@ -287,12 +295,51 @@ def say_animated(written: Sequence[Path]) -> None:
     )
 
 
-def requested_kinds(args: argparse.Namespace) -> list[type]:
+def show_cube(cube: VCube, args: argparse.Namespace) -> None:
+    """
+    Show a cube in 3D in the terminal.
+
+    Args:
+        cube: The cube to show, already turned the way it is held.
+        args: The parsed command line, holding the display options.
+
+    """
+    cube.show_3d(**given_options(args, PictureOptions))
+
+
+def write_model(
+        cube: VCube,
+        moves: Algorithm,
+        args: argparse.Namespace,
+        kind: type = ModelOptions,
+) -> None:
+    """
+    Write a cube as a 3D object where the command line says.
+
+    Args:
+        cube: The cube, already turned the way it is held.
+        moves: The algorithm it plays, if any.
+        args: The parsed command line, holding the target and the
+            display options.
+        kind: The ``TypedDict`` of the object.
+
+    """
+    path = cube.to_model(args.model, moves, **given_options(args, kind))
+
+    output(f'Model: { path }')
+
+
+def requested_kinds(
+        args: argparse.Namespace,
+        **own: type,
+) -> list[type]:
     """
     Tell what a command drawing a cube reads its options for.
 
     Args:
         args: The parsed command line, holding the outputs asked for.
+        own: The ``TypedDict`` of the outputs the command does not make as
+            the others do.
 
     Returns:
         The ``TypedDict`` of every 3D rendering asked for.
@@ -302,6 +349,9 @@ def requested_kinds(args: argparse.Namespace) -> list[type]:
         'render': PictureOptions,
         'animate': AnimationOptions,
         'view': WindowOptions,
+        'terminal': PictureOptions,
+        'model': StillModelOptions,
+        **own,
     }
 
     return [
@@ -351,10 +401,10 @@ def run_apply(args: argparse.Namespace) -> int:
     """
     Apply an algorithm on a solved cube and display the result.
 
-    The cube goes to the terminal, unless ``--render`` or ``--view``
-    asks the GPU backend for it instead. It is first turned the way
-    ``--orientation`` says it is held, so that both the setup and the
-    algorithm are played from there.
+    The cube goes to the terminal, unless ``--render``, ``--view``,
+    ``--terminal`` or ``--model`` asks for it in 3D instead. It is first
+    turned the way ``--orientation`` says it is held, so that both the
+    setup and the algorithm are played from there.
 
     Returns:
         Process exit code.
@@ -364,16 +414,18 @@ def run_apply(args: argparse.Namespace) -> int:
 
     cube.rotate(parse_moves(args.moves, trust_input=False))
 
-    warn_unread_options(
-        args, *(requested_kinds(args) or [TerminalOptions]),
-    )
+    kinds = requested_kinds(args)
+    warn_unread_options(args, *(kinds or [TerminalOptions]))
 
-    if args.render or args.view:
-        if args.render:
-            render_cube(cube, args)
-        if args.view:
-            view_cube(cube, args)
-    else:
+    if args.render:
+        render_cube(cube, args)
+    if args.model:
+        write_model(cube, Algorithm(), args, StillModelOptions)
+    if args.terminal:
+        show_cube(cube, args)
+    if args.view:
+        view_cube(cube, args)
+    if not kinds:
         sys.stdout.write(
             cube.display(**given_options(args, TerminalOptions)),
         )
@@ -390,7 +442,8 @@ def run_animate(args: argparse.Namespace) -> int:
     Write an algorithm playing on a cube as an animation.
 
     A WebP or a GIF is written, as the extension says, when Pillow is
-    around, a numbered PNG frame per image otherwise. The cube is first
+    around, a numbered PNG frame per image otherwise. ``--model`` writes
+    a 3D object playing it and ``--terminal`` plays it here. The cube is first
     turned the way ``--orientation`` says it is held, so that both the
     setup and the algorithm are played from there.
 
@@ -398,11 +451,42 @@ def run_animate(args: argparse.Namespace) -> int:
         Process exit code.
 
     """
-    animate_cube(
-        setup_cube(args),
-        parse_moves(args.moves, trust_input=False),
-        args,
+    kinds = requested_kinds(args, terminal=PlayOptions, model=ModelOptions)
+
+    if not kinds:
+        sys.stderr.write(
+            'Error: one of --out, --model and --terminal is required\n',
+        )
+        return 2
+
+    cube = setup_cube(args)
+    moves = parse_moves(args.moves, trust_input=False)
+
+    warn_unread_options(args, *kinds)
+
+    if args.animate:
+        animate_cube(cube, moves, args)
+    if args.model:
+        write_model(cube, moves, args)
+    if args.terminal:
+        cube.play_3d(moves, **given_options(args, PlayOptions))
+
+    return 0
+
+
+def run_wav(args: argparse.Namespace) -> int:
+    """
+    Write an algorithm as a tune.
+
+    Returns:
+        Process exit code.
+
+    """
+    path = parse_moves(args.moves, trust_input=False).to_wav(
+        args.out, **given_options(args, SoundOptions),
     )
+
+    output(f'Sound: { path }')
 
     return 0
 
@@ -466,7 +550,7 @@ def draw_outputs(
         **own: str,
 ) -> None:
     """
-    Make every 3D output the command line asks for.
+    Make the pictures the command line asks for.
 
     Args:
         drawn: What is drawn.
@@ -475,8 +559,6 @@ def draw_outputs(
         own: Options to add to the ones read from it.
 
     """
-    warn_unread_options(args, *requested_kinds(args))
-
     if args.render:
         path = Path(args.render)
         path.write_bytes(drawn.render(
@@ -518,7 +600,11 @@ def run_duel(args: argparse.Namespace) -> int:
             f'{ side.time:.2f} s estimated',
         )
 
+    warn_unread_options(args, *requested_kinds(args, terminal=PlayOptions))
     draw_outputs(duel, args)
+
+    if args.terminal:
+        duel.play_3d(**given_options(args, PlayOptions))
 
     return 0
 
@@ -542,9 +628,19 @@ def run_identicon(args: argparse.Namespace) -> int:
     for name, value in seal.options.items():
         output(f'{ name.capitalize() }: { value }')
 
-    draw_outputs(
-        seal, args, **({'orientation': orientation} if orientation else {}),
-    )
+    held = {'orientation': orientation} if orientation else {}
+
+    warn_unread_options(args, *requested_kinds(args))
+    draw_outputs(seal, args, **held)
+
+    if args.model:
+        path = seal.to_model(
+            args.model, **{**given_options(args, StillModelOptions), **held},
+        )
+        output(f'Model: { path }')
+
+    if args.terminal:
+        seal.show_3d(**{**given_options(args, PictureOptions), **held})
 
     return 0
 
@@ -584,7 +680,10 @@ def run_mosaic(args: argparse.Namespace) -> int:
     if made:
         output(f'Algorithm: { made.algorithm }')
 
-    kinds = {'render': MosaicOptions, 'view': MosaicWindowOptions}
+    kinds = {
+        'render': MosaicOptions, 'terminal': MosaicOptions,
+        'view': MosaicWindowOptions,
+    }
     warn_unread_options(
         args, *(kind for name, kind in kinds.items() if getattr(args, name)),
     )
@@ -593,6 +692,9 @@ def run_mosaic(args: argparse.Namespace) -> int:
         path = Path(args.render)
         path.write_bytes(mosaic.render(**given_options(args, MosaicOptions)))
         output(f'Rendered: { path }')
+
+    if args.terminal:
+        mosaic.show_3d(**given_options(args, MosaicOptions))
 
     if args.view:
         mosaic.view(**given_options(args, MosaicWindowOptions))
@@ -668,8 +770,8 @@ def run_case(args: argparse.Namespace) -> int:
     A case is drawn on a cube of its own size set up to it, which is the
     main algorithm played backwards, under the display mode of the step
     it belongs to, or unmasked when the step has no mode (PBL).
-    ``--animate`` then plays the main algorithm from there, which is the
-    case being solved. The cube is first turned the way
+    ``--animate`` and ``--model`` then play the main algorithm from there,
+    which is the case being solved. The cube is first turned the way
     ``--orientation`` says it is held, so that the case is set up, and
     solved back, from there.
 
@@ -689,9 +791,10 @@ def run_case(args: argparse.Namespace) -> int:
     for algo in case.algorithms:
         output(f'  { algo }')
 
-    warn_unread_options(args, *requested_kinds(args))
+    kinds = requested_kinds(args, model=ModelOptions)
+    warn_unread_options(args, *kinds)
 
-    if args.render or args.animate or args.view:
+    if kinds:
         cube = VCube(size=case.cube_size)
 
         hold_cube(cube, getattr(args, 'orientation', ''))
@@ -707,6 +810,10 @@ def run_case(args: argparse.Namespace) -> int:
             render_cube(cube, args)
         if args.animate:
             animate_cube(cube, case.main_algorithm, args)
+        if args.model:
+            write_model(cube, case.main_algorithm, args)
+        if args.terminal:
+            show_cube(cube, args)
         if args.view:
             view_cube(cube, args)
 
@@ -832,9 +939,10 @@ def add_gl_arguments(
         parser: argparse.ArgumentParser,
         *,
         animate: bool = False,
+        model: bool = True,
 ) -> None:
     """
-    Add the GPU outputs to a subcommand.
+    Add the 3D outputs to a subcommand.
 
     The backend they reach lives in the ``opengl`` extra, which nothing
     else in the CLI needs: without it, these options are the only ones
@@ -843,8 +951,10 @@ def add_gl_arguments(
     Args:
         parser: The subcommand parser to add them to.
         animate: Whether the subcommand can also write an animation.
+        model: Whether it can write a 3D object.
 
     """
+    add_terminal_argument(parser)
     parser.add_argument(
         '--view',
         action='store_true',
@@ -864,6 +974,82 @@ def add_gl_arguments(
             metavar='PATH',
             help='Write the algorithm playing on the cube, .webp or .gif',
         )
+
+    if model:
+        add_model_argument(parser)
+
+
+def add_terminal_argument(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the 3D picture shown in the terminal to a subcommand.
+
+    Args:
+        parser: The subcommand parser to add it to.
+
+    """
+    parser.add_argument(
+        '--terminal',
+        action='store_true',
+        help='Show the 3D rendering right here, in the terminal',
+    )
+
+
+def add_model_argument(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the 3D object to a subcommand.
+
+    Args:
+        parser: The subcommand parser to add it to.
+
+    """
+    parser.add_argument(
+        '--model',
+        default='',
+        metavar='PATH',
+        help='Write the cube as a 3D object: .glb or .usdz',
+    )
+
+
+def add_animate_arguments(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the animate subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument('moves', help='Algorithm to play')
+    # Where an animation lands is spelled --out here and --animate on a
+    # case: one destination, so that animate_cube reads it in one place.
+    parser.add_argument(
+        '--out',
+        dest='animate',
+        default='',
+        metavar='PATH',
+        help='Where the animation is written: .webp, .gif or .png',
+    )
+    add_cube_arguments(parser)
+    add_terminal_argument(parser)
+    add_model_argument(parser)
+    parser.set_defaults(handler=run_animate)
+
+
+def add_wav_parser(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the wav subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument('moves', help='Algorithm to play')
+    parser.add_argument(
+        '--out',
+        required=True,
+        metavar='PATH',
+        help='Where the sound is written, a .wav file',
+    )
+    parser.set_defaults(handler=run_wav)
 
 
 def add_apply_arguments(parser: argparse.ArgumentParser) -> None:
@@ -925,7 +1111,7 @@ def add_duel_parser(parser: argparse.ArgumentParser) -> None:
         help='Accept two algorithms leaving the cube in different states',
     )
     add_cube_arguments(parser)
-    add_gl_arguments(parser, animate=True)
+    add_gl_arguments(parser, animate=True, model=False)
     parser.set_defaults(handler=run_duel)
 
 
@@ -952,7 +1138,7 @@ def add_mosaic_parser(parser: argparse.ArgumentParser) -> None:
         metavar=('ROW', 'COLUMN'),
         help='Tell the moves making a cube, 0 0 being the top left one',
     )
-    add_gl_arguments(parser)
+    add_gl_arguments(parser, model=False)
     parser.set_defaults(handler=run_mosaic)
 
 
@@ -992,23 +1178,17 @@ def build_parser() -> argparse.ArgumentParser:
     add_apply_arguments(apply_parser)
     apply_parser.set_defaults(handler=run_apply)
 
-    animate_parser = subparsers.add_parser(
+    add_animate_arguments(subparsers.add_parser(
         'animate',
         help='Write an algorithm playing on a cube as a WebP or a GIF',
         parents=[options_parser(AnimationOptions)],
-    )
-    animate_parser.add_argument('moves', help='Algorithm to play')
-    # Where an animation lands is spelled --out here and --animate on a
-    # case: one destination, so that animate_cube reads it in one place.
-    animate_parser.add_argument(
-        '--out',
-        dest='animate',
-        required=True,
-        metavar='PATH',
-        help='Where the animation is written: .webp, .gif or .png',
-    )
-    add_cube_arguments(animate_parser)
-    animate_parser.set_defaults(handler=run_animate)
+    ))
+
+    add_wav_parser(subparsers.add_parser(
+        'wav',
+        help='Write an algorithm as a tune',
+        parents=[options_parser(SoundOptions)],
+    ))
 
     fingerprint_parser = subparsers.add_parser(
         'fingerprint',
@@ -1133,3 +1313,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (CubingAlgsError, ValueError) as error:
         sys.stderr.write(f'Error: { error }\n')
         return 1
+    except KeyboardInterrupt:
+        # What a shell calls being stopped from the keyboard
+        return 130

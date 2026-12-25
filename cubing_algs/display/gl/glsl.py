@@ -43,6 +43,9 @@ only take a part of a window.
 ``trail`` draws the ribbons an algorithm leaves, on their own, and
 ``lay-trails`` lays them over the finished picture.
 
+``bake`` draws what a material draws in the pieces flat, for the textures
+of a 3D object, and ``spread`` has it run over what surrounds each piece.
+
 The look is entirely driven by uniforms, so that two variants can be
 compared within a single run: every one of them comes from a ``Look``,
 a ``Material`` or a ``Scene``.
@@ -82,11 +85,11 @@ class Shaders(NamedTuple):
 
 # What every program painting a piece starts with.
 PIECE = ('cube', 'shape', 'stand', 'piece.vert')
-PAINT = ('cube', 'tones', 'carried', 'footprint', 'surface')
+PAINT = ('cube', 'tones', 'carried', 'footprint', 'made', 'surface')
 
 # The same for the ones following the light, before and after the chunk
 # saying what is drawn in a material.
-FOLLOWED = ('cube', 'tones', 'told', 'surface')
+FOLLOWED = ('cube', 'tones', 'told', 'made', 'surface')
 MET = ('shape', 'studio', 'chance', 'bodies', 'ground', 'follow')
 
 PROGRAMS: dict[str, Shaders] = {
@@ -201,6 +204,10 @@ PROGRAMS: dict[str, Shaders] = {
     ),
     'riso': Shaders(('screen.vert',), ('landing', 'drawing', 'riso.frag')),
     'pixel': Shaders(('screen.vert',), ('landing', 'drawing', 'pixel.frag')),
+    'bake': Shaders(
+        ('bake.vert',), ('tones', 'footprint', 'made', 'pattern', 'bake.frag'),
+    ),
+    'spread': Shaders(('screen.vert',), ('spread.frag',)),
     'trail': Shaders(('shape', 'trail.vert'), ('trail.frag',)),
     'lay-trails': Shaders(('screen.vert',), ('landing', 'lay_trails.frag')),
 }

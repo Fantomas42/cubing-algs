@@ -37,13 +37,19 @@ from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import FingerprintOptions
+from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MosaicOptions
 from cubing_algs.display.options import MosaicWindowOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import SoundOptions
+from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.parsing import parse_moves
+from cubing_algs.tests.objects import Glb
+from cubing_algs.tests.objects import Usdz
 from cubing_algs.vcube import VCube
 
 # Side of the images of the matrix, in pixels.
@@ -359,6 +365,225 @@ def shown(viewer: Viewer, start: float, directory: Path) -> bytes:
     return path.read_bytes()
 
 
+def printed(show: Callable[[], object]) -> bytes:
+    """
+    Read what is shown in a terminal, nobody being there to watch it.
+
+    Args:
+        show: What shows it.
+
+    Returns:
+        What it wrote.
+
+    """
+    with redirect_stdout(io.StringIO()) as screen:
+        show()
+
+    return screen.getvalue().encode()
+
+
+def draw_show(options: Options, _directory: Path) -> bytes:
+    """
+    Show a cube in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: scrambled().show_3d(
+        **{'image_size': SMALL, **options},
+    ))
+
+
+def draw_play(options: Options, _directory: Path) -> bytes:
+    """
+    Play an algorithm in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: scrambled().play_3d(
+        MOVES, **{'image_size': SMALL, 'frame_rate': PACE, **options},
+    ))
+
+
+def draw_duel_show(options: Options, _directory: Path) -> bytes:
+    """
+    Show two cubes side by side in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: opposed().show_3d(
+        **{'image_size': SMALL, **options},
+    ))
+
+
+def draw_duel_play(options: Options, _directory: Path) -> bytes:
+    """
+    Play two algorithms at once in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: opposed().play_3d(
+        **{'image_size': SMALL, 'frame_rate': PACE, **options},
+    ))
+
+
+def draw_identicon_show(options: Options, _directory: Path) -> bytes:
+    """
+    Show the seal of a text in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: identicon(SEALED).show_3d(
+        **{'image_size': SMALL, **options},
+    ))
+
+
+def draw_identicon_play(options: Options, _directory: Path) -> bytes:
+    """
+    Play the seal of a text being made in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: identicon(SEALED).play_3d(
+        **{'image_size': SMALL, 'frame_rate': 2.0, **options},
+    ))
+
+
+def draw_mosaic_show(options: Options, _directory: Path) -> bytes:
+    """
+    Show a wall of cubes in the terminal.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: Mosaic(WALL).show_3d(
+        **{'image_size': SMALL, **options},
+    ))
+
+
+def draw_command_terminal(options: Options, _directory: Path) -> bytes:
+    """
+    Show a cube in the terminal from the command line.
+
+    Returns:
+        What was written.
+
+    """
+    return printed(lambda: main(
+        ['apply', SCRAMBLE, '--terminal', *arguments(options)],
+    ))
+
+
+def draw_glb(options: Options, directory: Path) -> bytes:
+    """
+    Write a cube playing an algorithm as a 3D object.
+
+    Returns:
+        The bytes of the file, once read again.
+
+    """
+    path = scrambled().to_model(directory / 'cube.glb', MOVES, **options)
+
+    return Glb(path.read_bytes()).data
+
+
+def draw_usdz(options: Options, directory: Path) -> bytes:
+    """
+    Write a cube playing an algorithm for augmented reality.
+
+    Returns:
+        The bytes of the file, once read again.
+
+    """
+    path = scrambled().to_model(directory / 'cube.usdz', MOVES, **options)
+
+    return Usdz(path.read_bytes()).data
+
+
+def draw_still_glb(options: Options, directory: Path) -> bytes:
+    """
+    Write a cube as a 3D object that does nothing.
+
+    Returns:
+        The bytes of the file, once read again.
+
+    """
+    path = scrambled().to_model(directory / 'cube.glb', **options)
+
+    return Glb(path.read_bytes()).data
+
+
+def draw_identicon_glb(options: Options, directory: Path) -> bytes:
+    """
+    Write the seal of a text as a 3D object.
+
+    Returns:
+        The bytes of the file, once read again.
+
+    """
+    path = identicon(SEALED).to_model(directory / 'seal.glb', **options)
+
+    return Glb(path.read_bytes()).data
+
+
+def draw_command_glb(options: Options, directory: Path) -> bytes:
+    """
+    Write a 3D object from the command line.
+
+    Returns:
+        The bytes of the file.
+
+    """
+    run_command(
+        'animate', MOVES, '--setup', SCRAMBLE,
+        '--model', str(directory / 'cube.glb'),
+        *arguments(options, image_size=False),
+    )
+
+    return written(directory)
+
+
+def draw_wav(options: Options, directory: Path) -> bytes:
+    """
+    Write an algorithm as a tune.
+
+    Returns:
+        The bytes of the file.
+
+    """
+    parse_moves(MOVES).to_wav(directory / 'moves.wav', **options)
+
+    return written(directory)
+
+
+def draw_command_wav(options: Options, directory: Path) -> bytes:
+    """
+    Write an algorithm as a tune from the command line.
+
+    Returns:
+        The bytes of the file.
+
+    """
+    run_command(
+        'wav', MOVES, '--out', str(directory / 'moves.wav'),
+        *arguments(options, image_size=False),
+    )
+
+    return written(directory)
+
+
 def draw_window(options: Options, directory: Path) -> bytes:
     """
     Draw the frame a window shows in the middle of a move.
@@ -377,20 +602,23 @@ def draw_window(options: Options, directory: Path) -> bytes:
     return shown(viewer, 0.0, directory)
 
 
-def arguments(options: Options) -> list[str]:
+def arguments(options: Options, *, image_size: bool = True) -> list[str]:
     """
     Write options the way a command line takes them.
 
     Args:
         options: The options, their values given by name.
+        image_size: Whether the output has one.
 
     Returns:
         The arguments.
 
     """
+    given = {'image_size': SMALL, **options} if image_size else options
+
     return [
         part
-        for name, value in {'image_size': SMALL, **options}.items()
+        for name, value in given.items()
         for part in (f'--{ name.replace("_", "-") }', str(value))
     ]
 
@@ -556,6 +784,36 @@ OUTPUTS: tuple[Output, ...] = (
         'command identicon', PictureOptions, draw_command_identicon,
         chosen=True, relayed=True,
     ),
+    Output('show', PictureOptions, draw_show, relayed=True),
+    Output('play', PlayOptions, draw_play, relayed=True),
+    Output('duel show', PictureOptions, draw_duel_show, relayed=True),
+    Output('duel play', PlayOptions, draw_duel_play, relayed=True),
+    Output(
+        'identicon show', PictureOptions, draw_identicon_show,
+        chosen=True, relayed=True,
+    ),
+    Output(
+        'identicon play', PlayOptions, draw_identicon_play,
+        chosen=True, relayed=True,
+    ),
+    Output(
+        'mosaic show', MosaicOptions, draw_mosaic_show,
+        relayed=True, refused=BENT_POSTERS,
+    ),
+    Output(
+        'command terminal', PictureOptions, draw_command_terminal,
+        relayed=True,
+    ),
+    Output('glb', ModelOptions, draw_glb),
+    Output('usdz', ModelOptions, draw_usdz, relayed=True),
+    Output('still glb', StillModelOptions, draw_still_glb, relayed=True),
+    Output(
+        'identicon glb', StillModelOptions, draw_identicon_glb,
+        chosen=True, relayed=True,
+    ),
+    Output('command glb', ModelOptions, draw_command_glb, relayed=True),
+    Output('wav', SoundOptions, draw_wav),
+    Output('command wav', SoundOptions, draw_command_wav, relayed=True),
 )
 
 

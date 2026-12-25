@@ -26,6 +26,7 @@ from collections.abc import Iterator
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
+from functools import lru_cache
 from itertools import product
 from itertools import starmap
 from typing import TYPE_CHECKING
@@ -48,6 +49,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from cubing_algs.display.gl.pipeline import Pipeline
     from cubing_algs.display.gl.scene import CubieInstance
     from cubing_algs.display.gl.scene import Scene
+    from cubing_algs.display.options import Shape
 
 # How many samples a pixel is given: in an image, in a frame of an
 # animation, which is seen for a moment, and in a window left alone.
@@ -216,6 +218,26 @@ def inverse_rows(matrix: Mat4) -> tuple[tuple[float, ...], ...]:
     )
 
 
+@lru_cache(maxsize=512)
+def bent_corners(home: Vec3, half: float, shape: 'Shape') -> tuple[Vec3, ...]:
+    """
+    Press the corners a bent piece is measured by, once for all frames.
+
+    Args:
+        home: Where the piece is, the cube at rest.
+        half: Half its side.
+        shape: The form of the cube.
+
+    Returns:
+        The corners, from the middle of the piece.
+
+    """
+    return tuple([
+        pressed(home + corner.scaled(half), shape) - home
+        for corner in BENT_CORNERS
+    ])
+
+
 def piece_box(scene: 'Scene', instance: 'CubieInstance', model: Mat4) -> Box:
     """
     Measure the room a piece takes.
@@ -238,13 +260,8 @@ def piece_box(scene: 'Scene', instance: 'CubieInstance', model: Mat4) -> Box:
 
         return Box.around(
             [
-                twisted(
-                    model.transform_point(
-                        pressed(home + corner.scaled(half), shape) - home,
-                    ),
-                    shape,
-                )
-                for corner in BENT_CORNERS
+                twisted(model.transform_point(corner), shape)
+                for corner in bent_corners(home, half, shape)
             ],
             half * BENT_MARGIN,
         )

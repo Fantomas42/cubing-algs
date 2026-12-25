@@ -102,6 +102,25 @@ is described in [RELEASING.md](RELEASING.md).
   `assembly()` goes through them with what is done so far. Pillow reads
   the photo; `Mosaic.from_pixels()` and `Mosaic(faces)` do without. A
   `MosaicError` refuses what makes no wall.
+- `show_3d()` and `play_3d()` draw the 3D cube in the terminal, on
+  `VCube`, `Algorithm`, `display.gl.Duel` and `identicon()`, and
+  `show_3d()` on `display.gl.Mosaic`: two pixels a character, in 24 bits,
+  or true images where the environment announces a terminal reading the
+  protocol of Kitty. The cursor comes back whatever happens, and what is
+  redirected to a file is given the last image alone. `--terminal` does it
+  for `apply`, `case`, `animate`, `duel`, `identicon` and `mosaic`.
+- `Algorithm.to_wav(path)` and the subcommand `wav` write how an algorithm
+  sounds: a note per face, on the dates of `timetable()`, played on a
+  `voice` (`music-box`, `bass` or `glass`). It takes no extra.
+- `to_model(path)` on `VCube`, `Algorithm` and `identicon()` writes a 3D
+  object, `.glb` or `.usdz`, one node per piece, playing its moves; a
+  `VCube` takes them as `moves`. `--model` does it for `apply`, `case`,
+  `animate` and `identicon`. Only `marble`, `iridescent`, `lava` and
+  `galaxy` need the `opengl` extra. Halos stay out of the file, and what
+  USDZ cannot say is approximated.
+- The subcommand `animate` no longer requires `--out` once it is given
+  `--terminal` or `--model`, and Ctrl-C leaves any subcommand with the
+  code 130 rather than a traceback.
 - A `Stage` takes a `corner`, for a viewer to draw in a part of a
   framebuffer and leave the rest alone.
 - `feel`: `magnetic`, `spring` and `robot` turn the layers some other way

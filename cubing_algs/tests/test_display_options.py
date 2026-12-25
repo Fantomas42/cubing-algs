@@ -10,6 +10,7 @@ from cubing_algs.display.gl import constants
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.look import Look
+from cubing_algs.display.options import DEFAULT_VOICE
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import RENAMED
@@ -18,9 +19,14 @@ from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import CubeOptions
 from cubing_algs.display.options import FingerprintOptions
 from cubing_algs.display.options import Material
+from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import SoundOptions
+from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
+from cubing_algs.display.options import Voice
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import check_options
 from cubing_algs.display.options import land_options
@@ -32,7 +38,8 @@ from cubing_algs.exceptions import UnknownOptionError
 KINDS: tuple[type, ...] = (
     FingerprintOptions,
     CubeOptions, PictureOptions, StripOptions, MotionOptions,
-    AnimationOptions, WindowOptions,
+    PlayOptions, AnimationOptions, WindowOptions, StillModelOptions,
+    ModelOptions, SoundOptions,
 )
 
 # What a mere import of the library, or of its command line, loads none of
@@ -77,6 +84,13 @@ class TestDeclarations(unittest.TestCase):
             if not option.values:
                 continue
 
+            if name == 'voice':
+                # A sound is played on it, and no picture holds one
+                self.assertEqual(
+                    next(iter(option.values.values())), DEFAULT_VOICE,
+                )
+                continue
+
             field = RENAMED.get(name, name)
             holder = (
                 playback if name in {'feel', 'camera'} else presentation
@@ -95,6 +109,30 @@ class TestDeclarations(unittest.TestCase):
 
         self.assertNotIn('gold', OPTIONS['material'].help)
         self.assertEqual(OPTIONS['mask'].help, 'Display mask')
+
+
+class TestVoice(unittest.TestCase):
+    """Tests for an instrument of one's own."""
+
+    def test_an_unknown_wave_is_refused(self) -> None:
+        """Test that the waves there are get listed."""
+        with self.assertRaisesRegex(UnknownOptionError, 'triangle'):
+            Voice('flute', 'square', 1.0, 1.0, 5000.0, 5000.0)
+
+    def test_a_number_of_nothing_is_refused(self) -> None:
+        """Test that a sound is never divided by zero."""
+        fields = ('pitch', 'ring', 'bright', 'dull')
+
+        for place, field in enumerate(fields):
+            for value in (0.0, -1.0, float('nan'), float('inf')):
+                numbers = [1.0] * len(fields)
+                numbers[place] = value
+
+                with (
+                        self.subTest(field=field, value=value),
+                        self.assertRaisesRegex(ValueError, field),
+                ):
+                    Voice('flute', 'sine', *numbers)
 
 
 class TestCheckOptions(unittest.TestCase):

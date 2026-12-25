@@ -16,18 +16,6 @@ uniform float material_coat;
 uniform vec3 material_tint;
 uniform float material_tinted;
 
-struct Surface {
-    vec3 paint;
-    float painted;
-    float side;
-    float roughness;
-    float metalness;
-    float coat;
-    vec3 glow;
-};
-
-void adorn(inout Surface made, vec3 place, float facing);
-
 // Lower than any place on a piece.
 const float NOWHERE = -1000.0;
 

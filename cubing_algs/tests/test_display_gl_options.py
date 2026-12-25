@@ -13,6 +13,7 @@ from itertools import combinations
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import cast
 from unittest import mock
 
 from cubing_algs.cli import main
@@ -29,9 +30,13 @@ from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import Material
+from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import Option
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import SoundOptions
+from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
@@ -128,16 +133,21 @@ class TestPairwise(unittest.TestCase):
         with mock.patch.dict(MATERIALS, {'gold': Material('gold')}):
             for output in OUTPUTS:
                 with self.subTest(output=output.name):
-                    self.assertIn('gold', axes_of(output.kind)['material'])
+                    # A sound is made of nothing
+                    self.assertEqual(
+                        'gold' in axes_of(output.kind).get('material', []),
+                        output.kind is not SoundOptions,
+                    )
 
 
 @requires_gpu
 class TestMatrix(unittest.TestCase):
     """Tests drawing every output with every pair of options."""
 
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         """Draw a whole share of the combinations on a single context."""
-        self.enterContext(shared_context())
+        cls.enterClassContext(shared_context())
 
     def check_every_pair(self, number: int, part: int) -> None:
         """
@@ -263,6 +273,15 @@ def open_doors(options: Options) -> dict[str, Callable[[], object]]:
         'Identicon.render': lambda: seal.render(**options),
         'Identicon.view': lambda: seal.view(**options),
         'Identicon.animate': lambda: seal.animate('x.gif', **options),
+        'VCube.show_3d': lambda: cube.show_3d(**options),
+        'VCube.play_3d': lambda: cube.play_3d(SEXY, **options),
+        'VCube.to_model': lambda: cube.to_model('x.glb', **options),
+        'Identicon.show_3d': lambda: seal.show_3d(**options),
+        'Identicon.play_3d': lambda: seal.play_3d(**options),
+        'Identicon.to_model': lambda: seal.to_model('x.glb', **options),
+        'Algorithm.show_3d': lambda: algo.show_3d(**options),
+        'Algorithm.play_3d': lambda: algo.play_3d(**options),
+        'Algorithm.to_model': lambda: algo.to_model('x.glb', **options),
         'Algorithm.strip': lambda: algo.strip(**options),
         'Algorithm.render': lambda: algo.render(**options),
         'Algorithm.view': lambda: algo.view(**options),
@@ -270,6 +289,27 @@ def open_doors(options: Options) -> dict[str, Callable[[], object]]:
         'apply --view': lambda: main(['apply', SEXY, '--view', *flags]),
         'animate --out': lambda: main(
             ['animate', SEXY, '--out', 'x.gif', *flags],
+        ),
+        'apply --terminal': lambda: main(
+            ['apply', SEXY, '--terminal', *flags],
+        ),
+        'apply --model': lambda: main(
+            ['apply', SEXY, '--model', 'x.glb', *flags],
+        ),
+        'animate --terminal': lambda: main(
+            ['animate', SEXY, '--terminal', *flags],
+        ),
+        'animate --model': lambda: main(
+            ['animate', SEXY, '--model', 'x.glb', *flags],
+        ),
+        'case --terminal': lambda: main(
+            ['case', 'OLL', '27', '--terminal', *flags],
+        ),
+        'case --model': lambda: main(
+            ['case', 'OLL', '27', '--model', 'x.glb', *flags],
+        ),
+        'identicon --model': lambda: main(
+            ['identicon', SEXY, '--model', 'x.glb', *flags],
         ),
         'case --view': lambda: main(['case', 'OLL', '27', '--view', *flags]),
         'case --animate': lambda: main(
@@ -300,6 +340,10 @@ class TestNewOption(unittest.TestCase):
         self.run_viewer = self.enterContext(
             mock.patch.object(Viewer, 'run', autospec=True),
         )
+        self.others = [
+            self.enterContext(mock.patch(f'{ TARGET }.{ name }'))
+            for name in ('show', 'play', 'write_model')
+        ]
         self.enterContext(mock.patch('sys.stdout'))
         self.stderr = self.enterContext(mock.patch('sys.stderr'))
 
@@ -312,8 +356,9 @@ class TestNewOption(unittest.TestCase):
         # The key is inherited by the dictionaries extending the one it
         # is written in, which happened when the module was loaded
         for kind in (
-                PictureOptions, StripOptions, MotionOptions,
-                AnimationOptions, WindowOptions,
+                PictureOptions, StripOptions, MotionOptions, PlayOptions,
+                AnimationOptions, WindowOptions, StillModelOptions,
+                ModelOptions,
         ):
             self.enterContext(
                 mock.patch.dict(kind.__annotations__, {'sparkle': str}),
@@ -345,10 +390,24 @@ class TestNewOption(unittest.TestCase):
             picture = given[1] if len(given) == 2 else given[2]
         elif self.animate.called:
             picture = self.animate.call_args.args[3]
-        else:
+        elif self.run_viewer.called:
             picture = self.run_viewer.call_args.args[0].presentation
+        else:
+            picture, = (
+                cast('SparklingPresentation', given)
+                for other in self.others if other.called
+                for given in other.call_args.args
+                if isinstance(given, Presentation)
+            )
 
         return picture
+
+    def forget(self) -> None:
+        """Forget what the backend was asked for."""
+        for backend in (
+                self.render, self.animate, self.run_viewer, *self.others,
+        ):
+            backend.reset_mock()
 
     def test_it_reaches_the_backend_through_every_door(self) -> None:
         """Test that an option just declared is known everywhere."""
@@ -356,9 +415,7 @@ class TestNewOption(unittest.TestCase):
 
         for name, call in open_doors({'sparkle': 'gold'}).items():
             with self.subTest(door=name):
-                for backend in (self.render, self.animate, self.run_viewer):
-                    backend.reset_mock()
-
+                self.forget()
                 call()
 
                 self.assertEqual(self.arrived().sparkle, 'gold')
@@ -404,11 +461,7 @@ class TestNewOption(unittest.TestCase):
         with mock.patch.dict(MATERIALS, {'gold': gold}):
             for name, call in open_doors({'material': 'gold'}).items():
                 with self.subTest(door=name):
-                    for backend in (
-                            self.render, self.animate, self.run_viewer,
-                    ):
-                        backend.reset_mock()
-
+                    self.forget()
                     call()
 
                     self.assertIs(self.arrived().material, gold)

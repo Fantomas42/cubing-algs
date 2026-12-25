@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 from unittest import mock
 
+from cubing_algs.display.gl import baking
 from cubing_algs.display.gl import pipeline
 from cubing_algs.display.gl import poster
 from cubing_algs.display.gl.context import create_standalone_context
@@ -26,6 +27,7 @@ BACKEND = 'cubing_algs.display.gl'
 # Where a context is asked for, by name.
 DOORS = (
     f'{ BACKEND }.renderer.create_standalone_context',
+    f'{ BACKEND }.baking.create_standalone_context',
     'cubing_algs.tests.rendering_matrix.create_standalone_context',
 )
 
@@ -70,7 +72,7 @@ def shared_programs(context: 'moderngl.Context') -> Generator[None]:
 
             return built[name]
 
-        for module in ('pipeline', 'renderer'):
+        for module in ('pipeline', 'renderer', 'baking'):
             patches.enter_context(
                 mock.patch(f'{ BACKEND }.{ module }.build_program', build_once),
             )
@@ -83,7 +85,7 @@ def shared_context() -> Generator[None]:
     """
     Draw every image on a single context, its programs compiled once.
 
-    A poster is given next to no sample.
+    A poster is given next to no sample, and a texture few pixels.
 
     Yields:
         Nothing: whoever entered draws as usual.
@@ -98,6 +100,9 @@ def shared_context() -> Generator[None]:
         patches.enter_context(mock.patch.multiple(
             poster, IMAGE_PATHS=2, FRAME_PATHS=1,
         ))
+
+        # As small as a texture may be, and still hold every side
+        patches.enter_context(mock.patch.object(baking, 'EDGE_PIXELS', 48))
 
         for door in DOORS:
             patches.enter_context(mock.patch(door, return_value=context))

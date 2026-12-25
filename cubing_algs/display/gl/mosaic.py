@@ -14,6 +14,7 @@ Pure Python. Pillow reads the file of a photo, and is asked for by
 import math
 from collections.abc import Iterator
 from collections.abc import Sequence
+from dataclasses import replace
 from functools import cached_property
 from functools import lru_cache
 from pathlib import Path
@@ -533,6 +534,46 @@ class Mosaic:
             ),
             presentation.size,
         )
+
+    def show_3d(self, **options: Unpack[MosaicOptions]) -> None:
+        """
+        Show the wall in the terminal.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            options: The options of ``render()``, described in
+                ``cubing_algs.display.options.MosaicOptions``. The wall
+                takes all the room of the terminal, ``image_size``
+                bringing its longest side down: a cube is told from the
+                next one when it is some ten columns wide.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl.renderer import render_scene
+        from cubing_algs.display.gl.terminal import Screen
+        from cubing_algs.display.gl.terminal import Shown
+        # ruff: enable[import-outside-top-level]
+
+        check_options(MosaicOptions, options)
+
+        screen = Screen.of()
+        presentation = self.presentation(options)
+        columns, rows = self.size
+        longest = max(columns, rows)
+        presentation = replace(presentation, image_size=screen.fit(
+            columns / longest, rows / longest, options.get('image_size', 0),
+            usual=presentation.image_size,
+        ))
+        width, height = presentation.size
+
+        screen.put(Shown(
+            render_scene(
+                presentation.scene(self.faces),
+                presentation.framed(width / height), presentation,
+            ),
+            presentation.size,
+        ))
 
     def view(self, **options: Unpack[MosaicWindowOptions]) -> None:
         """

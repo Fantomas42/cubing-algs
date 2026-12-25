@@ -63,6 +63,9 @@ VIVID = 0.4
 # A color of its own for each facelet, for its ribbon to be found again.
 NAMED = [(float(number), 0.0, 0.0) for number in range(6 * 7 * 7)]
 
+# How far apart the ends of a closed ribbon may be, for rounding.
+CLOSED = 1e-9
+
 # How many times each is to be played for all to be back, counted on a
 # cube: a slice or a rotation takes the centers along.
 CLOSINGS = {
@@ -137,9 +140,15 @@ class TestArcs(unittest.TestCase):
         self.assertEqual(closing_repetitions('x'), 4)
 
     def test_the_curves_are_closed(self) -> None:
-        """Test that every ribbon is one, and ends where it starts."""
+        """
+        Test that every ribbon is one, and ends where it starts.
+
+        A subtest by algorithm and not by arc: seventeen thousand of them
+        took longer to be reported than to be run.
+        """
         for moves, size in ALL_CASES:
             trails = trace_closed(moves, NAMED, size)
+            gaps: dict[float, float] = {}
 
             for facelet, arcs in ribbons_of(trails).items():
                 for arc, following in zip(
@@ -155,8 +164,16 @@ class TestArcs(unittest.TestCase):
                         for thread in (THREADS - 1,)
                     )
 
-                    with self.subTest(moves=moves, facelet=facelet):
-                        self.assertLess((end - start).length(), 1e-9)
+                    gaps[facelet] = max(
+                        gaps.get(facelet, 0.0), (end - start).length(),
+                    )
+
+            with self.subTest(moves=moves, size=size):
+                self.assertTrue(gaps)
+                self.assertEqual({
+                    facelet: gap for facelet, gap in gaps.items()
+                    if not gap < CLOSED
+                }, {})
 
     def test_the_swell_closes_too(self) -> None:
         """Test that a ribbon always carried is closed as it is drawn."""
@@ -294,9 +311,10 @@ class TestOption(unittest.TestCase):
 class TestFingerprint(unittest.TestCase):
     """Tests for the way into the trails drawn alone."""
 
-    def setUp(self) -> None:
+    @classmethod
+    def setUpClass(cls) -> None:
         """Draw on a single context."""
-        self.enterContext(shared_context())
+        cls.enterClassContext(shared_context())
 
     def test_the_cube_is_held_first(self) -> None:
         """Test that an orientation changes the colors of the curves."""

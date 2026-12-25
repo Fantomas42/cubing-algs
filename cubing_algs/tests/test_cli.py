@@ -1101,3 +1101,163 @@ class InfoCommandTestCase(CliTestCase):
         code, _out, err = self.run_cli('info', 'R T')
         self.assertEqual(code, 1)
         self.assertIn('Error:', err)
+
+
+# What a 3D object holds when it plays something, in either format.
+PLAYING = (b'"animations"', b'autoPlay')
+
+
+class TerminalAndModelTestCase(CliTestCase):
+    """Tests for the outputs which are no picture file."""
+
+    def setUp(self) -> None:
+        """Put mocks in place of what draws."""
+        self.show = self.enterContext(
+            mock.patch('cubing_algs.display.gl.show'),
+        )
+        self.play = self.enterContext(
+            mock.patch('cubing_algs.display.gl.play'),
+        )
+        self.directory = Path(self.enterContext(TemporaryDirectory()))
+
+    def test_apply_shows_the_cube(self) -> None:
+        """Test that the 3D cube takes the place of the flat one."""
+        code, out, err = self.run_cli(
+            'apply', 'R', '--terminal', '--material', 'metal',
+        )
+        expected = VCube()
+        expected.rotate('R')
+
+        self.assertEqual((code, out, err), (0, '', ''))
+        shown, presentation, size = self.show.call_args.args
+        self.assertEqual(shown.state, expected.state)
+        self.assertEqual(presentation.material.name, 'metal')
+        self.assertEqual(size, 0)
+
+    def test_animate_plays_the_algorithm(self) -> None:
+        """Test that what is played starts where --setup says."""
+        code, out, err = self.run_cli(
+            'animate', 'R U', '--terminal', '--setup', 'F', '--loop', '3',
+            '--image-size', '40', '--lossless',
+        )
+
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('--lossless', err)
+        cube, moves, _, playback = self.play.call_args.args
+        self.assertEqual(cube.history, ['F'])
+        self.assertEqual(str(moves), 'R U')
+        self.assertEqual(playback.loop, 3)
+        self.assertEqual(self.play.call_args.kwargs, {'size': 40})
+
+    def test_animate_needs_an_output(self) -> None:
+        """Test that nothing to write is said, rather than done."""
+        code, _out, err = self.run_cli('animate', 'R')
+
+        self.assertEqual(code, 2)
+        self.assertIn('--terminal', err)
+
+    def test_being_stopped_is_no_error(self) -> None:
+        """Test that Ctrl-C leaves without a trace of the library."""
+        self.play.side_effect = KeyboardInterrupt
+
+        code, out, err = self.run_cli('animate', 'R', '--terminal')
+
+        self.assertEqual((code, out, err), (130, '', ''))
+
+    def test_every_command_writes_its_object(self) -> None:
+        """Test which ones play, and what they say."""
+        for command, plays in (
+                (('apply', 'R'), False), (('animate', 'R'), True),
+                (('case', 'OLL', '27'), True),
+                (('identicon', 'text'), False),
+                (('identicon', 'text', '--orientation', 'DF'), False),
+        ):
+            for name in ('cube.glb', 'cube.usdz'):
+                with self.subTest(command=command, name=name):
+                    path = self.directory / name
+                    code, out, err = self.run_cli(
+                        *command, '--model', str(path),
+                        '--material', 'metal',
+                    )
+
+                    self.assertEqual((code, err), (0, ''))
+                    self.assertIn(f'Model: { path }', out)
+                    data = path.read_bytes()
+                    self.assertEqual(
+                        any(word in data for word in PLAYING), plays,
+                    )
+
+    def test_a_still_object_warns_of_a_pace(self) -> None:
+        """Test that an option nothing reads is told."""
+        path = self.directory / 'cube.glb'
+        code, _out, err = self.run_cli(
+            'apply', 'R', '--model', str(path), '--speed', '2',
+            '--scenery', 'day',
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn('--speed', err)
+        self.assertIn('--scenery', err)
+
+    def test_an_unknown_extension_is_an_error_message(self) -> None:
+        """Test that the formats there are get listed."""
+        code, _out, err = self.run_cli(
+            'animate', 'R', '--model', str(self.directory / 'cube.obj'),
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn('.usdz', err)
+
+    def test_case_and_identicon_are_shown(self) -> None:
+        """Test the commands drawing a cube of their own."""
+        for command in (
+                ('case', 'OLL', '27'), ('identicon', 'text'),
+                ('identicon', 'text', '--orientation', 'DF'),
+        ):
+            with self.subTest(command=command):
+                self.show.reset_mock()
+                code, _out, err = self.run_cli(*command, '--terminal')
+
+                self.assertEqual((code, err), (0, ''))
+                self.show.assert_called_once()
+
+    def test_a_duel_plays(self) -> None:
+        """Test that two algorithms play at once."""
+        with mock.patch(
+                'cubing_algs.display.gl.duel_terminal.play_duel',
+        ) as played:
+            code, _out, err = self.run_cli(
+                'duel', 'R L', 'L R', '--terminal', '--speed', '2',
+            )
+
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(played.call_args.args[1], {'speed': 2.0})
+
+    def test_a_mosaic_is_shown(self) -> None:
+        """Test that a wall goes to the terminal as well."""
+        photo = self.directory / 'photo.png'
+        photo.write_bytes(encode_png(bytes((200, 30, 30, 255)) * 9, (3, 3)))
+
+        with mock.patch.object(Mosaic, 'show_3d') as shown:
+            code, _out, err = self.run_cli(
+                'mosaic', str(photo), '--width', '1', '--terminal',
+                '--material', 'metal',
+            )
+
+        self.assertEqual((code, err), (0, ''))
+        shown.assert_called_once_with(material='metal')
+
+    def test_wav_writes_a_tune(self) -> None:
+        """Test the sound and its options."""
+        path = self.directory / 'sexy.wav'
+        code, out, _err = self.run_cli(
+            'wav', "R U R' U'", '--out', str(path), '--voice', 'glass',
+            '--speed', '2',
+        )
+
+        self.assertEqual((code, out), (0, f'Sound: { path }\n'))
+        self.assertEqual(path.read_bytes(), parse_moves(
+            "R U R' U'",
+        ).to_wav(
+            self.directory / 'other.wav', voice='glass', speed=2.0,
+        ).read_bytes())

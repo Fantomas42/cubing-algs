@@ -1126,6 +1126,32 @@ parse_moves('R@0 U@120 F@240 R@1500').animate('solve.gif')
 A written pause `.` holds the cube still for a second, so a hesitation is seen
 rather than skipped. A timestamp saying a longer rest wins over it.
 
+### Terminal, Sound and 3D Objects
+
+```python
+from cubing_algs import VCube
+from cubing_algs.parsing import parse_moves
+
+algo = parse_moves("R U R' U'")
+
+# In the terminal: true images where it reads the protocol of Kitty, two
+# pixels a character elsewhere
+algo.show_3d(image_size=8)
+algo.play_3d(image_size=8, speed=2)
+
+# A note per face, without any extra: music-box, bass or glass
+algo.to_wav('sexy.wav', voice='glass')
+
+# An object to turn in a web page (.glb) or in a room (.usdz)
+algo.to_model('sexy.glb')
+VCube().to_model('cube.usdz', material='metal')
+```
+
+`PictureOptions`, `PlayOptions`, `SoundOptions` and `ModelOptions` tell what each
+one takes, in that order.
+The halo of a material is not part of an object, and a `.usdz`, whose format
+says less, approximates glass and films.
+
 ### Viewer Shortcuts
 
 ```
@@ -1248,6 +1274,11 @@ python -m cubing_algs fingerprint "R U R' U'" --out fingerprint.png
 python -m cubing_algs strip "R U R' U'" --columns 4 --out strip.png
 python -m cubing_algs duel "R L" "L R" --animate duel.webp
 python -m cubing_algs identicon "cubing-algs" --render seal.png
+
+# In the terminal, as a sound, as a 3D object
+python -m cubing_algs animate "R U R' U'" --terminal
+python -m cubing_algs wav "R U R' U'" --out sexy.wav
+python -m cubing_algs animate "R U R' U'" --model sexy.glb
 
 # Open an interactive window
 python -m cubing_algs apply "R U R' U'" --mode=oll --view

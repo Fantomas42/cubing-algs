@@ -26,6 +26,7 @@ from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import render_film
 from cubing_algs.display.gl.renderer import render_scene
+from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.scene import paint_scene
 from cubing_algs.display.gl.scene import resolve_display
@@ -38,28 +39,20 @@ if TYPE_CHECKING:  # pragma: no cover
     from cubing_algs.vcube import VCube
 
 
-def render(
+def picture_scene(
         cube: 'VCube',
         presentation: Presentation = DEFAULT_PRESENTATION,
-) -> bytes:
+) -> Scene:
     """
-    Render a cube on the GPU, without any window.
-
-    The framing is the one of the SVG backend: same rotation string,
-    same distance, same palette, same modes and masks, so that both
-    renderings of a cube can be compared side by side. It is fitted to
-    the sphere the cube actually fills, which the gap and the chamfer
-    make slightly smaller than the box it is laid out in: every size
-    comes out at the same apparent size, whatever the cube.
+    Build the scene of a cube nothing turns in.
 
     Args:
-        cube: The cube to draw.
-        presentation: How the picture is made: framing, palette, mode,
-            mask, image size, look, and the way the cube is held. The
-            library default picture when left out.
+        cube: The cube.
+        presentation: What the options ask for, of which everything about
+            the cube is read, its overlay and its trails included.
 
     Returns:
-        The bytes of a PNG image, its background left transparent.
+        The scene.
 
     """
     # The colors of an overlay and the start of the trails are read on the
@@ -87,13 +80,58 @@ def render(
             shown_colors(cube, presentation.colors, mask), cube.size,
         ))
 
-    pixels = render_scene(
+    return scene
+
+
+def draw_cube(
+        cube: 'VCube',
+        presentation: Presentation = DEFAULT_PRESENTATION,
+) -> bytes:
+    """
+    Draw a cube on the GPU, for whoever encodes the picture or shows it.
+
+    Args:
+        cube: The cube to draw.
+        presentation: How the picture is made, as for ``render()``.
+
+    Returns:
+        The rows of RGBA pixels, bottom row first.
+
+    """
+    scene = picture_scene(cube, presentation)
+
+    return render_scene(
         scene,
         presentation.camera(scene.geometry.radius),
         presentation,
     )
 
-    return encode_png(pixels, presentation.size)
+
+def render(
+        cube: 'VCube',
+        presentation: Presentation = DEFAULT_PRESENTATION,
+) -> bytes:
+    """
+    Render a cube on the GPU, without any window.
+
+    The framing is the one of the SVG backend: same rotation string,
+    same distance, same palette, same modes and masks, so that both
+    renderings of a cube can be compared side by side. It is fitted to
+    the sphere the cube actually fills, which the gap and the chamfer
+    make slightly smaller than the box it is laid out in: every size
+    comes out at the same apparent size, whatever the cube.
+
+    Args:
+        cube: The cube to draw.
+        presentation: How the picture is made: framing, palette, mode,
+            mask, image size, look, and the way the cube is held. The
+            library default picture when left out.
+
+    Returns:
+        The bytes of a PNG image, its background left transparent.
+
+    """
+    return encode_png(draw_cube(cube, presentation), presentation.size)
 
 
 def fingerprint(

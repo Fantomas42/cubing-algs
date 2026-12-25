@@ -30,7 +30,10 @@ from cubing_algs.constants import WIDE_CHAR
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import CubeOptions
+from cubing_algs.display.options import ModelOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import check_options
@@ -782,6 +785,129 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         check_options(PictureOptions, options)
 
         return render(self.held(options), Presentation.from_options(options))
+
+    def show_3d(self, **options: Unpack[PictureOptions]) -> None:
+        """
+        Print the cube in the terminal, as ``render()`` draws it.
+
+        The picture is made of half blocks in 24 bit colors, two pixels
+        a character, and takes the room there is. A terminal announcing
+        the graphics protocol of Kitty shows the true image. What is half
+        transparent, a halo for instance, is only kept on a ``scenery``
+        by the characters. Written to a file or to a pipe, it is as wide
+        as the ``COLUMNS`` variable says, 80 by default.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            options: The options of ``render()``. Each one is described
+                in ``cubing_algs.display.options.PictureOptions`` and in
+                the classes it extends.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import show
+        # ruff: enable[import-outside-top-level]
+
+        check_options(PictureOptions, options)
+
+        show(
+            self.held(options), Presentation.from_options(options),
+            options.get('image_size') or 0,
+        )
+
+    def play_3d(
+            self,
+            moves: Iterable[Move | str] | Move | str,
+            **options: Unpack[PlayOptions],
+    ) -> None:
+        """
+        Play an algorithm on the cube in the terminal.
+
+        The call lasts as long as the animation, which plays once unless
+        ``loop`` says otherwise. Ctrl-C stops it: ``KeyboardInterrupt``
+        goes on its way once the cursor is back. Written to a file or to
+        a pipe, only the last image is. The cube is left untouched.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            moves: The algorithm to play.
+            options: The options of ``animate()``, but for the ones about
+                the file, ``lossless`` and ``dither``. Each one is
+                described in ``cubing_algs.display.options.PlayOptions``
+                and in the classes it extends.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import play
+        from cubing_algs.display.gl.terminal import terminal_playback
+        # ruff: enable[import-outside-top-level]
+
+        check_options(PlayOptions, options)
+
+        play(
+            self.held(options), moves, Presentation.from_options(options),
+            terminal_playback(options), size=options.get('image_size') or 0,
+        )
+
+    def to_model(
+            self,
+            path: str | Path,
+            moves: Iterable[Move | str] | Move | str = '',
+            **options: Unpack[ModelOptions],
+    ) -> Path:
+        """
+        Write the cube as a 3D object, still or playing an algorithm.
+
+        A ``.glb`` file, the binary glTF, opens in a browser page, in a
+        presentation, in Blender or on an Android phone; a ``.usdz`` one
+        opens in augmented reality on an Apple device. The cube is as
+        large as a real one, 57 millimeters wide, and stands on the
+        ground. Every piece is an object of its own; the mask code ``3``
+        takes it away.
+
+        The light, the ground, the camera and the drawing are the ones of
+        whoever shows the object: their options are refused.
+
+        Nothing is required but for the materials something is drawn in,
+        ``marble``, ``iridescent``, ``lava`` and ``galaxy``: they are
+        baked by the GPU, hence need the ``opengl`` extra.
+
+        Args:
+            path: Where the object is written, its extension saying what
+                it is.
+            moves: An algorithm the object plays, nothing by default. The
+                cube itself is left untouched.
+            options: ``material``, ``shape``, ``palette``, ``mode``,
+                ``mask``, ``orientation`` and ``overlay``, and how the
+                moves are played: ``feel``, ``speed`` and
+                ``move_duration``, which are refused without any. Each one
+                is described in
+                ``cubing_algs.display.options.ModelOptions`` and in the
+                classes it extends.
+
+        Returns:
+            The path written to.
+
+        """
+        # ruff: disable[import-outside-top-level]
+        from cubing_algs.display.gl import Playback
+        from cubing_algs.display.gl import Presentation
+        from cubing_algs.display.gl import write_model
+        from cubing_algs.parsing import parse_moves
+        # ruff: enable[import-outside-top-level]
+
+        played = parse_moves(moves)
+        check_options(ModelOptions if played else StillModelOptions, options)
+
+        return write_model(
+            self.held(options), path, played,
+            Presentation.from_options(options),
+            Playback.from_options(options),
+        )
 
     def view(self, **options: Unpack[WindowOptions]) -> None:
         """

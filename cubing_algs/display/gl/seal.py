@@ -19,10 +19,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import NamedTuple
 from typing import Unpack
+from typing import cast
 
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import PictureOptions
+from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import WindowOptions
+from cubing_algs.display.options import option_names
 from cubing_algs.parsing import parse_moves
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -161,8 +165,9 @@ class Identicon:
     The cube standing for a text.
 
     ``algorithm`` scrambles a solved cube into it and ``options`` are the
-    ones it is drawn with. ``render()``, ``animate()`` and ``view()`` take
-    the options a cube takes, and one given there wins over its own.
+    ones it is drawn with. ``render()``, ``animate()``, ``view()``,
+    ``show_3d()``, ``play_3d()`` and ``to_model()`` take the options a cube
+    takes, and one given there wins over its own.
     """
 
     algorithm: 'Algorithm'
@@ -228,6 +233,68 @@ class Identicon:
         asked: AnimationOptions = {**self.options, **options}
 
         return VCube().animate(self.algorithm, path, **asked)
+
+    def show_3d(self, **options: Unpack[PictureOptions]) -> None:
+        """
+        Print the seal in the terminal.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            options: The options of ``VCube.show_3d()``, described in
+                ``cubing_algs.display.options.PictureOptions``.
+
+        """
+        asked: PictureOptions = {**self.options, **options}
+
+        self.cube().show_3d(**asked)
+
+    def play_3d(self, **options: Unpack[PlayOptions]) -> None:
+        """
+        Play the seal being made in the terminal, from a solved cube.
+
+        Requires the ``opengl`` extra.
+
+        Args:
+            options: The options of ``VCube.play_3d()``, described in
+                ``cubing_algs.display.options.PlayOptions``.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.vcube import VCube
+
+        asked: PlayOptions = {**self.options, **options}
+
+        VCube().play_3d(self.algorithm, **asked)
+
+    def to_model(
+            self,
+            path: str | Path,
+            **options: Unpack[StillModelOptions],
+    ) -> Path:
+        """
+        Write the seal as a 3D object.
+
+        Its scenery, its drawing and its angle belong to a picture, and
+        are left out: seals differing by nothing else are the same object.
+
+        Args:
+            path: Where the object is written, ``.glb`` or ``.usdz``.
+            options: The options of ``VCube.to_model()`` for a cube which
+                does not move, described in
+                ``cubing_algs.display.options.StillModelOptions``.
+
+        Returns:
+            The path written to.
+
+        """
+        kept = {
+            name: value for name, value in self.options.items()
+            if name in option_names(StillModelOptions)
+        }
+        asked = cast('StillModelOptions', {**kept, **options})
+
+        return self.cube().to_model(path, **asked)
 
     def view(self, **options: Unpack[WindowOptions]) -> None:
         """
