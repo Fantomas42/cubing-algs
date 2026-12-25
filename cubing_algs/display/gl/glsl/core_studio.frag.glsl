@@ -1,5 +1,4 @@
 uniform vec3 camera_position;
-uniform mat4 world;
 uniform vec3 core_color;
 uniform float core_apart;
 uniform float core_metalness;
@@ -24,15 +23,26 @@ void main()
 {
     vec3 normal = normalize(v_normal);
     vec3 view = normalize(camera_position - v_world);
+    vec3 place = v_local;
     vec3 facing = normalize(v_local);
     vec3 light = light_direction * mat3(world);
     vec3 reflected = reflect(-view, normal) * mat3(world);
 
+    if (shaped) {
+        // A ball is twisted into itself: only the pieces around it moved
+        mat3 back = inverse(twist_slope(v_local));
+
+        place = untwisted(v_local);
+        facing = normalize(place);
+        light = normalize(back * light);
+        reflected = normalize(back * reflected);
+    }
+
     // The pieces it is seen between put it in the shade
     Exposed exposed = Exposed(
-        open_sky(v_local, facing, false, false),
-        open_light(v_local + facing * 0.004, light, false, false),
-        open_mirror(v_local, reflected, false, UNKNOWN)
+        open_sky(place, facing, false, false),
+        open_light(place + facing * 0.004, light, false, false),
+        open_mirror(place, reflected, false, UNKNOWN)
     );
     exposed.sky = mix(exposed.sky, 1.0, core_apart);
     exposed.light = mix(exposed.light, 1.0, core_apart);

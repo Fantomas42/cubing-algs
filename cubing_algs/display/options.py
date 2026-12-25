@@ -22,6 +22,7 @@ from collections.abc import Collection
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from difflib import get_close_matches
 from typing import Any
 from typing import TypedDict
@@ -115,9 +116,84 @@ class Material:
 
 @dataclass(frozen=True, slots=True)
 class Shape:
-    """The form the pieces of a cube are given."""
+    """
+    The form the pieces of a cube are given, and the cube with them.
+
+    ``rounding`` is how much of the half of a piece its edges are rounded
+    over: at one, it is a ball. ``pillow`` is the radius of the ball the
+    corners of the cube are pressed into, a face standing at one from the
+    center, zero leaving them where they are. ``twist`` is how far the
+    top of the cube is turned from its middle, in radians, its bottom
+    going as far the other way. ``spread`` is how far every piece flies
+    from the center of the cube, as a share of the way it is from it.
+
+    None of it changes how the layers turn. The pieces of the plain cube
+    under the classic lighting keep their cut edges and their stickers.
+    """
 
     name: str
+    rounding: float = 0.17
+    pillow: float = 0.0
+    twist: float = 0.0
+    spread: float = 0.0
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a form no piece can be given.
+
+        Raises:
+            ValueError: When the edges are not rounded over a part of the
+                piece, when the cube is pressed into a ball smaller than
+                itself, or when its pieces fly through its center.
+
+        """
+        if not 0.0 < self.rounding <= 1.0:
+            msg = f'A rounding goes from 0 excluded to 1, got { self.rounding }'
+            raise ValueError(msg)
+
+        if self.pillow and not self.pillow > 1.0:
+            msg = (
+                'A pillow is wider than the faces of the cube, 1, '
+                f'got { self.pillow }'
+            )
+            raise ValueError(msg)
+
+        if not self.spread >= 0.0:
+            msg = f'A spread is positive, got { self.spread }'
+            raise ValueError(msg)
+
+    @property
+    def deformed(self) -> bool:
+        """
+        Tell whether the cube is bent, and its pieces with it.
+
+        Returns:
+            True for a pillow and for a twisted cube.
+
+        """
+        return bool(self.pillow or self.twist)
+
+    @property
+    def plain(self) -> bool:
+        """
+        Tell whether the pieces are the ones of the plain cube.
+
+        Returns:
+            True for the cube, open or not.
+
+        """
+        return not self.deformed and self.rounding == DEFAULT_SHAPE.rounding
+
+    @property
+    def closed(self) -> 'Shape':
+        """
+        Put the pieces back together.
+
+        Returns:
+            The same form, or itself when it is not open.
+
+        """
+        return replace(self, spread=0.0) if self.spread else self
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,7 +273,13 @@ MATERIALS: dict[str, Material] = {
     ),
     'marble': Material('marble', roughness=0.12, pattern='marble'),
 }
-SHAPES: dict[str, Shape] = {'cube': Shape('cube')}
+SHAPES: dict[str, Shape] = {
+    'cube': Shape('cube'),
+    'balls': Shape('balls', rounding=1.0),
+    'pillow': Shape('pillow', pillow=1.27),
+    'twisted': Shape('twisted', twist=0.5),
+    'apart': Shape('apart', spread=0.7),
+}
 SCENERIES: dict[str, Scenery] = {
     'none': Scenery('none'),
     'day': Scenery('day', '#b9c4cf', key=1.0, shine=0.16, fill=0.74),
@@ -265,11 +347,19 @@ class CubeOptions(TypedDict, total=False):
       ``hologram``, ``neon``, ``lava`` and ``galaxy`` spill a halo around
       them, half transparent where there is no scenery: it is right over
       any background, brightest over a dark one. A GIF, which knows no
-      half transparency, only keeps it on a scenery.
+      half transparency, only keeps it on a scenery. The cube is drawn a
+      little smaller, for its halo to end inside the image.
       All of them work under either lighting, the classic one having
       nothing for them to reflect.
     - ``shape``: the form of the pieces, a name of ``SHAPES`` or a
-      ``Shape``. ``cube`` is the plain one.
+      ``Shape``. ``cube`` is the plain one. ``balls`` makes a ball of
+      every piece, of its colors all over, or with round stickers under a
+      material which has some. ``pillow`` presses the corners of the cube
+      into a ball, ``twisted`` turns its top one way and its bottom the
+      other: its layers still turn, bending as they go. ``apart`` opens
+      the cube, its pieces standing away from each other, and the image
+      holds it whole; in a window, TAB opens any cube as far, and closes
+      this one. All of them are drawn at any size, with any material.
     """
 
     mode: str

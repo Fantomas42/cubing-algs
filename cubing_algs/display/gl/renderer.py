@@ -41,8 +41,6 @@ from cubing_algs.display.gl.geometry import VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import VERTEX_FORMAT
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import build_core_mesh
-from cubing_algs.display.gl.geometry import cavity_radius
-from cubing_algs.display.gl.geometry import core_radius
 from cubing_algs.display.gl.geometry import pack_axes
 from cubing_algs.display.gl.geometry import pack_core
 from cubing_algs.display.gl.pipeline import LIGHT_TYPE
@@ -70,6 +68,7 @@ from cubing_algs.display.gl.uniforms import Framing
 from cubing_algs.display.gl.uniforms import look_uniforms
 from cubing_algs.display.gl.uniforms import material_uniforms
 from cubing_algs.display.gl.uniforms import scene_uniforms
+from cubing_algs.display.gl.uniforms import shape_uniforms
 from cubing_algs.display.gl.uniforms import uniform
 from cubing_algs.display.gl.uniforms import write_uniforms
 from cubing_algs.display.look import CLASSIC
@@ -236,7 +235,7 @@ class CoreRenderer:
 
         Args:
             context: The context owning the buffers and the programs.
-            radius: Radius of the core, as ``core_radius`` sizes it.
+            radius: Radius of the core, as its geometry sizes it.
 
         Returns:
             A renderer ready to draw the core.
@@ -385,7 +384,7 @@ class Renderer:
                 dynamic=True,
             ),
             places=context.texture3d((size, size, size), 1, alignment=1),
-            core=CoreRenderer.create(context, core_radius(size)),
+            core=CoreRenderer.create(context, geometry.core),
         )
 
     def painter(self, look: Look, material: Material) -> str:
@@ -431,6 +430,8 @@ class Renderer:
         if name not in self.brushes:
             vertex, instance = LAYOUTS.get(name, PAINTED_LAYOUT)
             program = build_program(self.context, name)
+            # The form is the one of the mesh, whatever scene is drawn
+            write_uniforms(program, shape_uniforms(self.geometry))
             self.brushes[name] = Brush(program, self.context.vertex_array(
                 program,
                 [
@@ -543,11 +544,9 @@ class Renderer:
             no room for one.
 
         """
-        size = self.geometry.size
-
-        if self.heart is None and size >= HOLLOW_SIZE:
+        if self.heart is None and self.geometry.size >= HOLLOW_SIZE:
             self.heart = CoreRenderer.create(
-                self.context, HEART_SHARE * cavity_radius(size),
+                self.context, HEART_SHARE * self.geometry.cavity,
             )
 
         return self.heart
@@ -622,14 +621,14 @@ class Renderer:
         context = self.context
         size = (context.viewport[2], context.viewport[3])
         instances = len(scene.instances)
+        samples = min(context.fbo.samples, BEHIND_SAMPLES)
 
-        if self.behind is None or self.behind.size != size:
+        if self.behind is None or not self.behind.fits(size, samples):
             if self.behind is not None:
                 self.behind.release()
 
             self.behind = OffscreenTarget.create(
-                context, size,
-                min(context.fbo.samples, BEHIND_SAMPLES), LIGHT_TYPE,
+                context, size, samples, LIGHT_TYPE,
             )
             texture = self.behind.texture
             texture.repeat_x = texture.repeat_y = False

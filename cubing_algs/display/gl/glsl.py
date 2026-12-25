@@ -65,64 +65,69 @@ class Shaders(NamedTuple):
 PROGRAMS: dict[str, Shaders] = {
     'cube': Shaders(('cube.vert',), ('lamp', 'cube.frag')),
     'piece-classic': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         ('cube', 'tones', 'surface', 'plain', 'lamp', 'piece_classic.frag'),
     ),
     'piece-studio': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         (
-            'cube', 'tones', 'surface', 'plain', 'grid', 'studio',
-            'piece_studio.frag',
+            'cube', 'tones', 'surface', 'plain', 'shape', 'grid',
+            'studio', 'piece_studio.frag',
         ),
     ),
     'patterned-classic': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         ('cube', 'tones', 'surface', 'pattern', 'lamp', 'piece_classic.frag'),
     ),
     'patterned-studio': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         (
-            'cube', 'tones', 'surface', 'pattern', 'grid', 'studio',
-            'piece_studio.frag',
+            'cube', 'tones', 'surface', 'pattern', 'shape', 'grid',
+            'studio', 'piece_studio.frag',
         ),
     ),
     'glass': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         ('cube', 'tones', 'surface', 'plain', 'studio', 'glass.frag'),
     ),
     'glass-far': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         (
             'cube', 'tones', 'surface', 'plain', 'studio', 'wire',
             'glass_far.frag',
         ),
     ),
     'hologram': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         (
             'cube', 'tones', 'surface', 'plain', 'mirror', 'hologram',
             'wire', 'hologram.frag',
         ),
     ),
     'mirror-piece': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         (
             'cube', 'tones', 'surface', 'plain', 'studio', 'mirror',
             'mirror.frag',
         ),
     ),
     'mirror-patterned': Shaders(
-        ('piece.vert',),
+        ('cube', 'shape', 'stand', 'piece.vert'),
         (
             'cube', 'tones', 'surface', 'pattern', 'studio', 'mirror',
             'mirror.frag',
         ),
     ),
-    'depth': Shaders(('depth.vert',), ('depth.frag',)),
-    'shadow': Shaders(('depth.vert',), ('shadow.frag',)),
+    'depth': Shaders(
+        ('cube', 'shape', 'stand', 'depth.vert'), ('depth.frag',),
+    ),
+    'shadow': Shaders(
+        ('cube', 'shape', 'stand', 'depth.vert'), ('shadow.frag',),
+    ),
     'core-classic': Shaders(('core.vert',), ('core.frag',)),
     'core-studio': Shaders(
-        ('core.vert',), ('cube', 'grid', 'tones', 'studio', 'core_studio.frag'),
+        ('core.vert',),
+        ('cube', 'shape', 'grid', 'tones', 'studio', 'core_studio.frag'),
     ),
     'core-hologram': Shaders(
         ('core.vert',),
@@ -138,7 +143,8 @@ PROGRAMS: dict[str, Shaders] = {
     'develop': Shaders(('screen.vert',), ('tones', 'develop.frag')),
     'blur': Shaders(('screen.vert',), ('blur.frag',)),
     'compose': Shaders(
-        ('screen.vert',), ('cube', 'grid', 'tones', 'ground', 'compose.frag'),
+        ('screen.vert',),
+        ('cube', 'shape', 'grid', 'tones', 'ground', 'compose.frag'),
     ),
 }
 

@@ -416,7 +416,10 @@ class TestPipeline(StudioTestCase):
 
         self.paint(pipeline, self.create())
 
-        self.assertEqual(pipeline.samples, 0)
+        if pipeline.light is None:  # pragma: no cover
+            self.fail('nothing was lit')
+
+        self.assertEqual(pipeline.light.samples, 0)
 
     def test_the_classic_lighting_goes_straight_through(self) -> None:
         """Test that nothing is built for a lighting giving colors."""

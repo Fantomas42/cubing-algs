@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 from typing import NamedTuple
 
 from cubing_algs.display import look
+from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import SHAPES
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
@@ -202,11 +204,15 @@ STICKER_MARGIN = 0.08
 # and the radius of the rounding. A radius wide enough to catch the light
 # on its own is what makes a piece read as molded.
 ROUNDED_GAP = 0.015
-ROUNDING = 0.17
+ROUNDING = DEFAULT_SHAPE.rounding
 
 # The gap of the pieces made of light: seen through one another, they are
 # only told apart when they stand apart.
 LIGHT_GAP = 0.14
+
+# How much of a picture a cube takes when a halo spills around it: past
+# this share, the border of the image cuts light one can see.
+HALO_FILL = 0.84
 
 # How many times the arc between a face and the edge it rounds into is
 # cut. Its normals are interpolated, so this only decides how smooth the
@@ -220,6 +226,15 @@ ROUNDING_STEPS = 2
 # image. Triangles narrower than that cost a turning 7x7 a third of its
 # GPU time.
 FINE_SIZE = 6
+
+# How far the chords of a ball miss its circle at the most, in world
+# units: a third of a pixel on an image of a thousand, whatever the size.
+# Balls make a silhouette of their own, where an edge hides its chords.
+BALL_FLAW = 0.001
+
+# How many cuts go across the side of a whole cube when it is bent, each
+# of its pieces taking its share: a flat side is no longer one.
+BENT_CUTS = 16
 
 # How far a sticker floats above the plastic: enough to win the depth
 # test at any distance, too little to show on the silhouette.
@@ -437,11 +452,12 @@ ORBIT_SENSITIVITY = 0.008
 ZOOM_STEP = 0.9
 
 # How far a cubie flies when the cube is opened, as a share of the
-# distance from its center to the one of the cube. The camera does not
+# distance from its center to the one of the cube: a cube opened in a
+# window is the one of ``shape='apart'``. The camera does not
 # follow: a cube pushed this far apart leaves the window at the default
 # framing - measured, 0.10 is already all it holds - and the wheel is
 # what a look inside costs.
-EXPLODE_SPREAD = 0.7
+EXPLODE_SPREAD = SHAPES['apart'].spread
 
 # How fast the cube reaches the state it is asked for, per second. An
 # exponential approach, so the same second of elapsed time carries the

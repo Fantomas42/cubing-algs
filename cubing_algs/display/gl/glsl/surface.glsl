@@ -6,6 +6,7 @@
  * writes.
  */
 uniform vec3 plastic_color;
+uniform bool round_pieces;
 uniform bool material_printed;
 uniform float material_roughness;
 uniform float material_metalness;
@@ -40,6 +41,10 @@ const float COLOR_DEPTH = 0.25;
 const float STICKER_EXTENT = 0.86;
 const float STICKER_CORNER = 0.20;
 const float STICKER_DEPTH = 0.90;
+
+// The same on a ball, which is colored all over: a sticker is a cap, and
+// the ones of a corner stay clear of one another.
+const float BALL_STICKER = 0.80;
 
 // The plastic itself, darker and duller than what is painted on it.
 const float PLASTIC_ROUGHNESS = 0.45;
@@ -87,7 +92,12 @@ Surface surface(vec3 local, vec3 place, float facing)
 
     int first = widest(reach);
     float depth = reach[first];
-    int side = side_of(first, local[first]);
+
+    // A ball is of its color all around, and has no other side
+    vec3 ends = high - low;
+    vec3 toward = round_pieces ? mix(ends, local, equal(ends, vec3(0.0)))
+        : local;
+    int side = side_of(first, toward[first]);
 
     vec3 others = reach;
     others[first] = 2.0 * NOWHERE;
@@ -98,7 +108,7 @@ Surface surface(vec3 local, vec3 place, float facing)
         (depth - reach[second]) / (pixel[first] + pixel[second]) + 0.5,
         0.0, 1.0
     );
-    color = mix(side_color(side_of(second, local[second])), color, share);
+    color = mix(side_color(side_of(second, toward[second])), color, share);
 
     float painted;
 
@@ -116,6 +126,12 @@ Surface surface(vec3 local, vec3 place, float facing)
         color = side_color(side);
     } else {
         painted = clamp((depth - COLOR_DEPTH) / pixel[first] + 0.5, 0.0, 1.0);
+    }
+
+    if (round_pieces) {
+        painted = material_printed
+            ? clamp((depth - BALL_STICKER) / pixel[first] + 0.5, 0.0, 1.0)
+            : 1.0;
     }
 
     if (material_tinted > 0.0) {

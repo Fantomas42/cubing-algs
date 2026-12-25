@@ -93,9 +93,10 @@ PLAIN_ATTRIBUTES = INSTANCE_ATTRIBUTES[:-1]
 PLACELESS_FORMAT = '16f 9f 9f 24x/i'
 PLACELESS_ATTRIBUTES = INSTANCE_ATTRIBUTES[:-2]
 
-# The same buffer again, for what asks where a piece stands and no more.
-MODEL_FORMAT = '16f 96x/i'
-MODEL_ATTRIBUTES = INSTANCE_ATTRIBUTES[:1]
+# The same buffer again, for what asks where a piece stands and no more:
+# where it is, and where it was at rest, which a bent cube is bent by.
+MODEL_FORMAT = '16f 72x 3f 12x/i'
+MODEL_ATTRIBUTES = ('in_model', 'in_cell')
 
 # Size of one instance in the buffer.
 MODEL_SIZE = struct.calcsize('<16f')
@@ -788,7 +789,7 @@ def build_scene(
             mode would have set.
 
     Returns:
-        The scene of the cube.
+        The scene of the cube, standing as far open as its geometry says.
 
     """
     cube, resolved = resolve_display(
@@ -820,4 +821,4 @@ def build_scene(
             if not cubie_hidden(facelets, codes)
         ),
         plastic=plastic,
-    )
+    ).exploded(built.shape.spread)

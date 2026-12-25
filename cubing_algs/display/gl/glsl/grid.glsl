@@ -47,6 +47,15 @@ bool vacant(vec3 cell)
     return pierced && texelFetch(pieces, ivec3(cell + 0.5), 0).r < 0.5;
 }
 
+// Distance to a piece, of a point given from its center.
+float piece(vec3 local)
+{
+    vec3 d = abs(local) - cubie_half + cubie_rounding;
+
+    return length(max(d, 0.0))
+        + min(max(d.x, max(d.y, d.z)), 0.0) - cubie_rounding;
+}
+
 // Distance to the pieces standing between two corners of the grid.
 float block(vec3 point, vec3 low, vec3 high)
 {
@@ -56,10 +65,7 @@ float block(vec3 point, vec3 low, vec3 high)
     vec3 local = point - (cell - middle) * pitch;
 
     if (!vacant(cell)) {
-        vec3 d = abs(local) - cubie_half + cubie_rounding;
-
-        return length(max(d, 0.0))
-            + min(max(d.x, max(d.y, d.z)), 0.0) - cubie_rounding;
+        return piece(local);
     }
 
     // In an empty place, the closest wall is the one of a neighbor.
@@ -77,7 +83,16 @@ float block(vec3 point, vec3 low, vec3 high)
                 && !vacant(next)) {
             vec3 gap = beyond;
             gap[axis] = pitch - cubie_half - reach[axis];
-            closest = min(closest, length(gap));
+            float wall = length(gap);
+
+            // A ball is further than the box it is in
+            if (cubie_rounding > 0.5 * cubie_half) {
+                gap = reach;
+                gap[axis] -= pitch;
+                wall = piece(gap);
+            }
+
+            closest = min(closest, wall);
         }
     }
 

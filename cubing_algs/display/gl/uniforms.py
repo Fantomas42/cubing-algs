@@ -18,8 +18,9 @@ from typing import cast
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import Look
-from cubing_algs.display.gl.geometry import core_radius
+from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.scene import Scene
+from cubing_algs.display.gl.shapes import pillow_bounds
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
@@ -135,6 +136,28 @@ def material_uniforms(material: Material) -> dict[str, object]:
     } | {'material_pattern': PATTERNS.index(material.pattern)}
 
 
+def shape_uniforms(geometry: CubeGeometry) -> dict[str, object]:
+    """
+    Read what the shaders are given of the form of a cube.
+
+    Args:
+        geometry: The pieces of the cube.
+
+    Returns:
+        The value of every uniform.
+
+    """
+    shape = geometry.shape
+
+    return {
+        'grid_size': float(geometry.size),
+        'shaped': shape.deformed,
+        'shape_twist': shape.twist,
+        'shape_pillow': pillow_bounds(shape),
+        'round_pieces': geometry.is_round,
+    }
+
+
 def scene_uniforms(scene: Scene) -> dict[str, object]:
     """
     Read what the shaders are given of a scene, beside its instances.
@@ -150,13 +173,12 @@ def scene_uniforms(scene: Scene) -> dict[str, object]:
     turning = scene.turning
     angle = turning.angle if turning else 0.0
 
-    return {
+    return shape_uniforms(geometry) | {
         'plastic_color': scene.plastic,
         'scene_time': scene.time,
         'cubie_half': geometry.half,
         'cubie_rounding': geometry.rounding,
-        'grid_size': float(geometry.size),
-        'core_radius': core_radius(geometry.size),
+        'core_radius': geometry.core,
         'core_apart': scene.apart,
         'turning_axis': turning.axis if turning else -1,
         'turning_layers': (turning.low, turning.high) if turning else (0, 0),

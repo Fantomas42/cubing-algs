@@ -964,6 +964,15 @@ cube.render(scenery='day')
 cube.render(scenery='night', material='neon')
 ```
 
+The cube takes another `shape`: `balls`, `pillow`, `twisted`, or `apart`, which
+opens it as TAB does in a window. Every size, material and scenery takes them,
+and the layers still turn:
+
+```python
+cube.render(shape='balls')
+cube.render(shape='twisted', material='metal', scenery='day')
+```
+
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for
 `.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`.
 

@@ -366,9 +366,11 @@ class Viewer:
     center: a host toggles it the way it toggles ``show_axes``, and the
     cube travels there rather than jumping. The camera stays where it
     is, so an open cube grows on the screen and reaches past the border
-    of the window - the wheel is what looking inside costs. ``scene``
-    stays the picture of the frame, ``assembled`` the cube as the
-    animation built it, before it was opened.
+    of the window - the wheel is what looking inside costs. It is what
+    ``shape='apart'`` sets: such a viewer opens on a cube already open,
+    framed whole, and closes it the same way. ``scene`` stays the picture
+    of the frame, ``assembled`` the cube as the animation built it,
+    before it was opened.
 
     ``lighting``, ``material``, ``shape``, ``scenery``, ``drawing``,
     ``overlay``, ``quality`` and ``feel`` are the options of
@@ -440,6 +442,10 @@ class Viewer:
             mode=self.mode, mask=self.mask,
         )
 
+        if self.presentation.shape.spread:
+            self.exploded = True
+            self.spread = self.opening
+
         self.origin = self.cube.copy(full=True)
         self.geometry = self.presentation.geometry(self.cube.size)
         self.reload()
@@ -449,7 +455,7 @@ class Viewer:
         width, height = self.window_size
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance, self.geometry.radius, width / height,
-            self.presentation.scenery.fill,
+            self.presentation.fill,
         )
 
     @classmethod
@@ -526,11 +532,23 @@ class Viewer:
         self.reload()
 
     @property
+    def opening(self) -> float:
+        """
+        Tell how far the cube of this viewer opens up.
+
+        Returns:
+            The spread of its shape, or the one of ``apart`` for a shape
+            which is not open by itself.
+
+        """
+        return self.presentation.shape.spread or EXPLODE_SPREAD
+
+    @property
     def framing_fov(self) -> float:
         """
         Tell the field of view holding the whole cube, before any zoom.
 
-        The room its scenery needs around it is part of it.
+        The room its scenery and its halo need around it is part of it.
 
         Returns:
             The vertical field of view of a square viewport, in radians.
@@ -538,7 +556,7 @@ class Viewer:
         """
         return fit_aspect(
             fit_fov(self.geometry.radius, self.distance or DISTANCE),
-            self.presentation.scenery.fill,
+            self.presentation.fill,
         )
 
     def reload(self) -> None:
@@ -556,6 +574,8 @@ class Viewer:
             replace(
                 self.presentation,
                 palette=self.palette, mode='', mask=self.mask,
+                # The viewer opens the cube itself, and closes it
+                shape=self.presentation.shape.closed,
             ),
             duration=self.duration,
         )
@@ -783,7 +803,7 @@ class Viewer:
             self.animation.extend(notation, at=clock - (start - arrival))
 
         spread = settle_spread(
-            self.spread, EXPLODE_SPREAD if self.exploded else 0.0, delta,
+            self.spread, self.opening if self.exploded else 0.0, delta,
         )
         assembled = self.animation.advance(delta)
 
@@ -807,7 +827,7 @@ class Viewer:
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance,
             self.geometry.radius, self.camera.aspect,
-            self.presentation.scenery.fill,
+            self.presentation.fill,
         )
 
     def resize(self, size: tuple[int, int]) -> None:

@@ -24,6 +24,7 @@ from cubing_algs.display.gl.geometry import CUBE_EXTENT
 from cubing_algs.display.gl.scene import Color
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_color
+from cubing_algs.display.gl.shapes import outline
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Quat
@@ -150,29 +151,38 @@ class Ground:
 
         Returns:
             The ground touching the lowest point of the cube, its layers
-            at rest.
+            at rest, whatever its form.
 
         """
         geometry = scene.geometry
-        spread = 1.0 + (scene.apart if scene.instances else 0.0)
+        apart = scene.apart if scene.instances else 0.0
+        upward = Vec3(*orientation.to_matrix().rows()[1][:3])
 
-        # The lowest point of a rounded box, however it is held
-        middle = (CUBE_EXTENT - CUBE_EXTENT / geometry.size) * spread
+        middle = CUBE_EXTENT - CUBE_EXTENT / geometry.size
         flat = middle + geometry.half - geometry.rounding
-        lean = sum(abs(axis) for axis in orientation.to_matrix().rows()[1])
-        height = -flat * lean - geometry.rounding
+
+        if geometry.shape.deformed:
+            height = min(
+                upward.dot(point) for point in outline(
+                    geometry.shape, flat, geometry.rounding, middle * apart,
+                )
+            )
+        else:
+            # The lowest point of a rounded box, however it is held
+            lean = sum(map(abs, upward))
+            height = -(flat + middle * apart) * lean - geometry.rounding
 
         light = Vec3(*look.light_direction).normalized()
         rise = max(light.y, LOWEST_LIGHT)
         aside = Vec3(light.x / rise, 0.0, light.z / rise)
-        radius = geometry.radius * spread
+        radius = geometry.radius_at(apart)
         extent = radius * math.hypot(1.0, aside.length()) + SHADOW_MARGIN
         reach = (radius - height) / rise
         depth = 2.0 / (rise * reach)
 
         return cls(
             height=height,
-            spread=spread,
+            spread=1.0 + apart,
             shadow=Mat4.from_rows((
                 (1.0 / extent, -aside.x / extent, 0.0, 0.0),
                 (0.0, -aside.z / extent, 1.0 / extent, 0.0),

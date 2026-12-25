@@ -28,6 +28,7 @@ from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import ANIMATION_LOOP
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import FRAME_RATE
+from cubing_algs.display.gl.constants import HALO_FILL
 from cubing_algs.display.gl.constants import HOLD_END
 from cubing_algs.display.gl.constants import HOLD_START
 from cubing_algs.display.gl.constants import LIGHT_GAP
@@ -147,8 +148,9 @@ class Presentation:
         Printed stickers under the classic lighting are a mesh of their
         own, their edges cut, unless something is drawn in them.
         Everything else is drawn on rounded edges, the ones a studio has
-        something to be reflected in. The pieces made of light stand
-        apart, being seen through one another.
+        something to be reflected in, and so are the pieces of any other
+        form. The pieces made of light stand apart, being seen through
+        one another.
 
         Args:
             size: Size of the cube.
@@ -164,9 +166,26 @@ class Presentation:
                 or not self.material.printed
                 or bool(self.material.pattern)
                 or self.material.body != SOLID
+                or not self.shape.plain
             ),
             gap=LIGHT_GAP if self.material.body == LIGHT else 0.0,
+            shape=self.shape,
         )
+
+    @property
+    def fill(self) -> float:
+        """
+        Tell how much of the picture the cube takes.
+
+        Returns:
+            All it can, unless its scenery or its halo needs some room
+            around it.
+
+        """
+        if self.material.halo:
+            return min(self.scenery.fill, HALO_FILL)
+
+        return self.scenery.fill
 
     def camera(self, radius: float) -> OrbitCamera:
         """
@@ -185,11 +204,11 @@ class Presentation:
 
         Returns:
             A camera looking at the origin, framing the sphere exactly,
-            or leaving around it the room its scenery needs.
+            or leaving around it the room its scenery and its halo need.
 
         """
         return OrbitCamera.from_rotation(
-            self.rotation, self.distance, radius, fill=self.scenery.fill,
+            self.rotation, self.distance, radius, fill=self.fill,
         )
 
 

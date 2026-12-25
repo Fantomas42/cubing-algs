@@ -76,8 +76,14 @@ is described in [RELEASING.md](RELEASING.md).
   `fill`.
 - Three materials one sees into, or by: `glass`, `hologram`, whose hidden
   faces all show, and `neon`. The last two, `lava` and `galaxy` spill a
-  halo around them. A `Material` also says `body`, `halo`, `lit` and
+  halo around them, for which the cube is drawn a little smaller. A
+  `Material` also says `body`, `halo`, `lit` and
   `shadow`.
+- `shape`: `balls`, `pillow`, `twisted` and `apart`, at every size, for
+  every 3D output, material, scenery and lighting. `apart` is the cube
+  TAB opens in a window: the image holds it whole, and a viewer built
+  with it starts open. A `Shape` says `rounding`, `pillow`, `twist` and
+  `spread`.
 - The `exposure` of a `Look` acts on the classic lighting too.
 - Palette `studio`, saturated colors made for the studio lighting, for
   every output taking a palette.

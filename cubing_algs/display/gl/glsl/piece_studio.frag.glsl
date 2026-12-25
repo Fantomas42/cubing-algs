@@ -32,6 +32,24 @@ void main()
     vec3 light = normalize(light_direction * v_frame);
     vec3 reflected = normalize(reflect(-view, normal) * v_frame);
 
+    if (shaped) {
+        // The light bends with the cube, for a straight one to hide it
+        // as the bent one does right there. The side it falls on is the
+        // one of the piece before it was bent.
+        mat3 held = mat3(world);
+        mat3 back = inverse(
+            transpose(v_frame) * held * twist_slope(v_world * held)
+                * transpose(held) * v_frame * press_slope(place)
+        );
+        float flat_part = 1.0 - cubie_rounding / cubie_half;
+
+        facing = normalize(
+            v_local - clamp(v_local, vec3(-flat_part), vec3(flat_part))
+        );
+        light = normalize(back * light);
+        reflected = normalize(back * reflected);
+    }
+
     // On its own, a point still reflects its own surface as it grazes it
     Exposed exposed = Exposed(1.0, 1.0, max(dot(facing, reflected), 0.0));
 

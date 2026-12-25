@@ -75,11 +75,13 @@ class OffscreenTarget:
 
     Multisampling cannot be read back directly, so a second, plain
     framebuffer is kept to resolve the samples into before reading.
+    ``samples`` is how many were asked for, whatever the context gave.
     """
 
     framebuffer: 'moderngl.Framebuffer'
     resolved: 'moderngl.Framebuffer'
     size: tuple[int, int]
+    samples: int
 
     @classmethod
     def create(
@@ -112,21 +114,36 @@ class OffscreenTarget:
                 context.depth_renderbuffer(size),
             )
         )
-        samples = min(samples, context.max_samples)
+        given = min(samples, context.max_samples)
 
-        if not samples:
-            return cls(framebuffer=resolved, resolved=resolved, size=size)
+        if not given:
+            return cls(resolved, resolved, size, samples)
 
         return cls(
             framebuffer=context.framebuffer(
                 context.renderbuffer(
-                    size, COLOR_CHANNELS, samples=samples, dtype=channel,
+                    size, COLOR_CHANNELS, samples=given, dtype=channel,
                 ),
-                context.depth_renderbuffer(size, samples=samples),
+                context.depth_renderbuffer(size, samples=given),
             ),
             resolved=resolved,
             size=size,
+            samples=samples,
         )
+
+    def fits(self, size: tuple[int, int], samples: int) -> bool:
+        """
+        Tell whether the target is the one a picture asks for.
+
+        Args:
+            size: Width and height of the picture, in pixels.
+            samples: Samples of every pixel.
+
+        Returns:
+            True when there is no need to build another one.
+
+        """
+        return self.size == size and self.samples == samples
 
     @property
     def texture(self) -> 'moderngl.Texture':
@@ -228,7 +245,6 @@ class Pipeline:
     limit: int = RENDER_SAMPLES
 
     light: OffscreenTarget | None = field(init=False, default=None)
-    samples: int = field(init=False, default=0)
     covers: dict[str, 'moderngl.VertexArray'] = field(
         init=False, default_factory=dict[str, 'moderngl.VertexArray'],
     )
@@ -320,11 +336,7 @@ class Pipeline:
             The target, built again when it is not the last one.
 
         """
-        if (
-                self.light is not None
-                and self.light.size == size
-                and self.samples == samples
-        ):
+        if self.light is not None and self.light.fits(size, samples):
             return self.light
 
         if self.light is not None:
@@ -333,7 +345,6 @@ class Pipeline:
         self.light = OffscreenTarget.create(
             self.context, size, samples, LIGHT_TYPE,
         )
-        self.samples = samples
 
         return self.light
 
@@ -352,12 +363,12 @@ class Pipeline:
             samples: Samples of every pixel.
 
         Returns:
-            The target, built again when its size is not the last one.
+            The target, built again when it is not the last one.
 
         """
         target = self.targets.get(name)
 
-        if target is not None and target.size == size:
+        if target is not None and target.fits(size, samples):
             return target
 
         if target is not None:

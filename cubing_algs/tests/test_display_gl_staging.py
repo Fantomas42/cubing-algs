@@ -348,6 +348,22 @@ class TestHalo(StudioTestCase):
                     2,
                 )
 
+    def test_a_halo_ends_inside_the_picture(self) -> None:
+        """Test that the border of an image cuts nothing one could see."""
+        side = DAY.image_size
+
+        for name in SHINING:
+            pixels = split(self.draw(replace(
+                DAY, material=MATERIALS[name], scenery=SCENERIES['none'],
+            )))
+            border = (
+                pixels[:side] + pixels[-side:]
+                + pixels[::side] + pixels[side - 1::side]
+            )
+
+            with self.subTest(material=name):
+                self.assertLessEqual(max(pixel[3] for pixel in border), 3)
+
     def test_a_halo_is_the_same_share_of_any_picture(self) -> None:
         """Test that a larger picture has a halo as wide."""
         small, large = (
@@ -603,6 +619,37 @@ class TestStagedViewer(StudioTestCase):
 class TestTargets(StudioTestCase):
     """Tests for what the passes are kept in."""
 
+    def drawn(self, picture: Presentation, *samples: int) -> bytes:
+        """
+        Draw a cube under one look after the other.
+
+        Args:
+            picture: The picture to make.
+            samples: The samples of each look.
+
+        Returns:
+            The last picture.
+
+        """
+        geometry = picture.geometry(3)
+        target = OffscreenTarget.create(self.context, DAY.size, samples=0)
+        renderer = Renderer.create(self.context, geometry)
+        pipeline = Pipeline(self.context)
+
+        for resource in (target, renderer, pipeline):
+            self.addCleanup(resource.release)
+
+        for count in samples:
+            target.use()
+            paint(pipeline, renderer, Shot(
+                build_scene(VCube(), picture.colors, geometry),
+                picture.camera(geometry.radius),
+                replace(picture.look, samples=count),
+                material=picture.material, scenery=picture.scenery,
+            ), straight=True)
+
+        return target.read()
+
     def test_a_plain_cube_builds_none(self) -> None:
         """Test that the usual picture pays for nothing new."""
         geometry = DAY.geometry(3)
@@ -633,3 +680,13 @@ class TestTargets(StudioTestCase):
 
         self.assertIsNot(second, first)
         self.assertEqual(second.size, (16, 8))
+
+    def test_a_look_changed_on_the_way_is_followed(self) -> None:
+        """Test that nothing keeps the samples of the look before."""
+        for name in ('stickerless', 'glass'):
+            picture = replace(DAY, material=MATERIALS[name])
+            sharp = self.drawn(picture, 0)
+
+            with self.subTest(material=name):
+                self.assertEqual(self.drawn(picture, 4, 0), sharp)
+                self.assertNotEqual(self.drawn(picture, 4), sharp)

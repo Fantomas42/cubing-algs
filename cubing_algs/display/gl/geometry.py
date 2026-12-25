@@ -15,7 +15,9 @@ its edges, eight triangles cutting its corners, plus six sticker quads
 floating just above the faces. The stickers carry the index of their
 face in ``FACE_ORDER``; the plastic carries ``BODY_FACE``. The rounded
 one is a cube whose edges are arcs, with smooth normals and no sticker:
-what is painted on it is settled by the shader.
+what is painted on it is settled by the shader. Rounded all the way, it
+is a ball. A cube which is bent is bent by the shader too, and only takes
+a mesh cut finely enough for that.
 
 The ball core lives here too: a sphere filling the middle of the cube,
 which the outer pieces hide until a hole is dug in them or a groove is
@@ -30,6 +32,8 @@ from functools import lru_cache
 from typing import NamedTuple
 
 from cubing_algs.display.gl.constants import AXES_COLORS
+from cubing_algs.display.gl.constants import BALL_FLAW
+from cubing_algs.display.gl.constants import BENT_CUTS
 from cubing_algs.display.gl.constants import CORE_BULGE
 from cubing_algs.display.gl.constants import CORE_RINGS
 from cubing_algs.display.gl.constants import CORE_SEGMENTS
@@ -41,12 +45,15 @@ from cubing_algs.display.gl.constants import ROUNDING
 from cubing_algs.display.gl.constants import ROUNDING_STEPS
 from cubing_algs.display.gl.constants import STICKER_LIFT
 from cubing_algs.display.gl.constants import STICKER_MARGIN
+from cubing_algs.display.gl.shapes import pressed_length
 from cubing_algs.display.gl.transforms import AXIS_X
 from cubing_algs.display.gl.transforms import AXIS_Y
 from cubing_algs.display.gl.transforms import AXIS_Z
 from cubing_algs.display.gl.transforms import ORIGIN
 from cubing_algs.display.gl.transforms import ROTATION_AXES
 from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import Shape
 from cubing_algs.exceptions import InvalidCubeSizeError
 
 # Half extent of the whole cube on each axis, as in display/image.py.
@@ -208,13 +215,21 @@ class Cubie(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class CubeGeometry:
-    """The mesh of a cubie and the instances drawing a whole cube with it."""
+    """
+    The mesh of a cubie and the instances drawing a whole cube with it.
+
+    ``corner`` is how far from the center of a piece its farthest point is,
+    ``shape`` what the pieces are placed and bent by. A scene stands as far
+    open as it says until something moves its pieces.
+    """
 
     size: int
     half: float
+    corner: float
     mesh: Mesh
     cubies: tuple[Cubie, ...]
     rounded: bool = False
+    shape: Shape = DEFAULT_SHAPE
 
     @property
     def rounding(self) -> float:
@@ -226,7 +241,52 @@ class CubeGeometry:
             standing for it, in world units.
 
         """
-        return self.half * (ROUNDING if self.rounded else CUBIE_BEVEL)
+        return self.half * (
+            self.shape.rounding if self.rounded else CUBIE_BEVEL
+        )
+
+    @property
+    def is_round(self) -> bool:
+        """
+        Tell whether the pieces are closer to a ball than to a box.
+
+        Returns:
+            True when they are colored as balls, all over.
+
+        """
+        return self.rounding > self.half / 2
+
+    @property
+    def cavity(self) -> float:
+        """
+        Measure the room left in the middle of the cube.
+
+        Returns:
+            How far the closest piece is from the center, in world units,
+            below zero for a cube of a single piece.
+
+        """
+        if not self.is_round:
+            return cavity_radius(self.size)
+
+        return min(cubie.center.length() for cubie in self.cubies) - self.half
+
+    @property
+    def core(self) -> float:
+        """
+        Size the ball core of the cube.
+
+        Balls leave gaps the core is seen through: it touches them, where
+        it sinks into the pieces of a cube.
+
+        Returns:
+            The radius of the core, in world units.
+
+        """
+        if not self.is_round:
+            return core_radius(self.size)
+
+        return max(self.cavity, self.half / 2)
 
     @property
     def reach(self) -> float:
@@ -262,14 +322,34 @@ class CubeGeometry:
         the mesh, and that bound stays within a twentieth of a percent of
         the exact radius at every size, for a hundredth of the cost.
 
+        A cube of another form is measured as it is drawn: open as far as
+        its shape says, its corners pressed. Twisting it changes nothing,
+        every point keeping its distance to the axis.
+
         Returns:
             The radius of the bounding sphere of the cube, in world
             units.
 
         """
-        return self.reach + max(
-            vertex.position.length() for vertex in self.mesh.vertices
-        )
+        return self.radius_at(self.shape.spread)
+
+    def radius_at(self, spread: float) -> float:
+        """
+        Measure the sphere the cube fits in when it stands open.
+
+        Args:
+            spread: How far every piece has flown, as a share of the way
+                from the center to it.
+
+        Returns:
+            The radius of its bounding sphere, in world units.
+
+        """
+        reach = self.reach
+
+        return pressed_length(
+            reach + self.corner, self.shape,
+        ) + reach * spread
 
 
 def build_point(assignments: Iterable[tuple[int, float]]) -> Vec3:
@@ -577,6 +657,7 @@ def build_cubie_mesh(half: float = 1.0) -> Mesh:
 def rounded_offsets(
         inner: float,
         steps: int = ROUNDING_STEPS,
+        cuts: int = 1,
 ) -> list[tuple[float, float]]:
     """
     Cut one direction of a face, from the edge it rounds into to the other.
@@ -588,8 +669,10 @@ def rounded_offsets(
     the very same points there and the mesh is watertight.
 
     Args:
-        inner: Half extent of the flat part of the face.
+        inner: Half extent of the flat part of the face, null for a
+            ball, which has none.
         steps: How many chords half an arc is cut into.
+        cuts: How many parts the flat is cut into.
 
     Returns:
         The center and the slope of every cut, in order.
@@ -600,8 +683,17 @@ def rounded_offsets(
         for step in range(steps)
     ] + [1.0]
 
+    # Both arcs of a ball start from the same point
+    low = slopes if inner else slopes[1:]
+
     return (
-        [(-inner, -slope) for slope in reversed(slopes)]
+        [(-inner, -slope) for slope in reversed(low)]
+        + [
+            # The same on both sides, to the last bit
+            (inner * ((2 * cut - cuts) / cuts), 0.0)
+            for cut in range(1, cuts)
+            if inner
+        ]
         + [(inner, slope) for slope in slopes]
     )
 
@@ -609,6 +701,8 @@ def rounded_offsets(
 def build_rounded_mesh(
         half: float = 1.0,
         steps: int = ROUNDING_STEPS,
+        rounding: float = ROUNDING,
+        cuts: int = 1,
 ) -> Mesh:
     """
     Build the mesh of a cubie with rounded edges, centered on the origin.
@@ -621,14 +715,18 @@ def build_rounded_mesh(
     Args:
         half: Half extent of the cubie.
         steps: How many chords half an arc is cut into.
+        rounding: The radius of the edges, as a share of the half extent:
+            at one, the cubie is a ball.
+        cuts: How many parts the flat of a face is cut into, along both
+            of its directions.
 
     Returns:
         The mesh of the cubie, a vertex carrying the face of its patch.
 
     """
-    radius = half * ROUNDING
+    radius = half * rounding
     inner = half - radius
-    offsets = rounded_offsets(inner, steps)
+    offsets = rounded_offsets(inner, steps, cuts)
     side = len(offsets)
     vertices: list[Vertex] = []
     indices: list[int] = []
@@ -767,12 +865,46 @@ def build_cubies(size: int) -> tuple[Cubie, ...]:
     )
 
 
+def mesh_cuts(
+        size: int,
+        half: float,
+        shape: Shape,
+) -> tuple[int, float, int]:
+    """
+    Tell how finely the pieces of a cube are cut.
+
+    Args:
+        size: Size of the cube.
+        half: Half extent of a cubie.
+        shape: The form of the pieces and of the cube.
+
+    Returns:
+        How many chords half an arc takes, the rounding of the edges, and
+        how many parts a flat side is cut into.
+
+    """
+    steps = 1 if size >= FINE_SIZE else ROUNDING_STEPS
+
+    if shape.rounding > ROUNDING:
+        radius = shape.rounding * half
+        steps = max(steps, math.ceil(
+            math.pi / 4 * math.sqrt(radius / BALL_FLAW / 8),
+        ))
+
+    return (
+        steps,
+        shape.rounding,
+        max(math.ceil(BENT_CUTS / size), 2) if shape.deformed else 1,
+    )
+
+
 @lru_cache(maxsize=GEOMETRY_CACHE)
 def build_cube_geometry(
         size: int,
         *,
         rounded: bool = False,
         gap: float = 0.0,
+        shape: Shape = DEFAULT_SHAPE,
 ) -> CubeGeometry:
     """
     Build everything needed to draw a cube of a given size.
@@ -791,6 +923,8 @@ def build_cube_geometry(
             cut.
         gap: Share of a slot left between two neighbours, the one going
             with the edges when left out.
+        shape: The form of the pieces and of the cube. The cut edges are
+            the ones of the plain cube alone.
 
     Returns:
         The shared mesh of a cubie and the instances placing it.
@@ -798,15 +932,19 @@ def build_cube_geometry(
     """
     half = cubie_half(size, gap or (ROUNDED_GAP if rounded else CUBIE_GAP))
 
+    mesh = (
+        build_rounded_mesh(half, *mesh_cuts(size, half, shape))
+        if rounded else build_cubie_mesh(half)
+    )
+
     return CubeGeometry(
         size=size,
         half=half,
-        mesh=(
-            build_rounded_mesh(half, 1 if size >= FINE_SIZE else ROUNDING_STEPS)
-            if rounded else build_cubie_mesh(half)
-        ),
+        corner=max(vertex.position.length() for vertex in mesh.vertices),
+        mesh=mesh,
         cubies=build_cubies(size),
         rounded=rounded,
+        shape=shape,
     )
 
 

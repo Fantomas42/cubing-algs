@@ -4,7 +4,6 @@
  * under the picture of the cube: nothing of it can come in front.
  */
 uniform vec3 camera_position;
-uniform mat4 world;
 uniform mat3 view_rays;
 uniform float floor_height;
 uniform float floor_spread;
@@ -97,9 +96,14 @@ vec4 ground(vec2 place)
 
         if (fade > 0.0) {
             // An open cube is the closed one, seen from closer
-            float gap = floor_spread * cube_distance(
-                point * mat3(world) / floor_spread, false, UNKNOWN
-            );
+            vec3 near = untwisted(point * mat3(world)) / floor_spread;
+            float gap = cube_distance(near, false, UNKNOWN);
+
+            if (shape_pillow.y > 0.0) {
+                gap = max(gap, length(near) - shape_pillow.y);
+            }
+
+            gap *= floor_spread;
             shade = mix(1.0, mix(SHADOWED, 1.0, lit_ground(point))
                 * mix(UNDER, 1.0, smoothstep(-0.1, 0.75, gap)), ground_shadow);
 
