@@ -32,6 +32,18 @@ is described in [RELEASING.md](RELEASING.md).
   `**options`: `inspect.signature` no longer lists them, and one that
   does not exist raises `UnknownOptionError`, a `ValueError`, where it
   raised `TypeError`. Every call that was valid stays valid.
+- `render()`, `view()`, `animate()` and the subcommands drawing in 3D
+  light the cube as a photographer's studio would, in a stickerless cube
+  with rounded pieces, painted with the new palette `studio` when none is
+  named. `lighting='classic', material='stickers'` gives the previous
+  pictures back, byte for byte. A bare `Look(...)` keeps the classic
+  lighting; `DEFAULT_LOOK` is now the studio, to be varied with
+  `replace()`. The SVG and terminal outputs are unchanged.
+- `cubing_algs.display.gl.shaders` and the `CORE_ENV_*` constants are
+  gone, the shaders being files now; `OffscreenTarget` lives in
+  `display.gl.pipeline`, `pack_colors` became `pack_piece`, and the
+  instances of a `Scene` hold the place of their piece;
+  `Scene.pack_instances()` returns the bytes of each piece, in a list.
 - The subcommands `apply` and `case` write a warning on the error output
   for a rendering option that no requested output reads, `--distance`
   without `--render` nor `--view` for instance. It was ignored in silence.
@@ -42,8 +54,16 @@ is described in [RELEASING.md](RELEASING.md).
   `cubing_algs.display.options`, for every method and subcommand drawing
   a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
   for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-  `material`, `shape`, `scenery`, `drawing`, `overlay`, `quality`, `feel`
-  and `camera` have a single value each for now, the current rendering.
+  `shape`, `scenery`, `drawing`, `overlay`, `quality`, `feel` and `camera`
+  have a single value each for now, the current rendering.
+- `lighting='studio'`: a dome, three softboxes reflected by the plastic, a
+  main light with soft shadows, layers turning included, and a tone
+  mapping. `Look` gains `shading`, `key_strength` and `exposure`.
+- `material='stickerless'`, plastic colored in the mass, beside
+  `'stickers'`; both work under both lightings. A `Material` says
+  `printed`, `roughness`, `metalness` and `coat`.
+- Palette `studio`, saturated colors made for the studio lighting, for
+  every output taking a palette.
 - `Algorithm.render()`, `.view()` and `.animate()` take a `mask`, which
   replaces the impact mask, and `view()` an `image_size`, the side of a
   square window.

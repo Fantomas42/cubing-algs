@@ -23,6 +23,10 @@ RENDER_SAMPLES = 8
 # reads as the inside of the cube rather than as another piece.
 CORE_COLOR: tuple[float, float, float] = (0.18, 0.62, 0.62)
 
+# The two ways the light is computed, and what a ``Look`` calls them.
+CLASSIC = 'classic'
+STUDIO = 'studio'
+
 
 def lerp(start: float, end: float, share: float) -> float:
     """
@@ -94,16 +98,29 @@ class Look:
 
     A ``Look`` is immutable, so passing one around costs nothing and the
     default one can safely be a default argument.
+
+    ``shading`` names how the rest is read. ``classic`` is one lamp over
+    an ambient share. ``studio`` is a dome, three softboxes that whatever
+    is glossy reflects, and a main light, computed as real light and
+    brought to the screen by a tone mapping; ``gamma``,
+    ``groove_falloff``, ``specular_power`` and ``sticker_grain`` mean
+    nothing there. The two are lit so differently that a look is a
+    variant of ``CLASSIC_LOOK`` or of ``STUDIO_LOOK``, not a mix of both.
     """
+
+    # How the light is computed: ``classic`` or ``studio``.
+    shading: str = CLASSIC
 
     # Direction the light shines from, in world coordinates, normalized
     # by the renderer. Above, slightly to the right and to the front,
-    # which lights the three faces the default framing shows.
+    # which lights the three faces the default framing shows. A studio
+    # turns around the cube along with its main light.
     light_direction: tuple[float, float, float] = (0.35, 0.85, 0.45)
 
     # Share of the lighting a face gets whatever its orientation. Kept
     # high on purpose: a sticker must keep the color of its palette, the
-    # diffuse part being only there to tell the visible faces apart.
+    # diffuse part being only there to tell the visible faces apart. In
+    # a studio, the strength of the dome, one being the plain one.
     ambient: float = 0.74
 
     # Exponent the palette color is raised to before being lit, and its
@@ -130,7 +147,8 @@ class Look:
 
     # The one highlight of the look, kept narrow and weak: enough to
     # tell that a sticker is glossy, never enough to wash its color.
-    # Reaches the stickers alone, the plastic being matte.
+    # Reaches the stickers alone, the plastic being matte. In a studio,
+    # the strength of the reflections, one being the plain one.
     specular_strength: float = 0.06
     specular_power: float = 32.0
 
@@ -147,7 +165,9 @@ class Look:
     # so its gloss must stay a hint; the core is a molded ball seen alone
     # at the bottom of a hole, and a broad bright spot on it is what
     # tells a sphere from a disc. Hence knobs of its own, stronger and
-    # wider, rather than the ones of the pieces.
+    # wider, rather than the ones of the pieces. In a studio the same
+    # two say how much of it the ball reflects and how sharply, the
+    # values below being a polished one.
     core_specular_strength: float = 0.45
     core_specular_power: float = 18.0
 
@@ -174,9 +194,26 @@ class Look:
     # screen, so it does not crawl when the cube turns.
     sticker_grain: float = 0.03
 
+    # The two terms only a studio has: the strength of its main light,
+    # and what the whole of its light is multiplied by, reflections
+    # included, which is how a studio is dimmed.
+    key_strength: float = 0.62
+    exposure: float = 1.0
+
     # Samples of the multisampled framebuffer a render draws to, clamped
     # to what the context supports. Zero renders without antialiasing.
     samples: int = RENDER_SAMPLES
+
+    @property
+    def is_studio(self) -> bool:
+        """
+        Tell whether the cube is lit by the studio.
+
+        Returns:
+            True for the studio, False for the classic lamp.
+
+        """
+        return self.shading == STUDIO
 
     def blended(self, other: 'Look', share: float) -> 'Look':
         """
@@ -189,7 +226,8 @@ class Look:
         the fields it mixes is naming them again the day one is added.
 
         Only the terms that are quantities of light travel: a sample
-        count is an integer and stays the one of the look being left.
+        count is an integer and stays the one of the look being left, as
+        does the shading.
 
         Args:
             other: The look at all of the way.
@@ -213,5 +251,19 @@ class Look:
         return replace(self, **terms)
 
 
+# One lamp, and the colors of the palette nearly as they are written.
+CLASSIC_LOOK = Look()
+
+# A photographer's studio: what is glossy reflects softboxes, and the
+# grooves darken for being in the shade rather than by rule. The core is
+# polished, its highlight being those very softboxes.
+STUDIO_LOOK = Look(
+    shading=STUDIO,
+    light_direction=(0.36, 0.80, 0.48),
+    ambient=1.0,
+    groove_occlusion=1.0,
+    specular_strength=1.0,
+)
+
 # The look every rendering uses unless told otherwise.
-DEFAULT_LOOK = Look()
+DEFAULT_LOOK = STUDIO_LOOK

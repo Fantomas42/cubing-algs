@@ -34,6 +34,8 @@ from cubing_algs.display.gl.constants import LOOP_LIMIT
 from cubing_algs.display.gl.constants import MOVE_DURATION
 from cubing_algs.display.gl.constants import RENDER_SIZE
 from cubing_algs.display.gl.constants import Look
+from cubing_algs.display.gl.geometry import CubeGeometry
+from cubing_algs.display.gl.geometry import build_cube_geometry
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.options import DEFAULT_CAMERA
@@ -44,6 +46,7 @@ from cubing_algs.display.options import DEFAULT_OVERLAY
 from cubing_algs.display.options import DEFAULT_QUALITY
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import DEFAULT_SHAPE
+from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import Drawing
 from cubing_algs.display.options import Feel
@@ -118,6 +121,41 @@ class Presentation:
 
         """
         return (self.image_size, self.image_size)
+
+    @property
+    def colors(self) -> str:
+        """
+        Name the palette the cube is painted with.
+
+        Returns:
+            The palette asked for, or the one the lighting goes with,
+            empty for the default one.
+
+        """
+        if self.palette or not self.look.is_studio:
+            return self.palette
+
+        return STUDIO_PALETTE
+
+    def geometry(self, size: int) -> CubeGeometry:
+        """
+        Build the pieces of a cube of a given size.
+
+        Printed stickers under the classic lighting are a mesh of their
+        own, their edges cut. Everything else is drawn on rounded edges,
+        the ones a studio has something to be reflected in.
+
+        Args:
+            size: Size of the cube.
+
+        Returns:
+            The mesh of a cubie and the instances placing it.
+
+        """
+        return build_cube_geometry(
+            size,
+            rounded=self.look.is_studio or not self.material.printed,
+        )
 
     def camera(self, radius: float) -> OrbitCamera:
         """

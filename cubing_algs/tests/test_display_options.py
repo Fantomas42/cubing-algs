@@ -152,7 +152,7 @@ class TestResolveOption(unittest.TestCase):
             resolve_option('material', 'zzz')
 
         self.assertNotIn('did you mean', str(caught.exception))
-        self.assertIn('Available: stickers', str(caught.exception))
+        self.assertIn('Available: stickerless, stickers', str(caught.exception))
 
     def test_a_value_of_another_kind_is_refused(self) -> None:
         """Test that a shape is not a material."""
@@ -182,7 +182,7 @@ class TestLandOptions(unittest.TestCase):
                 },
                 {'look', 'mode', 'mask', 'loop'},
             ),
-            {'look': look.DEFAULT_LOOK, 'loop': 0},
+            {'look': look.CLASSIC_LOOK, 'loop': 0},
         )
 
 
@@ -194,8 +194,8 @@ class TestLook(unittest.TestCase):
         self.assertIs(constants.Look, Look)
 
         for name in (
-                'CORE_COLOR', 'DEFAULT_LOOK', 'RENDER_SAMPLES',
-                'blended', 'lerp',
+                'CLASSIC_LOOK', 'CORE_COLOR', 'DEFAULT_LOOK',
+                'RENDER_SAMPLES', 'STUDIO_LOOK', 'blended', 'lerp',
         ):
             with self.subTest(name=name):
                 self.assertIs(getattr(constants, name), getattr(look, name))

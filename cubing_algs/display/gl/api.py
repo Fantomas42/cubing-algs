@@ -54,7 +54,8 @@ def render(
     """
     scene = build_scene(
         cube,
-        presentation.palette,
+        presentation.colors,
+        presentation.geometry(cube.size),
         mode=presentation.mode,
         mask=presentation.mask,
     )

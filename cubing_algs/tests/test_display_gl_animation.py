@@ -416,7 +416,9 @@ class TestAnimation(unittest.TestCase):
         self.assertFalse(animation.finished)
         self.assertEqual(
             animation.scene.instances,
-            build_scene(VCube(), geometry=animation.geometry).instances,
+            build_scene(
+                VCube(), 'studio', geometry=animation.geometry,
+            ).instances,
         )
 
     def test_the_move_under_way_is_named(self) -> None:
@@ -522,7 +524,7 @@ class TestAnimation(unittest.TestCase):
             [
                 instance.colors
                 for instance in build_scene(
-                    VCube(), geometry=masked.geometry, mode='oll',
+                    VCube(), 'studio', geometry=masked.geometry, mode='oll',
                 ).instances
             ],
         )
@@ -553,7 +555,7 @@ class TestAnimation(unittest.TestCase):
             [
                 instance.colors
                 for instance in build_scene(
-                    VCube(), geometry=animation.geometry,
+                    VCube(), 'studio', geometry=animation.geometry,
                 ).instances
             ],
         )
@@ -564,6 +566,48 @@ class TestAnimation(unittest.TestCase):
 
         for scene in animation.play():
             self.assertIs(scene.geometry, animation.geometry)
+
+
+class TestAnimationTurning(unittest.TestCase):
+    """Tests for the layers a scene says are turning."""
+
+    def test_a_scene_tells_which_layers_are_turning(self) -> None:
+        """Test that the turn under way is said once for every piece."""
+        for size, move, axis, layers in (
+                (3, 'R', 0, (2, 2)),
+                (3, 'D', 1, (0, 0)),
+                (3, 'S', 2, (1, 1)),
+                (4, 'Rw', 0, (2, 3)),
+        ):
+            animation = Animation(VCube(size=size), move)
+
+            self.assertIsNone(animation.scene.turning)
+
+            turning = animation.advance(animation.duration / 2).turning
+
+            with self.subTest(size=size, move=move):
+                self.assertIsNotNone(turning)
+
+                if turning:
+                    self.assertEqual(turning.axis, axis)
+                    self.assertEqual((turning.low, turning.high), layers)
+                    self.assertNotEqual(turning.angle, 0.0)
+
+    def test_a_turn_carrying_nothing_hands_the_scene_back(self) -> None:
+        """Test that a hidden layer costs no upload as it turns."""
+        scene = build_scene(VCube()).emptied()
+
+        self.assertIs(
+            turned_scene(scene, Turn(0, 1.0, frozenset({2})), 0.5), scene,
+        )
+
+    def test_a_whole_cube_turning_has_no_layer_apart(self) -> None:
+        """Test that a rotation leaves no layer sliding on another."""
+        animation = Animation(VCube(), 'x')
+
+        self.assertIsNone(
+            animation.advance(animation.duration / 2).turning,
+        )
 
 
 class TestAnimationBeat(unittest.TestCase):

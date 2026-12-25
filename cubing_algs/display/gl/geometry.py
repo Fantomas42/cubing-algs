@@ -9,10 +9,13 @@ Pure Python, no GPU here. The cube spans ``[-1, 1]`` on each axis
 whatever its size, exactly as ``display/image.py`` does, so both
 backends frame the same scene.
 
-A cubie is a chamfered cube: six square faces, twelve quads cutting its
-edges, eight triangles cutting its corners, plus six sticker quads
+A cubie comes in two meshes. The chamfered one, which the classic
+lighting draws stickers on, is six square faces, twelve quads cutting
+its edges, eight triangles cutting its corners, plus six sticker quads
 floating just above the faces. The stickers carry the index of their
-face in ``FACE_ORDER``; the plastic carries ``BODY_FACE``.
+face in ``FACE_ORDER``; the plastic carries ``BODY_FACE``. The rounded
+one is a cube whose edges are arcs, with smooth normals and no sticker:
+what is painted on it is settled by the shader.
 
 The ball core lives here too: a sphere filling the middle of the cube,
 which the outer pieces hide until a hole is dug in them or a groove is
@@ -32,6 +35,10 @@ from cubing_algs.display.gl.constants import CORE_RINGS
 from cubing_algs.display.gl.constants import CORE_SEGMENTS
 from cubing_algs.display.gl.constants import CUBIE_BEVEL
 from cubing_algs.display.gl.constants import CUBIE_GAP
+from cubing_algs.display.gl.constants import FINE_SIZE
+from cubing_algs.display.gl.constants import ROUNDED_GAP
+from cubing_algs.display.gl.constants import ROUNDING
+from cubing_algs.display.gl.constants import ROUNDING_STEPS
 from cubing_algs.display.gl.constants import STICKER_LIFT
 from cubing_algs.display.gl.constants import STICKER_MARGIN
 from cubing_algs.display.gl.transforms import AXIS_X
@@ -67,6 +74,15 @@ BODY_FACE = -1
 VERTEX_FORMAT = '3f 3f 1i'
 VERTEX_ATTRIBUTES = ('in_position', 'in_normal', 'in_face')
 VERTEX_PACKING = '<6fi'
+
+# The same buffer, as read by the programs painting a piece by the place
+# of a fragment, which have no use for the face of a vertex.
+FACELESS_FORMAT = '3f 3f 4x'
+FACELESS_ATTRIBUTES = VERTEX_ATTRIBUTES[:-1]
+
+# The same buffer again, for what asks where a vertex is and no more.
+POSITION_FORMAT = '3f 16x'
+POSITION_ATTRIBUTES = VERTEX_ATTRIBUTES[:1]
 
 # Layout of a vertex of the axes, as moderngl reads it: position, color.
 AXES_VERTEX_FORMAT = '3f 3f'
@@ -126,9 +142,10 @@ class Mesh(NamedTuple):
     """
     An indexed triangle mesh, ready to be uploaded to the GPU.
 
-    Vertices are never shared between two polygons: each one carries the
-    normal of its own face, which is what gives the cubie its flat,
-    faceted look.
+    Vertices are never shared between two polygons of the chamfered
+    cubie: each one carries the normal of its own face, which is what
+    gives it its flat, faceted look. The rounded one shares them, its
+    normals being the ones of the surface.
     """
 
     vertices: tuple[Vertex, ...]
@@ -197,6 +214,19 @@ class CubeGeometry:
     half: float
     mesh: Mesh
     cubies: tuple[Cubie, ...]
+    rounded: bool = False
+
+    @property
+    def rounding(self) -> float:
+        """
+        Measure how far the edges of a piece are cut or rounded.
+
+        Returns:
+            The radius of the rounding, or the width of the chamfer
+            standing for it, in world units.
+
+        """
+        return self.half * (ROUNDING if self.rounded else CUBIE_BEVEL)
 
     @property
     def reach(self) -> float:
@@ -544,6 +574,95 @@ def build_cubie_mesh(half: float = 1.0) -> Mesh:
     )
 
 
+def rounded_offsets(
+        inner: float,
+        steps: int = ROUNDING_STEPS,
+) -> list[tuple[float, float]]:
+    """
+    Cut one direction of a face, from the edge it rounds into to the other.
+
+    Each cut is given by where the center of its arc stands and by the
+    slope of the normal there: zero on the flat of the face, one at the
+    middle of the edge, which the next face reaches from its own side.
+    The two are written out rather than computed, so that both faces find
+    the very same points there and the mesh is watertight.
+
+    Args:
+        inner: Half extent of the flat part of the face.
+        steps: How many chords half an arc is cut into.
+
+    Returns:
+        The center and the slope of every cut, in order.
+
+    """
+    slopes = [
+        math.tan(math.pi / 4 * step / steps)
+        for step in range(steps)
+    ] + [1.0]
+
+    return (
+        [(-inner, -slope) for slope in reversed(slopes)]
+        + [(inner, slope) for slope in slopes]
+    )
+
+
+def build_rounded_mesh(
+        half: float = 1.0,
+        steps: int = ROUNDING_STEPS,
+) -> Mesh:
+    """
+    Build the mesh of a cubie with rounded edges, centered on the origin.
+
+    Six patches, one per face, each going round its edges up to the
+    middle of the arc, where the next one takes over. A point is an inner
+    cube grown by a radius along its normal, so the normals are the ones
+    of the true surface and the flats are perfectly flat.
+
+    Args:
+        half: Half extent of the cubie.
+        steps: How many chords half an arc is cut into.
+
+    Returns:
+        The mesh of the cubie, a vertex carrying the face of its patch.
+
+    """
+    radius = half * ROUNDING
+    inner = half - radius
+    offsets = rounded_offsets(inner, steps)
+    side = len(offsets)
+    vertices: list[Vertex] = []
+    indices: list[int] = []
+
+    for face, basis in enumerate(FACE_BASES):
+        base = len(vertices)
+
+        for across, right in offsets:
+            for along, up in offsets:
+                normal = (
+                    basis.normal
+                    + basis.right.scaled(right)
+                    + basis.up.scaled(up)
+                ).normalized()
+                center = (
+                    basis.normal.scaled(inner)
+                    + basis.right.scaled(across)
+                    + basis.up.scaled(along)
+                )
+                vertices.append(
+                    Vertex(center + normal.scaled(radius), normal, face),
+                )
+
+        for column in range(side - 1):
+            for row in range(side - 1):
+                corner = base + column * side + row
+                indices.extend((
+                    corner, corner + side, corner + side + 1,
+                    corner, corner + side + 1, corner + 1,
+                ))
+
+    return Mesh(tuple(vertices), tuple(indices))
+
+
 def check_size(size: int) -> None:
     """
     Reject a cube size no geometry can be built for.
@@ -560,7 +679,7 @@ def check_size(size: int) -> None:
         raise InvalidCubeSizeError(msg)
 
 
-def cubie_half(size: int) -> float:
+def cubie_half(size: int, gap: float = CUBIE_GAP) -> float:
     """
     Compute the half extent of a cubie of a cube of a given size.
 
@@ -569,6 +688,7 @@ def cubie_half(size: int) -> float:
 
     Args:
         size: Size of the cube.
+        gap: Share of a slot left between two neighbours.
 
     Returns:
         The half extent of a cubie, in world units.
@@ -576,7 +696,7 @@ def cubie_half(size: int) -> float:
     """
     check_size(size)
 
-    return CUBE_EXTENT * (1 - CUBIE_GAP) / size
+    return CUBE_EXTENT * (1 - gap) / size
 
 
 def cubie_center(x: int, y: int, z: int, size: int) -> Vec3:
@@ -648,7 +768,7 @@ def build_cubies(size: int) -> tuple[Cubie, ...]:
 
 
 @lru_cache(maxsize=GEOMETRY_CACHE)
-def build_cube_geometry(size: int) -> CubeGeometry:
+def build_cube_geometry(size: int, *, rounded: bool = False) -> CubeGeometry:
     """
     Build everything needed to draw a cube of a given size.
 
@@ -662,18 +782,24 @@ def build_cube_geometry(size: int) -> CubeGeometry:
 
     Args:
         size: Size of the cube.
+        rounded: Whether the edges of the pieces are rounded rather than
+            cut.
 
     Returns:
         The shared mesh of a cubie and the instances placing it.
 
     """
-    half = cubie_half(size)
+    half = cubie_half(size, ROUNDED_GAP if rounded else CUBIE_GAP)
 
     return CubeGeometry(
         size=size,
         half=half,
-        mesh=build_cubie_mesh(half),
+        mesh=(
+            build_rounded_mesh(half, 1 if size >= FINE_SIZE else ROUNDING_STEPS)
+            if rounded else build_cubie_mesh(half)
+        ),
         cubies=build_cubies(size),
+        rounded=rounded,
     )
 
 

@@ -38,7 +38,8 @@ from cubing_algs.display.gl.context import transparency_granted
 from cubing_algs.display.gl.metrics import RenderProfile
 from cubing_algs.display.gl.metrics import debug_report
 from cubing_algs.display.gl.metrics import debug_title
-from cubing_algs.display.gl.renderer import OffscreenTarget
+from cubing_algs.display.gl.pipeline import OffscreenTarget
+from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 
@@ -274,10 +275,15 @@ class GlfwHost:
         Returns:
             True when the frame goes through a multisampled target,
             which a transparent visual leaves as the only way to
-            antialias the cube.
+            antialias the cube. A studio never needs it, its samples
+            being resolved before the cube reaches the window.
 
         """
-        return self.transparent and self.msaa
+        return (
+            self.transparent
+            and self.msaa
+            and not self.viewer.look.is_studio
+        )
 
     @property
     def samples(self) -> int:
@@ -291,13 +297,14 @@ class GlfwHost:
         no antialiasing at all, in the window as anywhere else.
 
         Returns:
-            The samples of the look, or none of them.
+            The samples of the look, or none of them. A studio is
+            antialiased on its way to the window, not in it.
 
         """
         if self.transparent or not self.msaa:
             return 0
 
-        return self.viewer.look.samples
+        return Pipeline.landing_samples(self.viewer.look)
 
     def open(self) -> Stage:
         """
@@ -355,6 +362,10 @@ class GlfwHost:
         # display, and the cube is framed on what there is to draw into.
         width, height = glfw.get_framebuffer_size(self.window)
         stage = Stage.attach(context, viewer.geometry, (width, height))
+
+        if not self.msaa:
+            stage.pipeline.limit = 0
+
         self.clear_ground(stage)
         viewer.attach(stage)
 

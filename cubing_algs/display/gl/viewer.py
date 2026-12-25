@@ -47,6 +47,7 @@ from cubing_algs.display.gl.constants import SCREENSHOT_NAME
 from cubing_algs.display.gl.constants import SPREAD_SETTLED
 from cubing_algs.display.gl.constants import VIEWER_BACKGROUND
 from cubing_algs.display.gl.constants import VIEWER_SIZE
+from cubing_algs.display.gl.constants import WINDOW_SAMPLES
 from cubing_algs.display.gl.constants import ZOOM_STEP
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import output
@@ -54,14 +55,14 @@ from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import describe
 from cubing_algs.display.gl.encode import write_png
 from cubing_algs.display.gl.geometry import CubeGeometry
-from cubing_algs.display.gl.geometry import build_cube_geometry
 from cubing_algs.display.gl.metrics import Monitor
 from cubing_algs.display.gl.metrics import RenderProfile
+from cubing_algs.display.gl.pipeline import OffscreenTarget
+from cubing_algs.display.gl.pipeline import Pipeline
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
 from cubing_algs.display.gl.renderer import GpuTimer
-from cubing_algs.display.gl.renderer import OffscreenTarget
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.scene import INSTANCE_SIZE
 from cubing_algs.display.gl.scene import Scene
@@ -109,6 +110,9 @@ ROTATION_KEYS = {'X': 'x', 'Y': 'y', 'Z': 'z'}
 # Draw calls a frame always makes: the ball core, then the cube itself.
 # The axes add one more when they are shown.
 CUBE_DRAW_CALLS = 2
+
+# The ones a studio adds: the depth of the pieces, and the tone mapping.
+STUDIO_DRAW_CALLS = 2
 
 # Options a viewer holds under another name: a window named the duration
 # of a move first, and ``camera`` is the one the mouse orbits.
@@ -255,6 +259,11 @@ class Stage:
     target: 'moderngl.Framebuffer | None' = None
     background: tuple[float, float, float, float] = VIEWER_BACKGROUND
     timer: GpuTimer | None = None
+    pipeline: Pipeline = field(init=False)
+
+    def __post_init__(self) -> None:
+        """Set the passes up, which build nothing before they draw."""
+        self.pipeline = Pipeline(self.context, limit=WINDOW_SAMPLES)
 
     @classmethod
     def attach(
@@ -330,6 +339,7 @@ class Stage:
         """
         self.timer = None
 
+        self.pipeline.release()
         self.axes.release()
         self.renderer.release()
 
@@ -435,7 +445,7 @@ class Viewer:
         )
 
         self.origin = self.cube.copy(full=True)
-        self.geometry = build_cube_geometry(self.cube.size)
+        self.geometry = self.presentation.geometry(self.cube.size)
         self.reload()
 
         self.played = self.awaited = (self.cube, self.pending)
@@ -878,6 +888,7 @@ class Viewer:
             scene: Scene,
             look: Look,
             camera: OrbitCamera,
+            image: Pipeline | None = None,
     ) -> None:
         """
         Draw the cube, and the axes when they are shown.
@@ -895,14 +906,21 @@ class Viewer:
             scene: The cube to draw.
             look: How the light falls on it.
             camera: Where it is looked at from.
+            image: The passes of a picture drawn to be read back as an
+                image. The ones of the window when left out.
 
         """
         orientation = resolve_orientation(self.orientation)
 
-        stage.renderer.draw(scene, camera, look, orientation)
+        pipeline = image or stage.pipeline
 
-        if self.show_axes:
-            stage.axes.draw(camera, orientation)
+        with pipeline.picture(look, straight=image is not None):
+            stage.renderer.draw(
+                scene, camera, look, orientation, self.presentation.material,
+            )
+
+            if self.show_axes:
+                stage.axes.draw(camera, orientation, lit=look.is_studio)
 
     def frame(self, delta: float) -> None:
         """
@@ -943,8 +961,15 @@ class Viewer:
             triangles=instances * self.geometry.mesh.triangle_count,
             instance_bytes=instances * INSTANCE_SIZE,
             size=stage.size,
-            samples=self.look.samples,
-            draw_calls=CUBE_DRAW_CALLS + int(self.show_axes),
+            samples=(
+                min(self.look.samples, stage.pipeline.limit)
+                if self.look.is_studio else self.look.samples
+            ),
+            draw_calls=(
+                CUBE_DRAW_CALLS
+                + int(self.show_axes)
+                + (STUDIO_DRAW_CALLS if self.look.is_studio else 0)
+            ),
             context=f'{ info["renderer"] } - { info["version"] }',
         )
 
@@ -969,17 +994,20 @@ class Viewer:
         """
         stage = self.require_stage()
         target = OffscreenTarget.create(
-            stage.context, stage.size, self.look.samples,
+            stage.context, stage.size, Pipeline.landing_samples(self.look),
         )
+
+        image = Pipeline(stage.context)
 
         try:
             target.use()
-            self.paint(stage, self.scene, self.look, self.camera)
+            self.paint(stage, self.scene, self.look, self.camera, image)
 
             written = write_png(
                 path or screenshot_path(), target.read(), stage.size,
             )
         finally:
+            image.release()
             target.release()
 
         output(f'Screenshot: { written }')

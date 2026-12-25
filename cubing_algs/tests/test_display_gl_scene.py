@@ -5,6 +5,8 @@ import unittest
 from dataclasses import replace
 
 from cubing_algs.constants import FACE_ORDER
+from cubing_algs.display.gl.animation import Turn
+from cubing_algs.display.gl.animation import turned_scene
 from cubing_algs.display.gl.geometry import FACE_BASES
 from cubing_algs.display.gl.geometry import Cubie
 from cubing_algs.display.gl.geometry import build_cube_geometry
@@ -23,7 +25,7 @@ from cubing_algs.display.gl.scene import cubie_facelets
 from cubing_algs.display.gl.scene import cubie_hidden
 from cubing_algs.display.gl.scene import facelet_index
 from cubing_algs.display.gl.scene import grid_position
-from cubing_algs.display.gl.scene import pack_colors
+from cubing_algs.display.gl.scene import pack_piece
 from cubing_algs.display.gl.scene import plastic_color
 from cubing_algs.display.gl.scene import resolve_display
 from cubing_algs.display.gl.transforms import AXIS_X
@@ -436,8 +438,8 @@ class TestCubieColors(unittest.TestCase):
                 )
 
 
-class TestPackColors(unittest.TestCase):
-    """Tests for pack_colors function."""
+class TestPackPiece(unittest.TestCase):
+    """Tests for pack_piece function."""
 
     def test_the_six_colors_are_packed_in_order(self) -> None:
         """Test that the channels come out as the format describes them."""
@@ -447,18 +449,88 @@ class TestPackColors(unittest.TestCase):
             for index in range(SIDE_NUMBER)
         )
 
-        values = struct.unpack('<18f', pack_colors(colors))
+        values = struct.unpack('<21f', pack_piece(colors, 0, 1, 2))
 
         self.assertEqual(
             values,
-            tuple(channel for color in colors for channel in color),
+            (
+                *(channel for color in colors for channel in color),
+                0.0, 1.0, 2.0,
+            ),
         )
 
     def test_the_same_colors_are_packed_once(self) -> None:
-        """Test that two instances of one combination share their bytes."""
+        """Test that a piece keeping its colors keeps its bytes."""
         colors = tuple((0.5, 0.25, 0.125) for _ in range(SIDE_NUMBER))
 
-        self.assertIs(pack_colors(colors), pack_colors(tuple(colors)))
+        packed = pack_piece(colors, 0, 0, 0)
+
+        self.assertIs(pack_piece(tuple(colors), 0, 0, 0), packed)
+        self.assertNotEqual(pack_piece(colors, 0, 0, 1), packed)
+
+
+class TestScenePlaces(unittest.TestCase):
+    """Tests for what a scene says of the places of its pieces."""
+
+    def test_a_whole_cube_has_no_empty_place(self) -> None:
+        """Test that nothing is said when every place is taken."""
+        self.assertEqual(build_scene(VCube()).occupancy(), b'')
+
+    def test_an_empty_place_is_told(self) -> None:
+        """Test that the byte of a missing piece alone is null."""
+        scene = build_scene(VCube())
+        left_out = scene.instances[5].cubie
+        pierced = replace(
+            scene, instances=scene.instances[:5] + scene.instances[6:],
+        )
+        places = pierced.occupancy()
+
+        self.assertEqual(len(places), 27)
+        self.assertEqual(
+            places[left_out.x + 3 * (left_out.y + 3 * left_out.z)], 0,
+        )
+
+        # The heart of the cube holds no piece either
+        self.assertEqual(places.count(0), 2)
+
+    def test_how_far_the_pieces_stand(self) -> None:
+        """Test that a cube is apart as much as it is thrown open."""
+        scene = build_scene(VCube())
+
+        self.assertAlmostEqual(scene.apart, 0.0)
+        self.assertGreater(scene.exploded(0.5).apart, 0.0)
+        self.assertEqual(scene.emptied().apart, 1.0)
+
+
+class TestScenePacking(unittest.TestCase):
+    """Tests for the pieces serialized again from one scene to the next."""
+
+    def setUp(self) -> None:
+        """Serialize a scene, for another one to follow it."""
+        self.scene = build_scene(VCube())
+        self.packed = self.scene.pack_instances()
+
+    def test_only_what_moved_is_packed_again(self) -> None:
+        """Test that a turn takes the bytes of the still pieces again."""
+        turned = turned_scene(self.scene, Turn(0, 1.0, frozenset({2})), 0.5)
+        again = turned.pack_instances(self.scene, self.packed)
+
+        self.assertEqual(again, turned.pack_instances())
+        self.assertEqual(
+            sum(
+                new is old
+                for new, old in zip(again, self.packed, strict=True)
+            ),
+            len(self.packed) - 9,
+        )
+
+    def test_another_number_of_pieces_is_packed_whole(self) -> None:
+        """Test that a scene missing a piece is not read off the last."""
+        fewer = replace(self.scene, instances=self.scene.instances[1:])
+
+        self.assertEqual(
+            fewer.pack_instances(self.scene, self.packed), self.packed[1:],
+        )
 
 
 class TestCubieInstance(unittest.TestCase):
@@ -467,7 +539,7 @@ class TestCubieInstance(unittest.TestCase):
     def test_packing(self) -> None:
         """Test that an instance is serialized as the format says."""
         instance = CubieInstance(
-            cubie=Cubie(0, 0, 0, ORIGIN),
+            cubie=Cubie(0, 1, 2, ORIGIN),
             model=Mat4.translation(Vec3(1.0, 2.0, 3.0)),
             colors=tuple((0.5, 0.25, 0.125) for _ in range(SIDE_NUMBER)),
         )
@@ -476,11 +548,12 @@ class TestCubieInstance(unittest.TestCase):
 
         self.assertEqual(len(packed), INSTANCE_SIZE)
 
-        values = struct.unpack('<34f', packed)
+        values = struct.unpack('<37f', packed)
 
         self.assertEqual(values[:16], tuple(instance.model.values))
         self.assertEqual(values[16:19], (0.5, 0.25, 0.125))
-        self.assertEqual(values[31:], (0.5, 0.25, 0.125))
+        self.assertEqual(values[31:34], (0.5, 0.25, 0.125))
+        self.assertEqual(values[34:], (0.0, 1.0, 2.0))
 
 
 class TestBuildScene(unittest.TestCase):
@@ -558,7 +631,7 @@ class TestBuildScene(unittest.TestCase):
     def test_packing_every_instance(self) -> None:
         """Test that the instance buffer holds them all, in order."""
         scene = build_scene(cube_of())
-        packed = scene.pack_instances()
+        packed = b''.join(scene.pack_instances())
 
         self.assertEqual(len(packed), len(scene.instances) * INSTANCE_SIZE)
         self.assertTrue(packed.startswith(scene.instances[0].pack()))

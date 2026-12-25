@@ -9,6 +9,10 @@ from cubing_algs.constants import FACE_NUMBER
 from cubing_algs.display.gl.constants import AXES_COLORS
 from cubing_algs.display.gl.constants import CUBIE_BEVEL
 from cubing_algs.display.gl.constants import CUBIE_GAP
+from cubing_algs.display.gl.constants import FINE_SIZE
+from cubing_algs.display.gl.constants import ROUNDED_GAP
+from cubing_algs.display.gl.constants import ROUNDING
+from cubing_algs.display.gl.constants import ROUNDING_STEPS
 from cubing_algs.display.gl.constants import STICKER_LIFT
 from cubing_algs.display.gl.constants import STICKER_MARGIN
 from cubing_algs.display.gl.geometry import AXES_VERTEX_PACKING
@@ -28,6 +32,7 @@ from cubing_algs.display.gl.geometry import build_cubie_mesh
 from cubing_algs.display.gl.geometry import build_cubies
 from cubing_algs.display.gl.geometry import build_mesh
 from cubing_algs.display.gl.geometry import build_point
+from cubing_algs.display.gl.geometry import build_rounded_mesh
 from cubing_algs.display.gl.geometry import core_radius
 from cubing_algs.display.gl.geometry import corner_triangle
 from cubing_algs.display.gl.geometry import cubie_center
@@ -661,6 +666,94 @@ class TestCubeGeometry(unittest.TestCase):
                     len(geometry.mesh.vertices),
                     VERTEX_COUNT,
                 )
+
+
+class TestRoundedMesh(unittest.TestCase):
+    """Tests for the cubie with rounded edges."""
+
+    half = 0.4
+    steps = ROUNDING_STEPS
+
+    def setUp(self) -> None:
+        """Build the mesh every test reads."""
+        self.mesh = build_rounded_mesh(self.half, self.steps)
+
+    def test_is_watertight(self) -> None:
+        """
+        Test that every edge is shared by two triangles.
+
+        Compared exactly: the patches of two faces must meet on the very
+        same points, or a crack lets the background through.
+        """
+        edges: Counter[frozenset[tuple[float, ...]]] = Counter()
+
+        for corners in triangles(self.mesh):
+            for index in range(3):
+                edges[frozenset((
+                    tuple(corners[index].position),
+                    tuple(corners[(index + 1) % 3].position),
+                ))] += 1
+
+        self.assertEqual(set(edges.values()), {2})
+
+    def test_a_big_cube_has_coarser_pieces(self) -> None:
+        """Test that small pieces are spared the triangles nobody sees."""
+        fine, coarse = (
+            build_cube_geometry(size, rounded=True).mesh
+            for size in (FINE_SIZE - 1, FINE_SIZE)
+        )
+
+        self.assertLess(coarse.triangle_count, fine.triangle_count)
+
+    def test_faces_outward(self) -> None:
+        """Test that no triangle is culled by the camera."""
+        for first, second, third in triangles(self.mesh):
+            normal = (second.position - first.position).cross(
+                third.position - first.position,
+            )
+
+            self.assertGreater(normal.dot(first.position), 0.0)
+
+    def test_every_point_is_on_the_surface(self) -> None:
+        """Test that a point is an inner cube grown along its normal."""
+        inner = self.half * (1.0 - ROUNDING)
+
+        for position, normal, _ in self.mesh.vertices:
+            self.assertAlmostEqual(normal.length(), 1.0, PLACES)
+
+            center = position - normal.scaled(self.half * ROUNDING)
+
+            self.assertAlmostEqual(max(map(abs, center)), inner, PLACES)
+            self.assertLessEqual(
+                max(map(abs, position)), self.half + 10 ** -PLACES,
+            )
+
+    def test_two_faces_agree_on_the_normal_they_share(self) -> None:
+        """Test that no crease shows where two patches meet."""
+        normals: dict[tuple[float, ...], Vec3] = {}
+
+        for position, normal, _ in self.mesh.vertices:
+            met = normals.setdefault(tuple(position), normal)
+
+            self.assertAlmostEqual(met.dot(normal), 1.0, PLACES)
+
+    def test_a_rounded_geometry_leaves_thinner_grooves(self) -> None:
+        """Test that both geometries differ by the piece alone."""
+        rounded = build_cube_geometry(3, rounded=True)
+        plain = build_cube_geometry(3)
+
+        self.assertTrue(rounded.rounded)
+        self.assertEqual(rounded.half, cubie_half(3, ROUNDED_GAP))
+        self.assertGreater(rounded.half, plain.half)
+        self.assertEqual(rounded.cubies, plain.cubies)
+        self.assertEqual(rounded.rounding, rounded.half * ROUNDING)
+        self.assertEqual(plain.rounding, plain.half * CUBIE_BEVEL)
+
+
+class TestCoarseMesh(TestRoundedMesh):
+    """The same tests, on the pieces of a big cube."""
+
+    steps = 1
 
 
 class TestCubeGeometryReach(unittest.TestCase):

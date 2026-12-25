@@ -73,6 +73,7 @@ ext-modules = [
 [tool.setuptools.package-data]
 cubing_algs = [
     "cases/*/*.json",
+    "display/gl/glsl/*.glsl",
     "extensions/*.h",
     "extensions/*.pyi",
     "tests/fixtures/*.json",

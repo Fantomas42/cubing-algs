@@ -22,9 +22,11 @@ if TYPE_CHECKING:  # pragma: no cover
 # How the light falls lives beside the options, which name it without
 # loading the backend. Read from here as well, where it was first written
 # and where the backend and its consumers import it from.
+CLASSIC_LOOK = look.CLASSIC_LOOK
 CORE_COLOR = look.CORE_COLOR
 DEFAULT_LOOK = look.DEFAULT_LOOK
 RENDER_SAMPLES = look.RENDER_SAMPLES
+STUDIO_LOOK = look.STUDIO_LOOK
 Look = look.Look
 blended = look.blended
 lerp = look.lerp
@@ -196,6 +198,25 @@ CUBIE_BEVEL = 0.12
 # Inset of a sticker from the border of the beveled face it sits on.
 STICKER_MARGIN = 0.08
 
+# The same pieces, their edges rounded rather than cut: a tighter gap,
+# and the radius of the rounding. A radius wide enough to catch the light
+# on its own is what makes a piece read as molded.
+ROUNDED_GAP = 0.015
+ROUNDING = 0.17
+
+# How many times the arc between a face and the edge it rounds into is
+# cut. Its normals are interpolated, so this only decides how smooth the
+# silhouette is: at two, a chord misses its circle by a third of a pixel
+# on an image of a thousand. A third step costs a 7x7 a quarter more GPU
+# time, each of its thin triangles being shaded wherever it shows.
+ROUNDING_STEPS = 2
+
+# From this size on, a single one: the arcs of a 6x6 are half the size of
+# the ones of a 3x3, and a chord misses them by half a pixel on that same
+# image. Triangles narrower than that cost a turning 7x7 a third of its
+# GPU time.
+FINE_SIZE = 6
+
 # How far a sticker floats above the plastic: enough to win the depth
 # test at any distance, too little to show on the silhouette.
 STICKER_LIFT = 0.01
@@ -214,17 +235,6 @@ CORE_BULGE = 1.3
 # seen through a hole or a groove.
 CORE_RINGS = 16
 CORE_SEGMENTS = 32
-
-# Gain of the two-tone gradient the fake environment of a metal core is
-# read off, top and bottom, as a share of the core's own color. A metal
-# with no texture and no cubemap still has to reflect *something*, and a
-# flat color reflected back is indistinguishable from no reflection at
-# all - the gradient is the cheapest thing that still tells the ball it
-# is curved. Built off ``core_color`` itself, low and high, rather than
-# as a color of their own: a consumer changing the core never has to
-# touch a second constant to keep the reflection matching it.
-CORE_ENV_LOW_GAIN = 0.12
-CORE_ENV_HIGH_GAIN = 2.2
 
 
 def output(text: str = '') -> None:
@@ -320,6 +330,13 @@ WINDOW_TITLE = 'cubing-algs'
 
 # Default width and height of the interactive window, in pixels.
 VIEWER_SIZE = (720, 720)
+
+# The most samples of a pixel a window lit by the studio is drawn with.
+# Its light is stored on sixteen bits a channel, and resolving eight
+# samples of it takes half of a frame on an integrated GPU; the staircase
+# four leave does not show on what moves. An image takes all the samples
+# its look asks for.
+WINDOW_SAMPLES = 4
 
 # Color the window is cleared with. Opaque, unlike an offscreen render:
 # a window has no alpha channel to hand back. A cold slate, and the one

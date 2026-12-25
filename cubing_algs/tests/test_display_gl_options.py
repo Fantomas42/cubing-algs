@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from cubing_algs.cli import main
-from cubing_algs.display.gl.constants import DEFAULT_LOOK
+from cubing_algs.display.gl.constants import CLASSIC_LOOK
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
@@ -358,8 +358,15 @@ class TestViewerOptions(unittest.TestCase):
 
         self.assertEqual(
             viewer.presentation,
-            Presentation(palette='neon', mode='oll', rotation='y90'),
+            Presentation(
+                palette='neon',
+                mode='oll',
+                rotation='y90',
+                look=viewer.presentation.look,
+                material=MATERIALS['stickers'],
+            ),
         )
+        self.assertIs(viewer.look, CLASSIC_LOOK)
         self.assertEqual(viewer.playback, Playback(duration=0.5))
         self.assertEqual(viewer.animation.presentation.palette, 'neon')
 
@@ -370,7 +377,7 @@ class TestViewerOptions(unittest.TestCase):
         self.assertIs(Viewer(VCube(), look=look).look, look)
         self.assertIs(Viewer(VCube(), lighting=look).look, look)
         self.assertIs(
-            Viewer(VCube(), look=look, lighting='classic').look, DEFAULT_LOOK,
+            Viewer(VCube(), look=look, lighting='classic').look, CLASSIC_LOOK,
         )
 
     def test_an_unknown_value_is_refused(self) -> None:

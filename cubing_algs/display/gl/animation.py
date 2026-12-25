@@ -28,7 +28,7 @@ from collections import deque
 from collections.abc import Iterable
 from collections.abc import Iterator
 from dataclasses import dataclass
-from dataclasses import replace
+from operator import is_
 from typing import TYPE_CHECKING
 
 from cubing_algs.constants import INNER_MOVES
@@ -43,10 +43,11 @@ from cubing_algs.display.gl.constants import QUARTER_TURN
 from cubing_algs.display.gl.constants import clamp
 from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import Cubie
-from cubing_algs.display.gl.geometry import build_cube_geometry
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Presentation
+from cubing_algs.display.gl.scene import CubieInstance
 from cubing_algs.display.gl.scene import Scene
+from cubing_algs.display.gl.scene import Turning
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.scene import resolve_display
 from cubing_algs.display.gl.transforms import Mat4
@@ -98,7 +99,7 @@ class Turn:
             True when the cubie belongs to a layer the move turns.
 
         """
-        return (cubie.x, cubie.y, cubie.z)[self.axis] in self.coordinates
+        return cubie[self.axis] in self.coordinates
 
     def duration(self, base: float) -> float:
         """
@@ -224,12 +225,32 @@ def turned_scene(scene: Scene, turn: Turn, progress: float) -> Scene:
 
     """
     rotation = turn.matrix(progress)
+    axis, layers = turn.axis, turn.coordinates
 
-    return scene.mapped(
-        lambda instance: replace(instance, model=rotation @ instance.model)
-        if turn.carries(instance.cubie)
-        else instance,
+    # Written out rather than through mapped() and replace(), which cost
+    # more than the products: a 7x7 has two hundred and eighteen pieces,
+    # forty-nine of them turning, on every frame.
+    placed = tuple([
+        CubieInstance(
+            instance.cubie, rotation @ instance.model, instance.colors,
+        )
+        if instance.cubie[axis] in layers
+        else instance
+        for instance in scene.instances
+    ])
+
+    if all(map(is_, placed, scene.instances)):
+        return scene
+
+    # Whole layers turning together hide one another as at rest
+    turning = None if len(layers) == scene.size else Turning(
+        axis=axis,
+        low=min(layers),
+        high=max(layers),
+        angle=turn.angle * progress,
     )
+
+    return Scene(scene.geometry, placed, scene.plastic, turning)
 
 
 class Animation:
@@ -297,7 +318,7 @@ class Animation:
         self.duration = duration
         self.minimum = MINIMUM_MOVE_DURATION
         self.pause = PAUSE_DURATION
-        self.geometry: CubeGeometry = build_cube_geometry(self.cube.size)
+        self.geometry: CubeGeometry = presentation.geometry(self.cube.size)
 
         self.pending: deque[tuple[Move, float | None]] = deque()
         self.clock = 0.0
@@ -323,7 +344,7 @@ class Animation:
         """
         return build_scene(
             self.cube,
-            self.presentation.palette,
+            self.presentation.colors,
             self.geometry,
             mask=self.mask,
         )

@@ -42,10 +42,10 @@ from cubing_algs.display.gl.geometry import CUBE_EXTENT
 from cubing_algs.display.gl.geometry import FACE_BASES
 from cubing_algs.display.gl.geometry import build_cube_geometry
 from cubing_algs.display.gl.geometry import core_radius
+from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import AxesRenderer
-from cubing_algs.display.gl.renderer import OffscreenTarget
 from cubing_algs.display.gl.renderer import Renderer
 from cubing_algs.display.gl.renderer import render_frames
 from cubing_algs.display.gl.renderer import render_scene
@@ -59,6 +59,8 @@ from cubing_algs.display.gl.transforms import ROTATION_AXES
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.image import ImageDisplay
+from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import MATERIALS
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -114,12 +116,16 @@ FLAT_LOOK = Look(
 
 # The picture most renders of this module are made through: that flat
 # look, at the size the pixel probes are written for.
-FLAT = Presentation(image_size=IMAGE_SIZE, look=FLAT_LOOK)
+FLAT = Presentation(
+    image_size=IMAGE_SIZE, look=FLAT_LOOK, material=MATERIALS['stickers'],
+)
 
 # Smaller pictures, for the tests comparing whole images rather than
 # reading a pixel of them, and the pace their animations run at.
 SMALL = Presentation(image_size=64)
-TINY = Presentation(image_size=32, look=FLAT_LOOK)
+TINY = Presentation(
+    image_size=32, look=FLAT_LOOK, material=MATERIALS['stickers'],
+)
 QUICK = Playback(frame_rate=10.0, duration=0.2)
 
 
@@ -431,7 +437,7 @@ class TestRenderScene(unittest.TestCase):
 
         self.assertEqual(
             renderer.instance_buffer.size,
-            len(build_scene(VCube()).pack_instances()),
+            len(b''.join(build_scene(VCube()).pack_instances())),
         )
 
         renderer.release()
@@ -809,6 +815,7 @@ class TestOrientedRender(unittest.TestCase):
             target.use()
             renderer.draw(
                 scene, OrbitCamera.from_rotation(), FLAT_LOOK, orientation,
+                FLAT.material,
             )
 
             return target.read()
@@ -1146,12 +1153,21 @@ class TestLook(unittest.TestCase):
     def test_the_default_look_is_the_one_a_render_gets(self) -> None:
         """Test that a render left alone is shaded by the default look."""
         self.assertEqual(
-            self.render(DEFAULT_LOOK),
-            render_scene(
-                build_scene(VCube()),
-                OrbitCamera.from_rotation(),
-                Presentation(image_size=IMAGE_SIZE),
-                context=self.context,
+            *(
+                render_scene(
+                    build_scene(VCube()),
+                    OrbitCamera.from_rotation(),
+                    presentation,
+                    context=self.context,
+                )
+                for presentation in (
+                    Presentation(image_size=IMAGE_SIZE),
+                    Presentation(
+                        image_size=IMAGE_SIZE,
+                        look=DEFAULT_LOOK,
+                        material=DEFAULT_MATERIAL,
+                    ),
+                )
             ),
         )
 
@@ -1192,7 +1208,9 @@ class TestRender(unittest.TestCase):
 
     def test_frames_on_the_radius_of_the_cube(self) -> None:
         """Test that a render frames the sphere the cube fills."""
-        scene = build_scene(VCube(size=4))
+        scene = build_scene(
+            VCube(size=4), SMALL.colors, SMALL.geometry(4),
+        )
 
         self.assertEqual(
             render(VCube(size=4), SMALL),
@@ -1747,7 +1765,7 @@ class TestAnimate(unittest.TestCase):
         ):
             written = animate(
                 VCube(), "R U'", Path(directory) / 'out.gif',
-                Presentation(image_size=32, look=FLAT_LOOK), QUICK,
+                TINY, QUICK,
             )
 
             landed = VCube()
@@ -1755,7 +1773,7 @@ class TestAnimate(unittest.TestCase):
 
             self.assertEqual(
                 written[-1].read_bytes(),
-                render(landed, Presentation(image_size=32, look=FLAT_LOOK)),
+                render(landed, TINY),
             )
 
 
@@ -1802,7 +1820,7 @@ class TestSizeFraming(unittest.TestCase):
             render_scene(
                 scene,
                 OrbitCamera.from_rotation('', 0.0, scene.geometry.radius),
-                Presentation(image_size=FRAMING_SIZE, look=FLAT_LOOK),
+                replace(FLAT, image_size=FRAMING_SIZE),
                 context=cls.context,
             ),
             FRAMING_SIZE,

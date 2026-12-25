@@ -672,14 +672,14 @@ class Mat4:
         """
         Multiply two matrices, the other one applying first.
 
-        Column after column, each of the four written out: this is the
-        hottest arithmetic of the pure layer - one product per turning
-        piece per frame, plus the camera - and the indexed form it
-        replaces spent more time computing where a coefficient lived
-        than multiplying it. Measured four times faster, the four terms
-        of a coefficient being summed in the order they are written
-        rather than through ``sum()``, which starts from a zero and
-        lands a last bit away.
+        The rows of the left one are cut out once, and the columns of
+        the other one read four by four: this is the hottest arithmetic
+        of the pure layer - one product per turning piece per frame,
+        plus the camera - and an indexed form spends more time computing
+        where a coefficient lives than multiplying it. The four terms of
+        a coefficient are summed in the order they are written rather
+        than through ``sum()``, which starts from a zero and lands a
+        last bit away.
 
         Args:
             other: The transformation applied before this one.
@@ -688,21 +688,17 @@ class Mat4:
             The matrix of the combined transformation.
 
         """
-        left, right = self.values, other.values
-        values: list[float] = []
+        left = self.values
+        rows = list(zip(
+            left[:4], left[4:8], left[8:12], left[12:], strict=True,
+        ))
+        terms = iter(other.values)
 
-        for column in range(0, MATRIX_LENGTH, 4):
-            first, second, third, fourth = right[column:column + 4]
-
-            values += [
-                left[row] * first
-                + left[row + 4] * second
-                + left[row + 8] * third
-                + left[row + 12] * fourth
-                for row in range(4)
-            ]
-
-        return Mat4(tuple(values))
+        return Mat4(tuple([
+            a * x + b * y + c * z + d * w
+            for x, y, z, w in zip(terms, terms, terms, terms, strict=True)
+            for a, b, c, d in rows
+        ]))
 
     def transform_direction(self, direction: Vec3) -> Vec3:
         """

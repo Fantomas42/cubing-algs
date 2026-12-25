@@ -27,10 +27,12 @@ from cubing_algs.display.gl.constants import GL_VERSION_REQUIRED
 from cubing_algs.display.gl.constants import GLFW_MISSING
 from cubing_algs.display.gl.constants import IDLE_INTERVAL
 from cubing_algs.display.gl.constants import MONITOR_INTERVAL
+from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import TRANSPARENCY_REFUSED
 from cubing_algs.display.gl.constants import VIEWER_BACKGROUND
 from cubing_algs.display.gl.constants import VIEWER_HELP
 from cubing_algs.display.gl.constants import VIEWER_TRANSPARENT
+from cubing_algs.display.gl.constants import WINDOW_SAMPLES
 from cubing_algs.display.gl.constants import WINDOW_TITLE
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.context import GLContextError
@@ -1555,6 +1557,32 @@ class TestHostTransparent(HiddenHostTestCase):
         """Test that a plain window is antialiased by the window itself."""
         self.assertEqual(self.host.samples, self.viewer.look.samples)
         self.assertFalse(self.host.offscreen)
+
+    def test_a_studio_asks_the_window_for_no_samples(self) -> None:
+        """Test that a studio is antialiased before it gets there."""
+        self.viewer.look = STUDIO_LOOK
+
+        self.assertEqual(self.host.samples, 0)
+
+        self.host.transparent = True
+
+        self.assertFalse(self.host.offscreen)
+
+    def test_a_studio_without_antialiasing_has_no_samples(self) -> None:
+        """Test that msaa off reaches the passes of the studio."""
+        self.viewer.look = STUDIO_LOOK
+
+        for msaa in (True, False):
+            self.host.msaa = msaa
+            self.host.open()
+
+            with self.subTest(msaa=msaa):
+                self.assertEqual(
+                    self.viewer.profile().samples,
+                    WINDOW_SAMPLES if msaa else 0,
+                )
+
+            self.host.close()
 
     def test_no_antialiasing_asks_for_none_anywhere(self) -> None:
         """Test that msaa off gives the offscreen detour up as well."""

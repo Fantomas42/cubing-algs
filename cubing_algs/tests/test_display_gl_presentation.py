@@ -7,18 +7,23 @@ from typing import TYPE_CHECKING
 from cubing_algs.display import gl
 from cubing_algs.display.gl.constants import ANIMATION_LOOP
 from cubing_algs.display.gl.constants import BOUNDING_RADIUS
+from cubing_algs.display.gl.constants import CLASSIC_LOOK
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import HOLD_END
 from cubing_algs.display.gl.constants import HOLD_START
 from cubing_algs.display.gl.constants import MOVE_DURATION
 from cubing_algs.display.gl.constants import RENDER_SIZE
+from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.transforms import IDENTITY
+from cubing_algs.display.options import MATERIALS
+from cubing_algs.display.options import STUDIO_PALETTE
+from cubing_algs.display.palettes import PALETTES
 
 if TYPE_CHECKING:
     from cubing_algs.display.options import AnimationOptions
@@ -92,7 +97,12 @@ class TestFromOptions(unittest.TestCase):
 
         self.assertEqual(
             Presentation.from_options(options),
-            Presentation(mode='oll', image_size=64, look=look),
+            Presentation(
+                mode='oll',
+                image_size=64,
+                look=look,
+                material=MATERIALS['stickers'],
+            ),
         )
         self.assertEqual(
             Playback.from_options(options),
@@ -119,6 +129,31 @@ class TestPresentationSize(unittest.TestCase):
             DEFAULT_PRESENTATION.size,
             (RENDER_SIZE, RENDER_SIZE),
         )
+
+
+class TestPresentationPieces(unittest.TestCase):
+    """Tests for what a lighting and a material settle together."""
+
+    def test_the_studio_brings_its_palette(self) -> None:
+        """Test that only a palette left out is chosen by the light."""
+        classic = Presentation(look=CLASSIC_LOOK)
+
+        self.assertEqual(Presentation().colors, STUDIO_PALETTE)
+        self.assertEqual(Presentation(palette='neon').colors, 'neon')
+        self.assertEqual(classic.colors, '')
+        self.assertIn(STUDIO_PALETTE, PALETTES)
+
+    def test_only_classic_stickers_keep_the_chamfer(self) -> None:
+        """Test that every other pair is drawn with rounded pieces."""
+        for look in (CLASSIC_LOOK, STUDIO_LOOK):
+            for material in MATERIALS.values():
+                presentation = Presentation(look=look, material=material)
+
+                with self.subTest(look=look.shading, material=material.name):
+                    self.assertEqual(
+                        presentation.geometry(3).rounded,
+                        look.is_studio or not material.printed,
+                    )
 
 
 class TestPresentationCamera(unittest.TestCase):

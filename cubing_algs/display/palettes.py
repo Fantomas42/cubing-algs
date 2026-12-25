@@ -262,6 +262,22 @@ PALETTES: dict[str, PaletteConfig] = {
             },
         ),
     },
+    'studio': {
+        'faces': (
+            '#F4F5F4',
+            '#D8101F',
+            '#00A651',
+            '#FFD400',
+            '#FF6A00',
+            {
+                'background': '#0B4FD0',
+                'font': '#FFFFFF',
+                'font_masked': '#5C93FF',
+                'font_adjacent': '#5C93FF',
+            },
+        ),
+        'cube_color': '#1D1D1D',
+    },
     'rgb': {
         'faces': (
             '#FFFFFF',

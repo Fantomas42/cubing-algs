@@ -24,7 +24,9 @@ from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import EXPLODE_SPREAD
 from cubing_algs.display.gl.constants import SCREENSHOT_NAME
+from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import VIEWER_BACKGROUND
+from cubing_algs.display.gl.constants import WINDOW_SAMPLES
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
@@ -41,6 +43,7 @@ from cubing_algs.display.gl.transforms import OrientationTracker
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.gl.viewer import CUBE_DRAW_CALLS
+from cubing_algs.display.gl.viewer import STUDIO_DRAW_CALLS
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.gl.viewer import key_notation
@@ -1173,7 +1176,9 @@ class TestViewerDrawing(AttachedViewerTestCase):
             self.viewer.show_axes = True
             self.viewer.draw()
 
-        drawn.assert_called_once_with(self.viewer.camera, IDENTITY)
+        drawn.assert_called_once_with(
+            self.viewer.camera, IDENTITY, lit=False,
+        )
 
     def test_screenshot_holds_the_axes(self) -> None:
         """Test that a capture shows the axes the viewer shows."""
@@ -1186,7 +1191,9 @@ class TestViewerDrawing(AttachedViewerTestCase):
         ):
             self.viewer.screenshot(Path(folder) / 'axes.png')
 
-        drawn.assert_called_once_with(self.viewer.camera, IDENTITY)
+        drawn.assert_called_once_with(
+            self.viewer.camera, IDENTITY, lit=False,
+        )
 
 
 class TestViewerDrawnThroughEffects(AttachedViewerTestCase):
@@ -1203,7 +1210,9 @@ class TestViewerDrawnThroughEffects(AttachedViewerTestCase):
         with mock.patch.object(Renderer, 'draw') as drawn:
             self.viewer.draw(scene=scene, look=look, camera=camera)
 
-        drawn.assert_called_once_with(scene, camera, look, IDENTITY)
+        drawn.assert_called_once_with(
+            scene, camera, look, IDENTITY, self.viewer.presentation.material,
+        )
 
     def test_a_frame_of_its_own_leaves_the_viewer_alone(self) -> None:
         """
@@ -1241,7 +1250,11 @@ class TestViewerDrawnThroughEffects(AttachedViewerTestCase):
             self.viewer.draw(look=look)
 
         drawn.assert_called_once_with(
-            self.viewer.scene, self.viewer.camera, look, IDENTITY,
+            self.viewer.scene,
+            self.viewer.camera,
+            look,
+            IDENTITY,
+            self.viewer.presentation.material,
         )
 
     def test_the_axes_follow_the_camera_they_are_drawn_with(self) -> None:
@@ -1254,7 +1267,7 @@ class TestViewerDrawnThroughEffects(AttachedViewerTestCase):
         with mock.patch.object(AxesRenderer, 'draw') as drawn:
             self.viewer.draw(camera=camera)
 
-        drawn.assert_called_once_with(camera, IDENTITY)
+        drawn.assert_called_once_with(camera, IDENTITY, lit=False)
 
 
 class TestViewerHeldFromOutside(AttachedViewerTestCase):
@@ -1277,6 +1290,7 @@ class TestViewerHeldFromOutside(AttachedViewerTestCase):
             self.viewer.camera,
             self.viewer.look,
             tracker.orientation,
+            self.viewer.presentation.material,
         )
 
     def test_screenshot_holds_the_external_orientation(self) -> None:
@@ -1391,6 +1405,19 @@ class TestViewerMonitoring(AttachedViewerTestCase):
         self.assertEqual(
             self.viewer.profile().draw_calls, CUBE_DRAW_CALLS + 1,
         )
+
+    def test_a_studio_is_counted_as_it_is_drawn(self) -> None:
+        """Test that its passes and its samples reach the report."""
+        self.viewer.look = STUDIO_LOOK
+        self.attach()
+        self.viewer.draw()
+
+        profile = self.viewer.profile()
+
+        self.assertEqual(
+            profile.draw_calls, CUBE_DRAW_CALLS + STUDIO_DRAW_CALLS,
+        )
+        self.assertEqual(profile.samples, WINDOW_SAMPLES)
 
     def test_a_profile_needs_a_stage(self) -> None:
         """Test that nothing is profiled before a host attaches one."""

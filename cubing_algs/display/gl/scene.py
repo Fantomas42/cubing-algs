@@ -18,10 +18,12 @@ nobody may see being dropped from the scene rather than painted over.
 import struct
 from collections.abc import Callable
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
 from functools import lru_cache
+from operator import is_
 from typing import TYPE_CHECKING
 from typing import NamedTuple
 
@@ -32,6 +34,7 @@ from cubing_algs.display.gl.geometry import CubeGeometry
 from cubing_algs.display.gl.geometry import Cubie
 from cubing_algs.display.gl.geometry import FaceBasis
 from cubing_algs.display.gl.geometry import build_cube_geometry
+from cubing_algs.display.gl.transforms import ORIGIN
 from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.image import ImageDisplay
@@ -60,23 +63,36 @@ PLASTIC_KEY = 'cube_color'
 MASK_HIDDEN = '3'
 
 # Layout of an instance in the buffer, as moderngl reads it: model
-# matrix, then the six colors as two mat3, three colors per matrix.
-# GLSL 3.30 forbids an array of vertex inputs; a matrix is the portable
-# way to hand several vectors over in one attribute.
-INSTANCE_FORMAT = '16f 9f 9f/i'
-INSTANCE_ATTRIBUTES = ('in_model', 'in_colors_low', 'in_colors_high')
-INSTANCE_PACKING = f'<{ SIDE_NUMBER * 3 }f'
+# matrix, then the six colors as two mat3, three colors per matrix, then
+# the place of the piece on the grid. GLSL 3.30 forbids an array of
+# vertex inputs; a matrix is the portable way to hand several vectors
+# over in one attribute.
+INSTANCE_FORMAT = '16f 9f 9f 3f/i'
+INSTANCE_ATTRIBUTES = (
+    'in_model', 'in_colors_low', 'in_colors_high', 'in_cell',
+)
+INSTANCE_PACKING = f'<{ SIDE_NUMBER * 3 + 3 }f'
 
-# Size of one instance in the buffer: a model matrix and the colors.
-INSTANCE_SIZE = struct.calcsize('<16f') + struct.calcsize(INSTANCE_PACKING)
+# The same buffer, as read by the program of the chamfered cube, which
+# has no use for the place of a piece.
+PLACELESS_FORMAT = '16f 9f 9f 12x/i'
+PLACELESS_ATTRIBUTES = INSTANCE_ATTRIBUTES[:-1]
+
+# The same buffer again, for what asks where a piece stands and no more.
+MODEL_FORMAT = '16f 84x/i'
+MODEL_ATTRIBUTES = INSTANCE_ATTRIBUTES[:1]
+
+# Size of one instance in the buffer.
+MODEL_SIZE = struct.calcsize('<16f')
+INSTANCE_SIZE = MODEL_SIZE + struct.calcsize(INSTANCE_PACKING)
 
 CHANNEL_MAXIMUM = 255.0
 
-# How many color combinations keep their packed bytes. A cube of any
-# size holds a couple of dozen of them, and a session changing palette,
-# mask or mode brings a couple of dozen more: this is a memo of what a
-# frame is packing right now, not a store of everything ever drawn.
-COLOR_PACKING_CACHE = 512
+# How many pieces keep their colors and their place packed. A 7x7 shows
+# 218 of them, and playing a move changes the colors of a layer or two:
+# this is a memo of what a frame is packing right now, not a store of
+# everything ever drawn.
+PIECE_PACKING_CACHE = 2048
 
 
 class FaceLayout(NamedTuple):
@@ -372,31 +388,49 @@ def cubie_colors(
     )
 
 
-@lru_cache(maxsize=COLOR_PACKING_CACHE)
-def pack_colors(colors: tuple[Color, ...]) -> bytes:
+@lru_cache(maxsize=PIECE_PACKING_CACHE)
+def pack_piece(colors: tuple[Color, ...], x: int, y: int, z: int) -> bytes:
     """
-    Serialize the six colors of a cubie, once per combination.
+    Serialize the six colors of a cubie and its place, once for each.
 
     A turning layer hands over a new instance on every frame, of the
     same piece, hence of the same colors: what moves is the model
     matrix, and packing eighteen floats behind it again was half of
     what an animated frame spent on the processor. Keyed by the colors
     themselves rather than by the instance carrying them, so nothing
-    can go stale - two instances of the same colors are one entry, and
-    a cube holds a couple of dozen of them whatever its size.
+    can go stale.
 
     Args:
         colors: The six colors of a cubie, in the order of
             ``FACE_ORDER``.
+        x: Index of the cubie on the grid along the X axis.
+        y: Index of the cubie along the Y axis.
+        z: Index of the cubie along the Z axis.
 
     Returns:
-        The colors, laid out as ``INSTANCE_PACKING`` describes them.
+        The colors and the place, laid out as ``INSTANCE_PACKING``
+        describes them.
 
     """
     return struct.pack(
         INSTANCE_PACKING,
-        *(channel for color in colors for channel in color),
+        *(channel for color in colors for channel in color), x, y, z,
     )
+
+
+class Turning(NamedTuple):
+    """
+    The layers of a scene caught in the middle of a turn.
+
+    What the model matrices of the pieces already say, said once for the
+    whole cube: a shader telling what a piece is hidden by knows nothing
+    of the other instances.
+    """
+
+    axis: int
+    low: int
+    high: int
+    angle: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -415,7 +449,11 @@ class CubieInstance:
             The instance, laid out as ``INSTANCE_FORMAT`` describes it.
 
         """
-        return self.model.pack() + pack_colors(self.colors)
+        cubie = self.cubie
+
+        return self.model.pack() + pack_piece(
+            self.colors, cubie.x, cubie.y, cubie.z,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -431,6 +469,7 @@ class Scene:
     geometry: CubeGeometry
     instances: tuple[CubieInstance, ...]
     plastic: Color
+    turning: Turning | None = None
 
     # The very same cube with no piece in it, built once and handed
     # back as itself afterwards. A renderer skips the upload of a scene
@@ -482,10 +521,7 @@ class Scene:
         """
         placed = tuple(place(instance) for instance in self.instances)
 
-        if all(
-                moved is instance
-                for moved, instance in zip(placed, self.instances, strict=True)
-        ):
+        if all(map(is_, placed, self.instances)):
             return self
 
         return replace(self, instances=placed)
@@ -551,15 +587,85 @@ class Scene:
             ),
         )
 
-    def pack_instances(self) -> bytes:
+    @property
+    def apart(self) -> float:
+        """
+        Tell how far the pieces stand from where they belong.
+
+        Read off a single piece, along the ray leaving the center of the
+        cube: whatever opens a cube up throws all of them, and a turn
+        keeps them at the same distance.
+
+        Returns:
+            The gap, as a share of the distance from the center to the
+            piece, one at most and with no piece at all.
+
+        """
+        if not self.instances:
+            return 1.0
+
+        first = self.instances[0]
+        home = first.cubie.center.length()
+        stands = first.model.transform_point(ORIGIN).length()
+
+        return min(abs(stands / home - 1.0), 1.0) if home else 0.0
+
+    def occupancy(self) -> bytes:
+        """
+        Tell which places of the grid hold a piece, when some do not.
+
+        Returns:
+            A byte per place, X varying fastest and Z slowest, null where
+            nothing stands. Empty when every visible place is taken.
+
+        """
+        if len(self.instances) == len(self.geometry.cubies):
+            return b''
+
+        size = self.size
+        places = bytearray(size ** 3)
+
+        for instance in self.instances:
+            cubie = instance.cubie
+            places[cubie.x + size * (cubie.y + size * cubie.z)] = 255
+
+        return bytes(places)
+
+    def pack_instances(
+            self,
+            previous: 'Scene | None' = None,
+            packed: Sequence[bytes] = (),
+    ) -> list[bytes]:
         """
         Serialize every instance for an instance buffer.
 
+        A turn moves one layer and hands every other piece back as it
+        was, so what was serialized for the scene before is taken again
+        for the pieces that are the very same objects: on a 7x7, three
+        out of four. A piece that moved keeps the end of it, where its
+        colors and its place are.
+
+        Args:
+            previous: The scene serialized before this one, if any.
+            packed: What came out for it.
+
         Returns:
-            The instances, one after the other.
+            The bytes of each instance, in order.
 
         """
-        return b''.join(instance.pack() for instance in self.instances)
+        if previous is None or len(previous.instances) != len(self.instances):
+            return [instance.pack() for instance in self.instances]
+
+        return [
+            kept if instance is known
+            else instance.model.pack() + kept[MODEL_SIZE:]
+            if instance.colors is known.colors
+            and instance.cubie is known.cubie
+            else instance.pack()
+            for instance, known, kept in zip(
+                self.instances, previous.instances, packed, strict=True,
+            )
+        ]
 
 
 def resolve_display(

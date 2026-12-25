@@ -28,7 +28,8 @@ from typing import TypedDict
 
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.annotations import CubeOrientation
-from cubing_algs.display.look import DEFAULT_LOOK
+from cubing_algs.display.look import CLASSIC_LOOK
+from cubing_algs.display.look import STUDIO_LOOK
 from cubing_algs.display.look import Look
 from cubing_algs.display.numeric import is_finite_number
 from cubing_algs.display.rotation import rotation_argument
@@ -37,9 +38,22 @@ from cubing_algs.exceptions import UnknownOptionError
 
 @dataclass(frozen=True, slots=True)
 class Material:
-    """What the pieces of a cube are made of."""
+    """
+    What the pieces of a cube are made of.
+
+    ``printed`` puts the colors on stickers, over a dark plastic body;
+    the pieces are otherwise molded in their colors. The other terms say
+    how the colored part takes the light of a studio, from 0 to 1: how
+    ``roughness`` blurs what it reflects, how much ``metalness`` gives
+    the reflections its color, and how strong ``coat``, the varnish, is.
+    The classic lighting reads ``printed`` alone.
+    """
 
     name: str
+    printed: bool = False
+    roughness: float = 0.34
+    metalness: float = 0.0
+    coat: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,8 +92,14 @@ class Feel:
 
 
 # The values every option names. The default comes first.
-LIGHTINGS: dict[str, Look] = {'classic': DEFAULT_LOOK}
-MATERIALS: dict[str, Material] = {'stickers': Material('stickers')}
+LIGHTINGS: dict[str, Look] = {
+    'studio': STUDIO_LOOK,
+    'classic': CLASSIC_LOOK,
+}
+MATERIALS: dict[str, Material] = {
+    'stickerless': Material('stickerless'),
+    'stickers': Material('stickers', printed=True, roughness=0.22),
+}
 SHAPES: dict[str, Shape] = {'cube': Shape('cube')}
 SCENERIES: dict[str, Scenery] = {'none': Scenery('none')}
 DRAWINGS: dict[str, Drawing] = {'photo': Drawing('photo')}
@@ -89,7 +109,7 @@ FEELS: dict[str, Feel] = {'smooth': Feel('smooth')}
 CAMERAS: dict[str, str] = {'fixed': 'fixed'}
 
 # What is drawn when nothing is asked for.
-DEFAULT_MATERIAL = MATERIALS['stickers']
+DEFAULT_MATERIAL = MATERIALS['stickerless']
 DEFAULT_SHAPE = SHAPES['cube']
 DEFAULT_SCENERY = SCENERIES['none']
 DEFAULT_DRAWING = DRAWINGS['photo']
@@ -97,6 +117,11 @@ DEFAULT_OVERLAY = OVERLAYS['none']
 DEFAULT_QUALITY = QUALITIES['realtime']
 DEFAULT_FEEL = FEELS['smooth']
 DEFAULT_CAMERA = CAMERAS['fixed']
+
+# The palette of a cube lit by the studio when none is asked for. Its
+# colors leave the light some room, where the ones of ``default`` are
+# saturated already. Writing ``default`` here gives them back.
+STUDIO_PALETTE = 'studio'
 
 
 class CubeOptions(TypedDict, total=False):
@@ -112,11 +137,14 @@ class CubeOptions(TypedDict, total=False):
       wins over the mask of the mode.
     - ``orientation``: the top and front faces the cube is turned to
       before anything else, ``DF`` for instance.
-    - ``palette``: name of the colors of the stickers. An unknown one is
-      drawn in the ``default`` palette.
+    - ``palette``: name of the colors of the stickers. Left out, it is
+      ``studio`` under the ``studio`` lighting and ``default`` under the
+      ``classic`` one; a palette asked for is always the one drawn. An
+      unknown one is drawn in the ``default`` palette.
     - ``material``: what the pieces are made of, a name of ``MATERIALS``
-      or a ``Material``. ``stickers`` is black plastic wearing colored
-      stickers.
+      or a ``Material``. ``stickerless``, the default, is plastic molded
+      in the colors; ``stickers`` is black plastic wearing colored
+      stickers. Both cost the same, and work under either lighting.
     - ``shape``: the form of the pieces, a name of ``SHAPES`` or a
       ``Shape``. ``cube`` is the plain one.
     """
@@ -141,8 +169,11 @@ class PictureOptions(CubeOptions, total=False):
       cube, 10 by default. The cube is framed the same: what changes is
       the perspective.
     - ``lighting``: how the light falls, a name of ``LIGHTINGS`` or a
-      ``Look``. ``classic`` is one lamp, and colors close to the ones of
-      the palette.
+      ``Look``. ``studio``, the default, surrounds the cube with
+      softboxes its plastic reflects, and shades the pieces by one
+      another. ``classic`` is one lamp, and colors close to the ones of
+      the palette; with ``material='stickers'`` it is the rendering
+      that was the only one before ``studio``.
     - ``scenery``: what surrounds the cube, a name of ``SCENERIES`` or a
       ``Scenery``. ``none`` leaves the background transparent.
     - ``drawing``: the graphic style of the image, a name of

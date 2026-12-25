@@ -865,7 +865,7 @@ algo = parse_moves("R U R'")
 svg = algo.image(size=2)  # Render on a 2x2x2
 ```
 
-**Available palettes:** `default`, `rgb`, `vibrant`, `neon`, `metal`, `pastel`, `retro`, `minecraft`, `colorblind`, `dracula`, `alucard`, `solarized-dark`, `solarized-light`, `halloween`, `galaxy`, `vampire`, `ghoul`, `goblin`, `void`, `cyberpunk`, `synthwave`, `matrix`, `sunset`, `ocean`, `forest`, `fire`, `ice`, `white`, `black`, `red`, `green`, `blue`
+**Available palettes:** `default`, `rgb`, `vibrant`, `neon`, `metal`, `pastel`, `retro`, `minecraft`, `colorblind`, `dracula`, `alucard`, `solarized-dark`, `solarized-light`, `halloween`, `galaxy`, `vampire`, `ghoul`, `goblin`, `void`, `cyberpunk`, `synthwave`, `matrix`, `sunset`, `ocean`, `forest`, `fire`, `ice`, `white`, `black`, `red`, `green`, `blue`, `studio`
 
 ### Saving to File
 
@@ -933,6 +933,16 @@ an option too:
 ```python
 algo.animate('slow.gif', move_duration=0.6, frame_rate=50, loop=1)
 cube.view(move_duration=0.15, window_size=(800, 600))
+```
+
+The cube is lit in a studio, in stickerless plastic, with a palette of its own
+unless one is named. The former rendering, a single lamp on black plastic with
+stickers, is still there, and the two choices can be mixed:
+
+```python
+cube.render(lighting='classic', material='stickers')    # The former one
+cube.render(material='stickers')                        # Stickers in the studio
+cube.render(palette='default')                          # The former colors
 ```
 
 Every option is described in `cubing_algs.display.options`: `PictureOptions` for

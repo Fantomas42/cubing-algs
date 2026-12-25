@@ -4,7 +4,8 @@ Renderer of the GPU rendering backend.
 
 Consumes a ``Scene`` and a camera, produces pixels. The mesh of a cubie
 is uploaded once, the cubies come as instances, and the whole cube is
-drawn in a single instanced call whatever its size. The ball core comes
+drawn in a single instanced call whatever its size, by the program its
+look and its material ask for. The ball core comes
 first, in a call of its own: it is the inside of the cube, hidden by the
 pieces until a hole is dug in them.
 
@@ -13,22 +14,23 @@ framebuffer of a window and into an offscreen one, which is the whole
 point of the backend. moderngl is imported lazily, as everywhere else in
 this sub-module.
 """
+import math
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
+from collections.abc import Mapping
 from contextlib import ExitStack
 from contextlib import contextmanager
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import fields
 from typing import TYPE_CHECKING
 from typing import Self
 from typing import cast
 
 from cubing_algs.display.gl.camera import OrbitCamera
-from cubing_algs.display.gl.constants import BACKGROUND_COLOR
-from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
-from cubing_algs.display.gl.constants import RENDER_SAMPLES
+from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import convert_runs
 from cubing_algs.display.gl.context import create_standalone_context
@@ -36,6 +38,10 @@ from cubing_algs.display.gl.geometry import AXES_VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import AXES_VERTEX_FORMAT
 from cubing_algs.display.gl.geometry import CORE_VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import CORE_VERTEX_FORMAT
+from cubing_algs.display.gl.geometry import FACELESS_ATTRIBUTES
+from cubing_algs.display.gl.geometry import FACELESS_FORMAT
+from cubing_algs.display.gl.geometry import POSITION_ATTRIBUTES
+from cubing_algs.display.gl.geometry import POSITION_FORMAT
 from cubing_algs.display.gl.geometry import VERTEX_ATTRIBUTES
 from cubing_algs.display.gl.geometry import VERTEX_FORMAT
 from cubing_algs.display.gl.geometry import CubeGeometry
@@ -43,21 +49,24 @@ from cubing_algs.display.gl.geometry import build_core_mesh
 from cubing_algs.display.gl.geometry import core_radius
 from cubing_algs.display.gl.geometry import pack_axes
 from cubing_algs.display.gl.geometry import pack_core
+from cubing_algs.display.gl.pipeline import OffscreenTarget
+from cubing_algs.display.gl.pipeline import Pipeline
+from cubing_algs.display.gl.pipeline import build_program
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.scene import INSTANCE_ATTRIBUTES
 from cubing_algs.display.gl.scene import INSTANCE_FORMAT
 from cubing_algs.display.gl.scene import INSTANCE_SIZE
+from cubing_algs.display.gl.scene import MODEL_ATTRIBUTES
+from cubing_algs.display.gl.scene import MODEL_FORMAT
+from cubing_algs.display.gl.scene import PLACELESS_ATTRIBUTES
+from cubing_algs.display.gl.scene import PLACELESS_FORMAT
 from cubing_algs.display.gl.scene import Scene
-from cubing_algs.display.gl.shaders import AXES_FRAGMENT_SHADER
-from cubing_algs.display.gl.shaders import AXES_VERTEX_SHADER
-from cubing_algs.display.gl.shaders import CORE_FRAGMENT_SHADER
-from cubing_algs.display.gl.shaders import CORE_VERTEX_SHADER
-from cubing_algs.display.gl.shaders import FRAGMENT_SHADER
-from cubing_algs.display.gl.shaders import VERTEX_SHADER
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
+from cubing_algs.display.options import DEFAULT_MATERIAL
+from cubing_algs.display.options import Material
 
 if TYPE_CHECKING:  # pragma: no cover
     import moderngl
@@ -68,24 +77,33 @@ INDEX_SIZE = 4
 # What a timer query counts in, and what a second holds of them.
 NANOSECONDS = 1_000_000_000
 
-# The terms of a look every program of a cube reads, and the ones the
-# ball core reads on top of its own color. Named here rather than in
-# each ``draw()``: what a shader declares and what is handed to it is
-# one list, and it is written once.
-LOOK_UNIFORMS = (
-    'ambient', 'gamma',
-    'groove_occlusion', 'groove_falloff',
-    'rim_strength', 'rim_power',
-    'specular_strength', 'specular_power',
-    'sticker_grain',
-)
+# Name of the program lighting the chamfered cube, whose mesh carries its
+# own stickers: the classic rendering, untouched.
+CHAMFERED = 'cube'
 
-CORE_UNIFORMS = (
-    'ambient', 'gamma',
-    'core_specular_strength', 'core_specular_power',
-    'core_rim_strength', 'core_rim_power',
-    'core_metalness',
+# Name of the program writing the depth of the pieces and nothing else.
+DEPTH = 'depth'
+
+# What the programs drawing the pieces read of the vertex buffer, and of
+# the instance one: the painting ones by default.
+PAINTED_LAYOUT = (
+    (FACELESS_FORMAT, *FACELESS_ATTRIBUTES),
+    (INSTANCE_FORMAT, *INSTANCE_ATTRIBUTES),
 )
+LAYOUTS = {
+    CHAMFERED: (
+        (VERTEX_FORMAT, *VERTEX_ATTRIBUTES),
+        (PLACELESS_FORMAT, *PLACELESS_ATTRIBUTES),
+    ),
+    DEPTH: (
+        (POSITION_FORMAT, *POSITION_ATTRIBUTES),
+        (MODEL_FORMAT, *MODEL_ATTRIBUTES),
+    ),
+}
+
+# Terms of a look which are no uniform of a shader: what is built from
+# them, or nothing at all.
+UNLIT = frozenset({'shading', 'light_direction', 'samples'})
 
 
 def uniform(program: 'moderngl.Program', name: str) -> 'moderngl.Uniform':
@@ -105,21 +123,95 @@ def uniform(program: 'moderngl.Program', name: str) -> 'moderngl.Uniform':
 
 def write_uniforms(
         program: 'moderngl.Program',
-        look: Look,
-        names: 'Iterable[str]',
+        values: 'Mapping[str, object]',
 ) -> None:
     """
-    Hand the terms of a look a program reads over to it.
+    Hand values over to a program, the ones it has no use for left out.
 
     Args:
         program: The program to write to.
-        look: How the light falls on the cube.
-        names: The terms that program declares, each one a field of the
-            look under the very name the shader gives it.
+        values: The values, by the name a shader declares each under.
 
     """
-    for name in names:
-        uniform(program, name).value = getattr(look, name)
+    for name, value in values.items():
+        if name in program:
+            uniform(program, name).value = value
+
+
+def look_uniforms(look: Look) -> dict[str, object]:
+    """
+    Read what the shaders are given of a look.
+
+    Every term under its own name, plus the two built from the direction
+    of the light: its unit vector, and how far the studio has turned
+    around the cube to follow it.
+
+    Args:
+        look: How the light falls on the cube.
+
+    Returns:
+        The value of every uniform.
+
+    """
+    light = Vec3(*look.light_direction).normalized()
+    home = STUDIO_LOOK.light_direction
+    turn = math.atan2(light.x, light.z) - math.atan2(home[0], home[2])
+
+    return {
+        term.name: getattr(look, term.name)
+        for term in fields(look)
+        if term.name not in UNLIT
+    } | {
+        'light_direction': tuple(light),
+        'studio_turn': (math.cos(turn), math.sin(turn)),
+    }
+
+
+def material_uniforms(material: Material) -> dict[str, object]:
+    """
+    Read what the shaders are given of a material.
+
+    Args:
+        material: What the pieces are made of.
+
+    Returns:
+        The value of every uniform.
+
+    """
+    return {
+        f'material_{ term.name }': getattr(material, term.name)
+        for term in fields(material)
+        if term.name != 'name'
+    }
+
+
+def scene_uniforms(scene: Scene) -> dict[str, object]:
+    """
+    Read what the shaders are given of a scene, beside its instances.
+
+    Args:
+        scene: The cube to draw.
+
+    Returns:
+        The value of every uniform.
+
+    """
+    geometry = scene.geometry
+    turning = scene.turning
+    angle = turning.angle if turning else 0.0
+
+    return {
+        'plastic_color': scene.plastic,
+        'cubie_half': geometry.half,
+        'cubie_rounding': geometry.rounding,
+        'grid_size': float(geometry.size),
+        'core_radius': core_radius(geometry.size),
+        'core_apart': scene.apart,
+        'turning_axis': turning.axis if turning else -1,
+        'turning_layers': (turning.low, turning.high) if turning else (0, 0),
+        'turning_spin': (math.cos(angle), math.sin(angle)),
+        'pierced': len(scene.instances) != len(geometry.cubies),
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +263,65 @@ class Framing:
 
 
 @dataclass(slots=True)
+class Brush:
+    """
+    A program bound to a mesh, and what it was last given.
+
+    A ``Scene``, a ``Look`` and a ``Material`` are frozen, so the one that
+    was not replaced cannot have changed: each is compared by identity,
+    and handed over once however many frames it is drawn for. A window
+    holds the same look for the whole of a session, and a viewer rebuilds
+    its scene when a move lands and not one frame sooner.
+    """
+
+    program: 'moderngl.Program'
+    vertex_array: 'moderngl.VertexArray'
+
+    look: Look | None = field(init=False, default=None)
+    material: Material | None = field(init=False, default=None)
+    scene: Scene | None = field(init=False, default=None)
+
+    def write(
+            self,
+            framing: Framing,
+            look: Look,
+            material: Material,
+            scene: Scene,
+    ) -> None:
+        """
+        Hand over everything the program reads, unless it is there.
+
+        Args:
+            framing: Where the cube is looked at from.
+            look: How the light falls on it.
+            material: What its pieces are made of.
+            scene: The cube to draw.
+
+        """
+        program = self.program
+
+        framing.write(program)
+        uniform(program, 'camera_position').value = framing.position
+
+        if look is not self.look:
+            write_uniforms(program, look_uniforms(look))
+            self.look = look
+
+        if material is not self.material:
+            write_uniforms(program, material_uniforms(material))
+            self.material = material
+
+        if scene is not self.scene:
+            write_uniforms(program, scene_uniforms(scene))
+            self.scene = scene
+
+    def release(self) -> None:
+        """Give the program and its vertex array back."""
+        self.vertex_array.release()
+        self.program.release()
+
+
+@dataclass(slots=True)
 class CoreRenderer:
     """
     The ball core, the sphere filling the middle of the cube.
@@ -185,12 +336,10 @@ class CoreRenderer:
     """
 
     context: 'moderngl.Context'
-    program: 'moderngl.Program'
     vertex_buffer: 'moderngl.Buffer'
     index_buffer: 'moderngl.Buffer'
-    vertex_array: 'moderngl.VertexArray'
 
-    lit: Look | None = field(init=False, default=None)
+    brushes: dict[str, Brush] = field(init=False, default_factory=dict)
 
     @classmethod
     def create(cls, context: 'moderngl.Context', radius: float) -> Self:
@@ -198,7 +347,7 @@ class CoreRenderer:
         Build the renderer of a ball core.
 
         Args:
-            context: The context owning the buffers and the program.
+            context: The context owning the buffers and the programs.
             radius: Radius of the core, as ``core_radius`` sizes it.
 
         Returns:
@@ -207,34 +356,49 @@ class CoreRenderer:
         """
         mesh = build_core_mesh(radius)
 
-        program = context.program(
-            vertex_shader=CORE_VERTEX_SHADER,
-            fragment_shader=CORE_FRAGMENT_SHADER,
-        )
-
-        vertex_buffer = context.buffer(pack_core(mesh))
-        index_buffer = context.buffer(mesh.pack_indices())
-
         return cls(
             context=context,
-            program=program,
-            vertex_buffer=vertex_buffer,
-            index_buffer=index_buffer,
-            vertex_array=context.vertex_array(
+            vertex_buffer=context.buffer(pack_core(mesh)),
+            index_buffer=context.buffer(mesh.pack_indices()),
+        )
+
+    def brush(self, look: Look) -> Brush:
+        """
+        Pick the program a look is drawn with, built on its first use.
+
+        Args:
+            look: How the light falls on the core.
+
+        Returns:
+            The program and its vertex array.
+
+        """
+        name = f'core-{ look.shading }'
+
+        if name not in self.brushes:
+            program = build_program(self.context, name)
+            self.brushes[name] = Brush(program, self.context.vertex_array(
                 program,
                 [
                     (
-                        vertex_buffer,
+                        self.vertex_buffer,
                         CORE_VERTEX_FORMAT,
                         *CORE_VERTEX_ATTRIBUTES,
                     ),
                 ],
-                index_buffer,
+                self.index_buffer,
                 index_element_size=INDEX_SIZE,
-            ),
-        )
+            ))
 
-    def draw(self, framing: Framing, look: Look = DEFAULT_LOOK) -> None:
+        return self.brushes[name]
+
+    def draw(
+            self,
+            framing: Framing,
+            look: Look,
+            material: Material,
+            scene: Scene,
+    ) -> None:
         """
         Draw the core into the framebuffer currently in use.
 
@@ -247,75 +411,57 @@ class CoreRenderer:
             framing: Where the cube is looked at from, and how it is
                 held, which the core follows as the piece of it that it
                 is.
-            look: How the light falls on it, the core taking its ambient,
-                its gamma and its light from the very same one, plus the
-                color, the highlight and the rim written for it alone.
+            look: How the light falls on it, the core taking the lamp or
+                the studio of the very same one, plus the color, the
+                highlight and the rim written for it alone.
+            material: What the pieces are made of, which the core is not.
+            scene: The cube it is the inside of, whose pieces hide it
+                from the light.
 
         """
         import moderngl
 
-        framing.write(self.program)
-        uniform(self.program, 'camera_position').value = framing.position
-
-        self.write_look(look)
+        brush = self.brush(look)
+        brush.write(framing, look, material, scene)
 
         self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
 
-        self.vertex_array.render()
-
-    def write_look(self, look: Look) -> None:
-        """
-        Hand the look of the core over, unless it is already there.
-
-        The very same cache as the instances of a scene, and for the
-        very same reason: a ``Look`` is frozen, so the one that was not
-        replaced cannot have changed, and a window holds the same one
-        for the whole of a session.
-
-        Args:
-            look: How the light falls on the core.
-
-        """
-        if look is self.lit:
-            return
-
-        uniform(self.program, 'core_color').value = look.core_color
-        uniform(self.program, 'light_direction').value = Vec3(
-            *look.light_direction,
-        ).normalized()
-
-        write_uniforms(self.program, look, CORE_UNIFORMS)
-
-        self.lit = look
+        brush.vertex_array.render()
 
     def release(self) -> None:
         """Give every GPU resource of the core back."""
-        self.vertex_array.release()
+        for brush in self.brushes.values():
+            brush.release()
+
+        self.brushes.clear()
         self.index_buffer.release()
         self.vertex_buffer.release()
-        self.program.release()
 
 
 @dataclass(slots=True)
 class Renderer:
     """
-    The GPU side of a cube: one program, one mesh, one instance buffer.
+    The GPU side of a cube: one mesh, one instance buffer.
 
     A renderer is bound to a geometry, hence to a cube size, and can
     draw any scene built on it: changing the state of the cube, its
-    palette or its mask only rewrites the instance buffer.
+    palette or its mask only rewrites the instance buffer. It draws it
+    under any look and in any material, the program each one takes being
+    compiled the first time it is asked for.
     """
 
     context: 'moderngl.Context'
-    program: 'moderngl.Program'
+    geometry: CubeGeometry
     vertex_buffer: 'moderngl.Buffer'
     index_buffer: 'moderngl.Buffer'
     instance_buffer: 'moderngl.Buffer'
-    vertex_array: 'moderngl.VertexArray'
+    places: 'moderngl.Texture3D'
     core: CoreRenderer
 
+    brushes: dict[str, Brush] = field(init=False, default_factory=dict)
     uploaded: Scene | None = field(init=False, default=None)
-    lit: Look | None = field(init=False, default=None)
+    packed: list[bytes] = field(init=False, default_factory=list)
+    occupied: bytes = field(init=False, default=b'')
 
     @classmethod
     def create(
@@ -327,7 +473,7 @@ class Renderer:
         Build the renderer of a cube geometry.
 
         Args:
-            context: The context owning the buffers and the program.
+            context: The context owning the buffers and the programs.
             geometry: The mesh of a cubie and the cubies to place it on.
 
         Returns:
@@ -335,63 +481,93 @@ class Renderer:
 
         """
         mesh = geometry.mesh
-
-        program = context.program(
-            vertex_shader=VERTEX_SHADER,
-            fragment_shader=FRAGMENT_SHADER,
-        )
-
-        vertex_buffer = context.buffer(mesh.pack_vertices())
-        index_buffer = context.buffer(mesh.pack_indices())
-        instance_buffer = context.buffer(
-            reserve=len(geometry.cubies) * INSTANCE_SIZE,
-            dynamic=True,
-        )
-
-        vertex_array = context.vertex_array(
-            program,
-            [
-                (vertex_buffer, VERTEX_FORMAT, *VERTEX_ATTRIBUTES),
-                (instance_buffer, INSTANCE_FORMAT, *INSTANCE_ATTRIBUTES),
-            ],
-            index_buffer,
-            index_element_size=INDEX_SIZE,
-        )
+        size = geometry.size
 
         return cls(
             context=context,
-            program=program,
-            vertex_buffer=vertex_buffer,
-            index_buffer=index_buffer,
-            instance_buffer=instance_buffer,
-            vertex_array=vertex_array,
-            core=CoreRenderer.create(context, core_radius(geometry.size)),
+            geometry=geometry,
+            vertex_buffer=context.buffer(mesh.pack_vertices()),
+            index_buffer=context.buffer(mesh.pack_indices()),
+            instance_buffer=context.buffer(
+                reserve=len(geometry.cubies) * INSTANCE_SIZE,
+                dynamic=True,
+            ),
+            places=context.texture3d((size, size, size), 1, alignment=1),
+            core=CoreRenderer.create(context, core_radius(size)),
         )
 
-    def write_look(self, look: Look) -> None:
+    def painter(self, look: Look, material: Material) -> str:
         """
-        Hand the look of the cube over, unless it is already there.
+        Name the program painting the pieces.
 
-        Compared by identity, exactly as a scene is: a ``Look`` is
-        frozen, so the one that was not replaced cannot have changed,
-        and a window keeps the same one from the first frame to the
-        last. An effect handing a look of its own over is a new object,
-        and is written as it must be.
+        The chamfered mesh carries stickers of its own, which the classic
+        lighting reads off it. Everything else is painted by the shader,
+        on whichever mesh the renderer holds.
 
         Args:
             look: How the light falls on the cube.
+            material: What its pieces are made of.
+
+        Returns:
+            The name of the program.
 
         """
-        if look is self.lit:
-            return
+        if (
+                material.printed
+                and not look.is_studio
+                and not self.geometry.rounded
+        ):
+            return CHAMFERED
 
-        uniform(self.program, 'light_direction').value = Vec3(
-            *look.light_direction,
-        ).normalized()
+        return f'piece-{ look.shading }'
 
-        write_uniforms(self.program, look, LOOK_UNIFORMS)
+    def brush(self, name: str) -> Brush:
+        """
+        Give a program bound to the mesh, built on its first use.
 
-        self.lit = look
+        Args:
+            name: The name of the program.
+
+        Returns:
+            The program and its vertex array.
+
+        """
+        if name not in self.brushes:
+            vertex, instance = LAYOUTS.get(name, PAINTED_LAYOUT)
+            program = build_program(self.context, name)
+            self.brushes[name] = Brush(program, self.context.vertex_array(
+                program,
+                [
+                    (self.vertex_buffer, *vertex),
+                    (self.instance_buffer, *instance),
+                ],
+                self.index_buffer,
+                index_element_size=INDEX_SIZE,
+            ))
+
+        return self.brushes[name]
+
+    def draw_depth(self, framing: Framing, instances: int) -> None:
+        """
+        Draw where the pieces are, and no color.
+
+        Half of the sides facing the camera are buried in the cube. Lit
+        first and covered later, they cost as much as the ones that are
+        seen: twice the time on a 7x7.
+
+        Args:
+            framing: Where the cube is looked at from.
+            instances: How many pieces there are.
+
+        """
+        brush = self.brush(DEPTH)
+        framing.write(brush.program)
+
+        framebuffer = self.context.fbo
+        mask = framebuffer.color_mask
+        framebuffer.color_mask = (False, False, False, False)
+        brush.vertex_array.render(instances=instances)
+        framebuffer.color_mask = mask
 
     def write_instances(self, scene: Scene) -> None:
         """
@@ -409,10 +585,7 @@ class Renderer:
         describing a picture of its own through ``replace()`` hands over
         a new one, which is uploaded as it must be.
 
-        The two uniforms a scene settles travel with it: the color of
-        the plastic and the half extent of a cubie are what the scene
-        was built on, so the scene already on the GPU is drawn with the
-        ones already there.
+        The places left empty go with them, which only a mask changes.
 
         Args:
             scene: The cube to draw.
@@ -421,11 +594,16 @@ class Renderer:
         if scene is self.uploaded:
             return
 
-        self.instance_buffer.write(scene.pack_instances())
+        packed = scene.pack_instances(self.uploaded, self.packed)
+        self.instance_buffer.write(b''.join(packed))
 
-        uniform(self.program, 'plastic_color').value = scene.plastic
-        uniform(self.program, 'cubie_half').value = scene.geometry.half
+        occupied = scene.occupancy()
 
+        if occupied and occupied != self.occupied:
+            self.places.write(occupied)
+            self.occupied = occupied
+
+        self.packed = packed
         self.uploaded = scene
 
     def draw(
@@ -434,13 +612,16 @@ class Renderer:
             camera: OrbitCamera,
             look: Look = DEFAULT_LOOK,
             orientation: Quat = IDENTITY,
+            material: Material = DEFAULT_MATERIAL,
     ) -> None:
         """
         Draw a scene into the framebuffer currently in use.
 
         The framebuffer is neither bound nor cleared here: a viewer and
         an offscreen render own theirs, and only they know what to do
-        with it once the cube is drawn.
+        with it once the cube is drawn. A studio look answers with light
+        rather than with colors, and is drawn inside
+        ``Pipeline.picture()``, which turns the one into the other.
 
         Args:
             scene: The cube to draw.
@@ -449,34 +630,45 @@ class Renderer:
             orientation: How the whole cube is held, on top of what the
                 scene already places. The light stays where it is, as a
                 lamp does when a cube turns under it.
+            material: What its pieces are made of.
 
         """
         import moderngl
 
         framing = Framing.of(camera, orientation)
 
-        self.core.draw(framing, look)
-
         self.write_instances(scene)
+        self.places.use()
 
-        framing.write(self.program)
-        uniform(self.program, 'camera_position').value = framing.position
-
-        self.write_look(look)
+        instances = len(scene.instances)
 
         self.context.enable_only(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
 
-        self.vertex_array.render(instances=len(scene.instances))
+        if look.is_studio:
+            self.draw_depth(framing, instances)
+            self.context.depth_func = '<='
+
+        brush = self.brush(self.painter(look, material))
+        brush.write(framing, look, material, scene)
+        brush.vertex_array.render(instances=instances)
+
+        self.context.depth_func = '<'
+
+        # Last, most of it being hidden by then, hence never shaded
+        self.core.draw(framing, look, material, scene)
 
     def release(self) -> None:
         """Give every GPU resource of the renderer back."""
         self.core.release()
 
-        self.vertex_array.release()
+        for brush in self.brushes.values():
+            brush.release()
+
+        self.brushes.clear()
+        self.places.release()
         self.instance_buffer.release()
         self.index_buffer.release()
         self.vertex_buffer.release()
-        self.program.release()
 
 
 @dataclass(slots=True)
@@ -508,10 +700,7 @@ class AxesRenderer:
             A renderer ready to draw the axes.
 
         """
-        program = context.program(
-            vertex_shader=AXES_VERTEX_SHADER,
-            fragment_shader=AXES_FRAGMENT_SHADER,
-        )
+        program = build_program(context, 'axes')
 
         vertex_buffer = context.buffer(pack_axes(length))
 
@@ -535,6 +724,8 @@ class AxesRenderer:
             self,
             camera: OrbitCamera,
             orientation: Quat = IDENTITY,
+            *,
+            lit: bool = False,
     ) -> None:
         """
         Draw the axes into the framebuffer currently in use.
@@ -547,11 +738,14 @@ class AxesRenderer:
             camera: The camera looking at them.
             orientation: How the whole cube is held, the axes being the
                 ones of the cube and not the ones of the world.
+            lit: Whether they are drawn among light, inside
+                ``Pipeline.picture()``, rather than among colors.
 
         """
         import moderngl
 
         Framing.of(camera, orientation).write(self.program)
+        uniform(self.program, 'lit').value = lit
 
         self.context.enable_only(moderngl.DEPTH_TEST)
 
@@ -626,106 +820,6 @@ class GpuTimer:
         self.running = True
 
 
-@dataclass(slots=True)
-class OffscreenTarget:
-    """
-    A framebuffer rendered to without any window.
-
-    Multisampling cannot be read back directly, so a second, plain
-    framebuffer is kept to resolve the samples into before reading.
-    """
-
-    framebuffer: 'moderngl.Framebuffer'
-    resolved: 'moderngl.Framebuffer'
-    size: tuple[int, int]
-
-    @classmethod
-    def create(
-            cls,
-            context: 'moderngl.Context',
-            size: tuple[int, int],
-            samples: int = RENDER_SAMPLES,
-    ) -> Self:
-        """
-        Build an offscreen framebuffer of a given size.
-
-        Args:
-            context: The context owning the framebuffers.
-            size: Width and height of the image, in pixels.
-            samples: Samples of the multisampled framebuffer, clamped to
-                what the context supports. Zero disables antialiasing.
-
-        Returns:
-            A target ready to be drawn into.
-
-        """
-        resolved = context.simple_framebuffer(size, COLOR_CHANNELS)
-        samples = min(samples, context.max_samples)
-
-        if not samples:
-            return cls(framebuffer=resolved, resolved=resolved, size=size)
-
-        return cls(
-            framebuffer=context.framebuffer(
-                context.renderbuffer(size, COLOR_CHANNELS, samples=samples),
-                context.depth_renderbuffer(size, samples=samples),
-            ),
-            resolved=resolved,
-            size=size,
-        )
-
-    def use(
-            self,
-            background: tuple[float, float, float, float] = BACKGROUND_COLOR,
-    ) -> None:
-        """
-        Make the target current and clear it.
-
-        Args:
-            background: Color the framebuffer is cleared with, alpha
-                included.
-
-        """
-        self.framebuffer.use()
-        self.framebuffer.clear(color=background)
-
-    def read(self) -> bytes:
-        """
-        Read the pixels of the target back.
-
-        Returns:
-            The rows of RGBA pixels, the first one being the bottom of
-            the image, as OpenGL stores them.
-
-        """
-        if self.framebuffer is not self.resolved:
-            self.framebuffer.ctx.copy_framebuffer(
-                self.resolved,
-                self.framebuffer,
-            )
-
-        return self.resolved.read(components=COLOR_CHANNELS)
-
-    def release(self) -> None:
-        """
-        Give every GPU resource of the target back.
-
-        moderngl forgets what is attached to a framebuffer it releases
-        without releasing it, hence the renderbuffers given back one by
-        one. A target already released has nothing attached any more.
-        """
-        for framebuffer in (self.framebuffer, self.resolved):
-            attachments = (
-                *(framebuffer.color_attachments or ()),
-                framebuffer.depth_attachment,
-            )
-            framebuffer.release()
-
-            for attachment in attachments:
-                if attachment is not None:
-                    attachment.release()
-
-
 @contextmanager
 def render_frames(
         scenes: Iterable[Scene],
@@ -753,9 +847,9 @@ def render_frames(
     Args:
         scenes: The cubes to draw, all of the same geometry.
         camera: The camera looking at them.
-        presentation: The picture to make. Only the image size, the look
-            and the orientation are read here: the palette, the mode and
-            the mask were spent building the scenes.
+        presentation: The picture to make. The image size, the look, the
+            material and the orientation are read here: the palette, the
+            mode and the mask were spent building the scenes.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 
@@ -777,9 +871,12 @@ def render_frames(
             built.callback(context.release)
 
         target = OffscreenTarget.create(
-            context, presentation.size, look.samples,
+            context, presentation.size, Pipeline.landing_samples(look),
         )
         built.callback(target.release)
+
+        pipeline = Pipeline(context)
+        built.callback(pipeline.release)
 
         renderer = Renderer.create(context, ordered[0].geometry)
         built.callback(renderer.release)
@@ -793,7 +890,12 @@ def render_frames(
 
             """
             target.use()
-            renderer.draw(scene, camera, look, presentation.orientation)
+
+            with pipeline.picture(look, straight=True):
+                renderer.draw(
+                    scene, camera, look, presentation.orientation,
+                    presentation.material,
+                )
 
             return target.read()
 
@@ -814,7 +916,7 @@ def render_scene(
         scene: The cube to draw.
         camera: The camera looking at it.
         presentation: The picture to make, of which the image size, the
-            look and the orientation are read.
+            look, the material and the orientation are read.
         context: A context to draw with. A headless one is created, and
             released, when left out.
 
