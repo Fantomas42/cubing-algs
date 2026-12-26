@@ -34,6 +34,7 @@ from cubing_algs.display.gl.context import GLContextError
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.context import describe
 from cubing_algs.display.gl.doctor import main as doctor_main
+from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.encode import drawn_image
 from cubing_algs.display.gl.encode import encode_png
@@ -43,6 +44,7 @@ from cubing_algs.display.gl.geometry import CUBE_EXTENT
 from cubing_algs.display.gl.geometry import FACE_BASES
 from cubing_algs.display.gl.geometry import build_cube_geometry
 from cubing_algs.display.gl.geometry import core_radius
+from cubing_algs.display.gl.mosaic import Mosaic
 from cubing_algs.display.gl.pipeline import OffscreenTarget
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
@@ -1184,6 +1186,41 @@ class TestRender(unittest.TestCase):
         self.assertTrue(data.startswith(PNG_SIGNATURE))
         self.assertEqual(data[16:24], (64).to_bytes(4) + (64).to_bytes(4))
 
+    def test_a_size_the_gpu_cannot_draw(self) -> None:
+        """Test that it is refused, and that the most it can is said."""
+        cube, far = VCube(), 100_000
+
+        with tempfile.TemporaryDirectory() as named:
+            for draw in (
+                    lambda: cube.render(image_size=far),
+                    lambda: cube.strip('R', image_size=far),
+                    lambda: Duel(cube, 'R', 'R').render(image_size=far),
+                    lambda: Mosaic([['UUUUUUUUU']]).render(image_size=far),
+                    lambda: cube.animate(
+                        'R', Path(named) / 'x.png', image_size=far,
+                    ),
+            ):
+                with self.assertRaisesRegex(ValueError, 'most on this GPU'):
+                    draw()
+
+            self.assertEqual(list(Path(named).iterdir()), [])
+
+    def test_a_size_the_driver_refuses(self) -> None:
+        """Test that running out of memory is told as a size too large."""
+        import moderngl
+
+        for quality, method in (
+                ('realtime', 'renderbuffer'), ('poster', 'texture'),
+        ):
+            with (
+                    self.subTest(quality=quality),
+                    mock.patch.object(
+                        moderngl.Context, method, side_effect=moderngl.Error,
+                    ),
+                    self.assertRaisesRegex(ValueError, 'no room for'),
+            ):
+                render(VCube(), replace(SMALL, quality=quality))
+
     def test_palette_changes_the_image(self) -> None:
         """Test that the palette reaches the rendering."""
         self.assertNotEqual(
@@ -1405,6 +1442,7 @@ class TestReleaseOfTheContext(unittest.TestCase):
         self.context = self.enterContext(
             mock.patch(f'{ module }.create_standalone_context'),
         ).return_value
+        self.enterContext(mock.patch(f'{ module }.check_image_size'))
         self.build_target = self.enterContext(
             mock.patch.object(OffscreenTarget, 'create'),
         )

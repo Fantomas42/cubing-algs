@@ -46,6 +46,13 @@ is described in [RELEASING.md](RELEASING.md).
   `**options`: `inspect.signature` no longer lists them, and one that
   does not exist raises `UnknownOptionError`, a `ValueError`, where it
   raised `TypeError`. Every call that was valid stays valid.
+- `Playback` and `animate()` raise `ValueError` for a `hold_start` or a
+  `hold_end` below 0, or that is not a number: such a hold was ignored.
+- An image nothing can draw raises `ValueError` before anything is
+  computed: an `image_size` below 0 or larger than what the GPU holds,
+  where a `moderngl.Error` came out, and a `window_size` out of 1 to
+  16384, a null one having raised `ZeroDivisionError`. An `image_size` of
+  0 is still the default one.
 - The extension of the path given to `animate()` says what is written:
   `.webp`, `.gif`, or `.png` for a numbered file per frame. Any other
   one raises `UnknownOptionError` before anything is drawn, where a GIF
@@ -191,11 +198,16 @@ value:
 Command line:
 
 - Ctrl-C leaves any subcommand with the code 130 rather than a traceback.
+- A file that cannot be written is refused before anything is drawn, by
+  an `Error:` line and the code 1 rather than a traceback. The methods
+  writing a file raise their `OSError` as early.
 - `animate` no longer requires `--out` once it is given `--terminal`,
   `--model` or `--html`.
 
 ### Fixed
 
+- An animation written as numbered PNG files and stopped before its end
+  leaves none of them: the first ones passed for a shorter animation.
 - For a left hand (`HandDominance.LEFT`), `M` and `M'` keep the weights
   they have for a right hand, `M` being its own mirror: they were
   swapped, so the mirror of an algorithm with an M slice, played by a

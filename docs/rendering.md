@@ -737,7 +737,7 @@ page = WebPage.gather('Two cubes', [algo.to_html(), cube.to_html()])
 page.write('two.html')
 ```
 
-In a notebook, the `WebPage` shows itself.
+In a notebook, the `WebPage` shows itself; the plan of a mosaic is printed from its file.
 
 ### Object, terminal, sound
 
@@ -925,8 +925,11 @@ python -m cubing_algs case OLL 27 --animate oll27.webp
 - **The captions** of a strip or a duel are drawn with a pixel font of the library, which
   holds printable ASCII; another letter comes out as an empty box.
 - **Web pages** need WebGL 2, and say so without it.
-- **A mask, a mode, a palette**: an unknown mode masks nothing and an unknown palette is
-  drawn as `default`, in silence, as in the other backends.
+- **A mode, a palette, a rotation**: an unknown mode masks nothing, an unknown palette is
+  drawn as `default` and a `rotation` that cannot be read as the default one, in silence, as in
+  the other backends. The command line refuses such a rotation.
+- **Sizes**: an image is as large as the GPU can draw, `max_texture_size` in what the `doctor`
+  reports, and a `poster` 8192 pixels at the most. Past that, `ValueError` says so.
 
 ## Diagnosing
 

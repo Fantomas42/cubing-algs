@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 from typing import Self
 
 from cubing_algs.constants import FACE_ORDER
+from cubing_algs.display.files import write_file
 from cubing_algs.display.gl.constants import CAMERA_MAX_DISTANCE
 from cubing_algs.display.gl.constants import CAMERA_MIN_DISTANCE
 from cubing_algs.display.gl.director import ANTICIPATION
@@ -231,10 +232,7 @@ class WebPage:
             The path written to.
 
         """
-        target = Path(path)
-        target.write_text(self.html, encoding='utf-8')
-
-        return target
+        return write_file(path, self.html.encode())
 
     def written(self, path: str | Path | None) -> Self:
         """

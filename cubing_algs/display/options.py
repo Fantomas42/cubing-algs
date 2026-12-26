@@ -606,7 +606,9 @@ class FingerprintOptions(CubeOptions, total=False):
       the room there is by default, and never more: a column is one pixel
       wide, but where the terminal shows true images.
     - ``rotation``: where the cube is looked at from, as axis and angle
-      pairs: ``y45x-34`` by default.
+      pairs: ``y45x-34`` by default. One that cannot be read is drawn as
+      the default, in silence, as in the other backends; only the command
+      line refuses it.
     - ``distance``: how far the camera stands from the center of the
       cube, 10 by default. The cube is framed the same: what changes is
       the perspective.

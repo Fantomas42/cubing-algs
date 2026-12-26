@@ -1772,6 +1772,30 @@ function plan(told, room) {
         ));
     });
     say();
+
+    // Asked in the page: the dialogs of the browser are ignored in a notebook
+    const ask = asking => {
+        asked.hidden = !asking;
+        restart.hidden = asking;
+        (asking ? keep : restart).focus();
+    };
+    const restart = build('button', {
+        type: 'button', textContent: 'Start over', onclick: () => ask(true),
+    });
+    const keep = build('button', {
+        type: 'button', textContent: 'Keep them', onclick: () => ask(false),
+    });
+    const asked = build(
+        'span', { role: 'group', 'aria-label': 'Start over', class: 'ask', hidden: true },
+        'Forget which cubes are made? ', keep, ' ',
+        build('button', {
+            type: 'button', textContent: 'Forget them',
+            onclick: () => {
+                boxes.filter(box => box.checked).forEach(box => box.click());
+                ask(false);
+            },
+        }),
+    );
     room.append(build(
         'section', { 'aria-label': 'Assembly plan' },
         build('h2', { textContent: 'Assembly plan' }),
@@ -1780,17 +1804,11 @@ function plan(told, room) {
             'div', { class: 'plan-head' }, count, bar,
             build('button', {
                 type: 'button', textContent: 'Print the plan',
+                // The frame of a notebook ignores it without a word
+                hidden: self !== top && self.origin === 'null',
                 onclick: () => print(),
             }),
-            ' ',
-            build('button', {
-                type: 'button', textContent: 'Start over',
-                onclick: () => {
-                    if (confirm('Forget which cubes are made?')) {
-                        boxes.filter(box => box.checked).forEach(box => box.click());
-                    }
-                },
-            }),
+            ' ', restart, asked,
         ),
         build('ul', { class: 'cards' }, ...cards),
     ));

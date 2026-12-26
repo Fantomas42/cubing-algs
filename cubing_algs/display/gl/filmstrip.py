@@ -186,13 +186,15 @@ def draw_strip(
     scale = caption_scale(grid.side)
     legend = animation.ahead.legend if animation.ahead else None
     band = band_height(LEGEND_LINES, scale) if legend else 0
-    sheet = Sheet(grid.width, grid.height + band)
     paper = CLEAR_PAPER
 
     with render_film(
             [(Moment(scene, camera),) for scene in scenes],
             animation.geometry, presentation, paths=poster.IMAGE_PATHS,
     ) as frames:
+        # Once the GPU took the size of a drawing: a sheet holds many
+        sheet = Sheet(grid.width, grid.height + band)
+
         for number, (name, pixels) in enumerate(
                 zip(names, frames(), strict=True),
         ):

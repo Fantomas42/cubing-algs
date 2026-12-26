@@ -4,6 +4,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from cubing_algs.display.files import check_destination
+from cubing_algs.display.files import write_file
 from cubing_algs.display.gl.gltf import encode_glb
 from cubing_algs.display.gl.model import Model
 from cubing_algs.display.gl.model import build_model
@@ -60,8 +62,8 @@ def write_model(
         msg = unknown_name('model extension', target.suffix, MODEL_FORMATS)
         raise UnknownOptionError(msg)
 
-    target.write_bytes(encode(
+    check_destination(target)
+
+    return write_file(target, encode(
         build_model(cube, moves, presentation, playback),
     ))
-
-    return target

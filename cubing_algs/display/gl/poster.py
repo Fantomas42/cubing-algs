@@ -34,6 +34,7 @@ from typing import Self
 
 from cubing_algs.display.gl import states
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
+from cubing_algs.display.gl.context import allocating
 from cubing_algs.display.gl.shapes import pressed
 from cubing_algs.display.gl.shapes import twisted
 from cubing_algs.display.gl.transforms import ORIGIN
@@ -493,11 +494,13 @@ class Tracer:
         context = self.pipeline.context
 
         self.give_sums_back()
-        self.layers = tuple(
-            context.texture(size, COLOR_CHANNELS, dtype=SUM_TYPE)
-            for _ in SUMS
-        )
-        self.sums = context.framebuffer(self.layers)
+
+        with allocating(size):
+            self.layers = tuple(
+                context.texture(size, COLOR_CHANNELS, dtype=SUM_TYPE)
+                for _ in SUMS
+            )
+            self.sums = context.framebuffer(self.layers)
 
         return self.sums
 

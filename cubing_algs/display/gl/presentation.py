@@ -35,6 +35,7 @@ from cubing_algs.display.gl.constants import HOLD_START
 from cubing_algs.display.gl.constants import LIGHT_GAP
 from cubing_algs.display.gl.constants import LOOP_LIMIT
 from cubing_algs.display.gl.constants import MOVE_DURATION
+from cubing_algs.display.gl.constants import POSTER_LIMIT
 from cubing_algs.display.gl.constants import RENDER_SIZE
 from cubing_algs.display.gl.constants import TRAIL_FILL
 from cubing_algs.display.gl.constants import Look
@@ -51,6 +52,7 @@ from cubing_algs.display.options import DEFAULT_QUALITY
 from cubing_algs.display.options import DEFAULT_SCENERY
 from cubing_algs.display.options import DEFAULT_SHAPE
 from cubing_algs.display.options import LIGHT
+from cubing_algs.display.options import POSTER
 from cubing_algs.display.options import SOLID
 from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import AnimationOptions
@@ -94,6 +96,28 @@ class Presentation:
     overlay: Overlay = DEFAULT_OVERLAY
     quality: str = DEFAULT_QUALITY
     trails: str = ''
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a size no picture is drawn at.
+
+        Raises:
+            ValueError: When there would be no pixel, or too many of them
+                for the light of a poster to be followed.
+
+        """
+        if self.image_size < 1:
+            msg = (
+                f'An image is 1 pixel wide at least, got { self.image_size }'
+            )
+            raise ValueError(msg)
+
+        if self.quality == POSTER and self.image_size > POSTER_LIMIT:
+            msg = (
+                f'A poster is { POSTER_LIMIT } pixels wide at the most, '
+                f'got { self.image_size }'
+            )
+            raise ValueError(msg)
 
     @classmethod
     def from_options(
@@ -272,8 +296,9 @@ class Playback:
         Refuse a pace nothing can be played at.
 
         Raises:
-            ValueError: When the animation would never go forward, or
-                when its shutter would open before it closes.
+            ValueError: When the animation would never go forward, when
+                its shutter would open before it closes, or when an end of
+                it would be held for less than nothing.
 
         """
         if not 0.0 < self.speed < math.inf:
@@ -283,6 +308,17 @@ class Playback:
         if not 0.0 <= self.shutter <= 1.0:
             msg = f'A shutter goes from 0 to 1, got { self.shutter }'
             raise ValueError(msg)
+
+        for end, hold in (
+                ('first', self.hold_start), ('last', self.hold_end),
+        ):
+            # Neither is what is no number, which an order never holds for
+            if not hold >= 0.0:
+                msg = (
+                    f'The { end } image is held 0 seconds or more, '
+                    f'got { hold }'
+                )
+                raise ValueError(msg)
 
     @classmethod
     def from_options(

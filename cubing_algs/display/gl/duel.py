@@ -23,10 +23,11 @@ from typing import TYPE_CHECKING
 from typing import NamedTuple
 from typing import Unpack
 
+from cubing_algs.display.files import check_destination
 from cubing_algs.display.gl import poster
 from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.director import ANTICIPATION
-from cubing_algs.display.gl.encode import animation_format
+from cubing_algs.display.gl.encode import animation_kind
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.encode import write_animation
 from cubing_algs.display.gl.film import Film
@@ -689,7 +690,7 @@ class Duel:
 
         presentation = Presentation.from_options(options)
         playback = Playback.from_options(options)
-        kind = animation_format(path, playback)
+        kind = animation_kind(path, playback)
         artist, film = self.film(options, presentation)
         runs = film.runs()
 
@@ -761,6 +762,7 @@ class Duel:
         from cubing_algs.display.gl.web import duel_page
 
         check_options(PageOptions, options)
+        check_destination(path)
 
         return duel_page(self, options).written(path)
 

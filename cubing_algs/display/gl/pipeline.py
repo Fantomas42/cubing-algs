@@ -26,6 +26,7 @@ from cubing_algs.display.gl.constants import BACKGROUND_COLOR
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import RENDER_SAMPLES
 from cubing_algs.display.gl.constants import Look
+from cubing_algs.display.gl.context import allocating
 from cubing_algs.display.gl.glsl import program_sources
 from cubing_algs.display.gl.uniforms import write_uniforms
 from cubing_algs.display.options import DEFAULT_DRAWING
@@ -109,31 +110,32 @@ class OffscreenTarget:
             A target ready to be drawn into.
 
         """
-        # Light is read by the next pass, an image by the processor alone
-        resolved = (
-            context.simple_framebuffer(size, COLOR_CHANNELS)
-            if channel == IMAGE_TYPE
-            else context.framebuffer(
-                context.texture(size, COLOR_CHANNELS, dtype=channel),
-                context.depth_renderbuffer(size),
+        with allocating(size):
+            # Light is read by the next pass, an image by the processor alone
+            resolved = (
+                context.simple_framebuffer(size, COLOR_CHANNELS)
+                if channel == IMAGE_TYPE
+                else context.framebuffer(
+                    context.texture(size, COLOR_CHANNELS, dtype=channel),
+                    context.depth_renderbuffer(size),
+                )
             )
-        )
-        given = min(samples, context.max_samples)
+            given = min(samples, context.max_samples)
 
-        if not given:
-            return cls(resolved, resolved, size, samples)
+            if not given:
+                return cls(resolved, resolved, size, samples)
 
-        return cls(
-            framebuffer=context.framebuffer(
-                context.renderbuffer(
-                    size, COLOR_CHANNELS, samples=given, dtype=channel,
+            return cls(
+                framebuffer=context.framebuffer(
+                    context.renderbuffer(
+                        size, COLOR_CHANNELS, samples=given, dtype=channel,
+                    ),
+                    context.depth_renderbuffer(size, samples=given),
                 ),
-                context.depth_renderbuffer(size, samples=given),
-            ),
-            resolved=resolved,
-            size=size,
-            samples=samples,
-        )
+                resolved=resolved,
+                size=size,
+                samples=samples,
+            )
 
     def fits(self, size: tuple[int, int], samples: int) -> bool:
         """

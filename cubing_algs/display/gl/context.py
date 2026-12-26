@@ -11,6 +11,8 @@ never pulls moderngl nor glfw in.
 """
 import ctypes
 import os
+from collections.abc import Generator
+from contextlib import contextmanager
 from importlib.util import find_spec
 from typing import TYPE_CHECKING
 from typing import Any
@@ -423,6 +425,72 @@ def transparency_granted(window: GLFWWindow) -> bool:
     return bool(
         glfw.get_window_attrib(window, glfw.TRANSPARENT_FRAMEBUFFER),
     )
+
+
+def check_image_size(
+        context: 'moderngl.Context',
+        size: tuple[int, int],
+) -> None:
+    """
+    Refuse an image larger than a GPU can draw, before any is made.
+
+    Args:
+        context: The context it is to be drawn with.
+        size: Its width and height, in pixels.
+
+    Raises:
+        ValueError: When it is too large.
+
+    """
+    info = context.info
+    limit = min(
+        info['GL_MAX_TEXTURE_SIZE'], info['GL_MAX_RENDERBUFFER_SIZE'],
+        *info['GL_MAX_VIEWPORT_DIMS'],
+    )
+
+    if max(size) > limit:
+        width, height = size
+        msg = (
+            f'An image is { limit } pixels wide and high at the most on '
+            f'this GPU, got { width }x{ height }'
+        )
+        raise ValueError(msg)
+
+
+def driver_error() -> type[Exception]:
+    """
+    Give what moderngl raises, once something was raised.
+
+    Returns:
+        The exception, imported when it is asked for.
+
+    """
+    import moderngl
+
+    return moderngl.Error
+
+
+@contextmanager
+def allocating(size: tuple[int, int]) -> Generator[None]:
+    """
+    Say what a driver short of memory does not.
+
+    Args:
+        size: Width and height of what is being made room for, in pixels.
+
+    Yields:
+        Nothing: what is made inside is what is refused.
+
+    Raises:
+        ValueError: When the driver has no room for it.
+
+    """
+    try:
+        yield
+    except driver_error() as error:
+        width, height = size
+        msg = f'The GPU has no room for an image of { width }x{ height }'
+        raise ValueError(msg) from error
 
 
 def destroy_window(window: GLFWWindow) -> None:

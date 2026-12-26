@@ -622,7 +622,7 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         if impact_mask is None:
             impact_mask = resolve_option(
-                'overlay', options.get('overlay', DEFAULT_OVERLAY),
+                'overlay', options.get('overlay') or DEFAULT_OVERLAY,
             ) == DEFAULT_OVERLAY
 
         cube, impact = self.get_cube_and_impact_mask(

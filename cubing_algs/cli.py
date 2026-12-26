@@ -52,6 +52,8 @@ from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.display.exhibit import COMMAND
 from cubing_algs.display.exhibit import SEXY
+from cubing_algs.display.files import check_destination
+from cubing_algs.display.files import write_file
 from cubing_algs.display.mode import MODE_CONFIGS
 from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import OPTIONS
@@ -93,6 +95,9 @@ TRANSFORMS: dict[str, Callable[[Algorithm], Algorithm]] = {
     'mirror': symmetry_m_moves,
     'remove-auf': remove_auf_moves,
 }
+
+# The arguments naming a file to write, in every subcommand.
+FILE_ARGUMENTS = ('render', 'animate', 'model', 'html', 'out', 'sheet')
 
 # Where every look is shown, for who has no GPU nor window to see them.
 GUIDE = (
@@ -331,8 +336,9 @@ def render_cube(
             display options.
 
     """
-    path = Path(args.render)
-    path.write_bytes(cube.render(**given_options(args, PictureOptions)))
+    path = write_file(
+        args.render, cube.render(**given_options(args, PictureOptions)),
+    )
 
     output(f'Rendered: { path }')
 
@@ -621,8 +627,7 @@ def run_fingerprint(args: argparse.Namespace) -> int:
         warnings.simplefilter('always', UserWarning)
         image = algo.fingerprint(args.size, **options)
 
-    path = Path(args.out)
-    path.write_bytes(image)
+    path = write_file(args.out, image)
 
     for cut in cuts:
         sys.stderr.write(f'Warning: { cut.message }\n')
@@ -645,8 +650,7 @@ def run_strip(args: argparse.Namespace) -> int:
         **given_options(args, StripOptions),
     )
 
-    path = Path(args.out)
-    path.write_bytes(image)
+    path = write_file(args.out, image)
 
     output(f'Strip: { path }')
 
@@ -669,8 +673,7 @@ def draw_outputs(
 
     """
     if args.render:
-        path = Path(args.render)
-        path.write_bytes(drawn.render(
+        path = write_file(args.render, drawn.render(
             **{**given_options(args, PictureOptions), **own},
         ))
         output(f'Rendered: { path }')
@@ -804,8 +807,9 @@ def run_mosaic(args: argparse.Namespace) -> int:
     )
 
     if args.render:
-        path = Path(args.render)
-        path.write_bytes(mosaic.render(**given_options(args, MosaicOptions)))
+        path = write_file(
+            args.render, mosaic.render(**given_options(args, MosaicOptions)),
+        )
         output(f'Rendered: { path }')
 
     if args.html:
@@ -1566,6 +1570,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def check_outputs(args: argparse.Namespace) -> None:
+    """
+    Refuse the files that cannot be written, before drawing any.
+
+    Args:
+        args: The parsed command line.
+
+    """
+    for name in FILE_ARGUMENTS:
+        check_destination(getattr(args, name, None) or None)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """
     Run the command line interface.
@@ -1581,9 +1597,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.getLogger('cubing_algs').setLevel(logging.CRITICAL)
 
     try:
+        check_outputs(args)
+
         return int(args.handler(args))
     except (CubingAlgsError, ValueError) as error:
         sys.stderr.write(f'Error: { error }\n')
+        return 1
+    except OSError as error:
+        named = f'{ error.filename }: { error.strerror }'
+        sys.stderr.write(f'Error: { named if error.filename else error }\n')
         return 1
     except KeyboardInterrupt:
         # What a shell calls being stopped from the keyboard

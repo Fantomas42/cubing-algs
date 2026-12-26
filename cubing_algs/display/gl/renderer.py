@@ -30,6 +30,7 @@ from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import DEFAULT_LOOK
 from cubing_algs.display.gl.constants import Look
 from cubing_algs.display.gl.constants import convert_runs
+from cubing_algs.display.gl.context import check_image_size
 from cubing_algs.display.gl.context import create_standalone_context
 from cubing_algs.display.gl.film import Frame
 from cubing_algs.display.gl.film import Moment
@@ -1319,6 +1320,8 @@ def film_studio(
         if context is None:
             context = create_standalone_context()
             built.callback(context.release)
+
+        check_image_size(context, presentation.size)
 
         target = OffscreenTarget.create(
             context, presentation.size, Pipeline.landing_samples(

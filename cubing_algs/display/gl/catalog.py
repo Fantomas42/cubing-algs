@@ -21,6 +21,8 @@ from cubing_algs.display.exhibit import SELECTION
 from cubing_algs.display.exhibit import Exhibit
 from cubing_algs.display.exhibit import axes
 from cubing_algs.display.exhibit import exhibits_of
+from cubing_algs.display.files import check_destination
+from cubing_algs.display.files import write_file
 from cubing_algs.display.gl.api import draw_cube
 from cubing_algs.display.gl.constants import WEBP_MISSING
 from cubing_algs.display.gl.encode import drawn_image
@@ -172,7 +174,6 @@ def write_catalog(path: str | Path) -> Path:
         The path written to.
 
     """
-    target = Path(path)
-    target.write_text(build_catalog(), encoding='utf-8')
+    check_destination(path)
 
-    return target
+    return write_file(path, build_catalog().encode())

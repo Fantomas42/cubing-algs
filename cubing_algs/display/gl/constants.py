@@ -108,6 +108,11 @@ MOVE_TURNS: dict[str, tuple[int, int]] = {
 # Default square size, in pixels, of an offscreen render.
 RENDER_SIZE = 512
 
+# The longest side of a poster, in pixels: the light of one takes some 50
+# bytes a pixel, 3 GiB at that size, on a GPU sharing the memory of the
+# machine or drawing its desktop.
+POSTER_LIMIT = 8192
+
 # How long a single quarter turn of an animation lasts, in seconds. Fast
 # enough to read as a turn rather than as a slideshow, slow enough to
 # follow.
@@ -368,6 +373,10 @@ WINDOW_TITLE = 'cubing-algs'
 
 # Default width and height of the interactive window, in pixels.
 VIEWER_SIZE = (720, 720)
+
+# The longest side of a window, in pixels: past it a display server takes
+# the size for another one.
+WINDOW_LIMIT = 16384
 
 # The most samples of a pixel a window lit by the studio is drawn with.
 # Its light is stored on sixteen bits a channel, and resolving eight

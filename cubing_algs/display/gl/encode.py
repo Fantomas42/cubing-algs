@@ -24,6 +24,8 @@ from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from cubing_algs.display.files import check_destination
+from cubing_algs.display.files import write_file
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
 from cubing_algs.display.gl.constants import PILLOW_MISSING
 from cubing_algs.display.gl.constants import WEBP_MISSING
@@ -188,10 +190,7 @@ def write_png(path: str | Path, pixels: bytes, size: tuple[int, int]) -> Path:
         The path the image was written to.
 
     """
-    destination = Path(path)
-    destination.write_bytes(encode_png(pixels, size))
-
-    return destination
+    return write_file(path, encode_png(pixels, size))
 
 
 def has_pillow() -> bool:
@@ -612,12 +611,7 @@ def write_gif(
         The path the animation was written to.
 
     """
-    destination = Path(path)
-    destination.write_bytes(
-        encode_gif(frames, size, playback=playback),
-    )
-
-    return destination
+    return write_file(path, encode_gif(frames, size, playback=playback))
 
 
 def encode_webp(
@@ -719,12 +713,9 @@ def write_webp(
         The path the animation was written to.
 
     """
-    destination = Path(path)
-    destination.write_bytes(
-        encode_webp(frames, size, runs, playback=playback),
+    return write_file(
+        path, encode_webp(frames, size, runs, playback=playback),
     )
-
-    return destination
 
 
 def write_frames(
@@ -738,7 +729,8 @@ def write_frames(
     What an animation falls back to when Pillow is missing: the frames
     are numbered next to the file the animation would have been, and whatever
     encoder the caller has at hand can assemble them. Each one is written
-    before the next one is read.
+    before the next one is read. A series that is not finished is taken
+    away: nothing would tell it from a shorter animation.
 
     Args:
         path: Destination of the animation. Its stem
@@ -750,16 +742,54 @@ def write_frames(
         The paths the frames were written to, in order.
 
     """
+    written: list[Path] = []
+
+    try:
+        for index, pixels in enumerate(frames):
+            written.append(write_png(frame_path(path, index), pixels, size))
+    except BaseException:
+        for frame in written:
+            frame.unlink(missing_ok=True)
+
+        raise
+
+    return written
+
+
+def frame_path(path: str | Path, index: int) -> Path:
+    """
+    Name the file of a frame, next to the one of the animation.
+
+    Args:
+        path: Destination of the animation.
+        index: The number of the frame.
+
+    Returns:
+        The path of the frame.
+
+    """
     destination = Path(path)
 
-    return [
-        write_png(
-            destination.with_name(f'{ destination.stem }_{index:04d}.png'),
-            pixels,
-            size,
-        )
-        for index, pixels in enumerate(frames)
-    ]
+    return destination.with_name(f'{ destination.stem }_{index:04d}.png')
+
+
+def animation_kind(path: str | Path, playback: Playback) -> str:
+    """
+    Settle what an animation is written as, before any of it is drawn.
+
+    Args:
+        path: Where the animation is to be written.
+        playback: How it runs.
+
+    Returns:
+        What ``animation_format()`` says, the place being one that can be
+        written to.
+
+    """
+    kind = animation_format(path, playback)
+    check_destination(frame_path(path, 0) if kind == PNG else path)
+
+    return kind
 
 
 def write_animation(  # ruff: ignore[too-many-parameters]

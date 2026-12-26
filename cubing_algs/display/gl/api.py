@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.constants import FINGERPRINT_FILL
-from cubing_algs.display.gl.encode import animation_format
+from cubing_algs.display.gl.encode import animation_kind
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.encode import write_animation
 from cubing_algs.display.gl.film import Film
@@ -240,7 +240,7 @@ def animate(
         The paths written to: the animation alone, or one per frame.
 
     """
-    kind = animation_format(path, playback)
+    kind = animation_kind(path, playback)
     film = Film.of(cube, moves, presentation, playback)
     runs = film.runs()
 

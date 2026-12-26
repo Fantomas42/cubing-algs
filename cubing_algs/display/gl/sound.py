@@ -10,6 +10,7 @@ and an algorithm made of a few turns becomes a tune one recognizes.
 Pure Python: the sound is computed, filtered and written as a WAV file
 with the standard library alone, and is the same at every call.
 """
+import io
 import math
 import sys
 import wave
@@ -20,6 +21,8 @@ from operator import add
 from pathlib import Path
 from typing import NamedTuple
 
+from cubing_algs.display.files import check_destination
+from cubing_algs.display.files import write_file
 from cubing_algs.display.gl.animation import Cue
 from cubing_algs.display.gl.film import timetable
 from cubing_algs.display.gl.presentation import DEFAULT_PLAYBACK
@@ -299,15 +302,20 @@ def write_sound(
         )
         raise UnknownOptionError(msg)
 
+    check_destination(target)
+
     samples = play_sound(moves, voice, playback)
 
     if sys.byteorder == 'big':  # pragma: no cover
         samples.byteswap()
 
-    with wave.open(str(target), 'wb') as file:
+    # Given a path it cannot open, it raises a second time when collected
+    written = io.BytesIO()
+
+    with wave.open(written, 'wb') as file:
         file.setnchannels(1)
         file.setsampwidth(samples.itemsize)
         file.setframerate(SAMPLE_RATE)
         file.writeframes(samples.tobytes())
 
-    return target
+    return write_file(target, written.getvalue())

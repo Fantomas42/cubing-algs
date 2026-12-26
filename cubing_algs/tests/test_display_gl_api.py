@@ -41,6 +41,7 @@ from cubing_algs.vcube import VCube
 if TYPE_CHECKING:
     from cubing_algs.display.options import OVERLAYS
 from cubing_algs.display.options import OVERLAYS
+from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import WindowOptions
 
 SEXY = "R U R' U'"
@@ -554,6 +555,28 @@ class AlgorithmRenderTestCase(unittest.TestCase):
             algo.render(image_size=IMAGE_SIZE),
             algo.render(image_size=IMAGE_SIZE, impact_mask=False),
         )
+
+    def test_an_overlay_left_empty(self) -> None:
+        """An empty overlay is none, hence the impact mask shows."""
+        algo = parse_moves(SEXY)
+        plain = algo.render(image_size=IMAGE_SIZE)
+
+        for empty in ('', None):
+            with self.subTest(overlay=empty):
+                options = cast('PictureOptions', {
+                    'overlay': empty, 'image_size': IMAGE_SIZE,
+                })
+
+                self.assertEqual(algo.render(**options), plain)
+
+                with mock.patch.object(VCube, 'view', autospec=True) as view:
+                    algo.view(**options)
+
+                with mock.patch.object(VCube, 'show_3d', autospec=True) as show:
+                    algo.show_3d(**options)
+
+                for shown in (view, show):
+                    self.assertTrue(shown.call_args.kwargs['mask'])
 
     def test_the_cube_size_reaches_the_image(self) -> None:
         """An algorithm renders on the size of cube it is given."""

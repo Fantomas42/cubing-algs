@@ -28,6 +28,7 @@ from cubing_algs.constants import OFFSET_ORIENTATION_MAP
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.constants import ROTATIONS
 from cubing_algs.constants import WIDE_CHAR
+from cubing_algs.display.files import check_destination
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import CubeOptions
@@ -953,6 +954,7 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         # ruff: enable[import-outside-top-level]
 
         check_options(PageOptions, options)
+        check_destination(path)
 
         return cube_page(
             self.held(options), parse_moves(moves), options,

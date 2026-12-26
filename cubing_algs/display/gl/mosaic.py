@@ -24,6 +24,7 @@ from typing import Self
 from typing import Unpack
 
 from cubing_algs.constants import FACE_ORDER
+from cubing_algs.display.files import check_destination
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.overlay import to_light
 from cubing_algs.display.gl.scene import CHANNEL_MAXIMUM
@@ -570,6 +571,7 @@ class Mosaic:
         # ruff: enable[import-outside-top-level]
 
         check_options(MosaicPageOptions, options)
+        check_destination(path)
 
         return mosaic_page(
             self, options, progress or say_progress,

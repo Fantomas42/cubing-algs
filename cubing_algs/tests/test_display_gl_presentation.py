@@ -13,6 +13,7 @@ from cubing_algs.display.gl.constants import FRAME_RATE
 from cubing_algs.display.gl.constants import HOLD_END
 from cubing_algs.display.gl.constants import HOLD_START
 from cubing_algs.display.gl.constants import MOVE_DURATION
+from cubing_algs.display.gl.constants import POSTER_LIMIT
 from cubing_algs.display.gl.constants import RENDER_SIZE
 from cubing_algs.display.gl.constants import STUDIO_LOOK
 from cubing_algs.display.gl.constants import Look
@@ -130,6 +131,29 @@ class TestPresentationSize(unittest.TestCase):
             (RENDER_SIZE, RENDER_SIZE),
         )
 
+    def test_a_size_nothing_is_drawn_at(self) -> None:
+        """Test that an image has pixels, and a poster not too many."""
+        for side in (0, -4):
+            with (
+                    self.subTest(side=side),
+                    self.assertRaisesRegex(ValueError, '1 pixel wide'),
+            ):
+                Presentation(image_size=side)
+
+        self.assertEqual(
+            Presentation(image_size=POSTER_LIMIT, quality='poster').size,
+            (POSTER_LIMIT, POSTER_LIMIT),
+        )
+
+        with self.assertRaisesRegex(ValueError, 'poster'):
+            Presentation(image_size=POSTER_LIMIT + 1, quality='poster')
+
+    def test_zero_is_the_default_size(self) -> None:
+        """Test that the option left at zero still means the default."""
+        self.assertEqual(
+            Presentation.from_options({'image_size': 0}), Presentation(),
+        )
+
 
 class TestPresentationPieces(unittest.TestCase):
     """Tests for what a lighting and a material settle together."""
@@ -216,6 +240,14 @@ class TestPlayback(unittest.TestCase):
         for shutter in (-0.1, 1.1, nan):
             with self.subTest(shutter=shutter), self.assertRaises(ValueError):
                 Playback(shutter=shutter)
+
+        for hold in (-1.0, nan):
+            with self.subTest(hold=hold):
+                with self.assertRaisesRegex(ValueError, 'first image is held'):
+                    Playback(hold_start=hold)
+
+                with self.assertRaisesRegex(ValueError, 'last image is held'):
+                    Playback(hold_end=hold)
 
 
 class TestPlaybackDurations(unittest.TestCase):

@@ -186,6 +186,20 @@ class TestPage(unittest.TestCase):
         self.assertEqual(attributes['title'], HOSTILE)
         self.assertEqual(attributes['sandbox'], 'allow-scripts')
 
+    def test_no_dialog(self) -> None:
+        """
+        Test that a page asks its questions itself.
+
+        The frame of a notebook ignores the dialogs of a browser, the one
+        printing included, without a word.
+        """
+        player = read_web('player.js')
+
+        for dialog in ('confirm(', 'alert(', 'prompt('):
+            self.assertNotIn(dialog, player)
+
+        self.assertIn("self !== top && self.origin === 'null'", player)
+
     def test_gather(self) -> None:
         """Test that several cubes share the shaders of a page."""
         pages = [

@@ -880,6 +880,15 @@ class TestViewerFraming(unittest.TestCase):
 
         self.assertEqual(self.viewer.camera.aspect, 1.0)
 
+    def test_a_window_no_screen_holds(self) -> None:
+        """Test that a window is refused before any is opened."""
+        for size in ((0, 0), (300, 0), (-4, 300), (300, 100000)):
+            with (
+                    self.subTest(size=size),
+                    self.assertRaisesRegex(ValueError, 'A window is 1 to'),
+            ):
+                Viewer(VCube(), window_size=size)
+
 
 class TestViewerInput(unittest.TestCase):
     """

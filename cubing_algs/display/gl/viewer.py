@@ -50,6 +50,7 @@ from cubing_algs.display.gl.constants import SPREAD_SETTLED
 from cubing_algs.display.gl.constants import STAGED_SHUTTER_STEPS
 from cubing_algs.display.gl.constants import VIEWER_BACKGROUND
 from cubing_algs.display.gl.constants import VIEWER_SIZE
+from cubing_algs.display.gl.constants import WINDOW_LIMIT
 from cubing_algs.display.gl.constants import WINDOW_SAMPLES
 from cubing_algs.display.gl.constants import WINDOW_SHUTTER_STEPS
 from cubing_algs.display.gl.constants import ZOOM_STEP
@@ -473,7 +474,22 @@ class Viewer:
     played: 'tuple[VCube, deque[tuple[str, float]]]' = field(init=False)
 
     def __post_init__(self) -> None:
-        """Settle what is drawn, and how it is framed, once and for all."""
+        """
+        Settle what is drawn, and how it is framed, once and for all.
+
+        Raises:
+            ValueError: When no window is of the size asked for.
+
+        """
+        width, height = self.window_size
+
+        if not all(1 <= side <= WINDOW_LIMIT for side in (width, height)):
+            msg = (
+                f'A window is 1 to { WINDOW_LIMIT } pixels wide and high, '
+                f'got { width }x{ height }'
+            )
+            raise ValueError(msg)
+
         self.read_options()
 
         self.cube, self.mask = resolve_display(
@@ -491,7 +507,6 @@ class Viewer:
 
         self.played = self.awaited = (self.cube, self.pending)
 
-        width, height = self.window_size
         self.camera = OrbitCamera.from_rotation(
             self.rotation, self.distance, self.geometry.radius, width / height,
             self.presentation.fill,
