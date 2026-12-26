@@ -11,6 +11,7 @@
 uniform int bounces;
 uniform bool glassy;
 uniform float ground_shadow;
+uniform bool surrounded;
 uniform float gamma;
 uniform float rim_strength;
 uniform float rim_power;
@@ -172,11 +173,13 @@ vec4 followed(vec3 from, vec3 ray, bool landed)
 
         if (ground < hit.away && !chosen(gone)) {
             // The ground seen by the cube, in the light left on it
+            vec3 paint = ground_paint(from, ray, pixel_width(picture_size));
+
             light = toward_light();
             from += ground * ray;
             from.y = floor_height + CLEAR;
             gain = through ? 1.0 : gain;
-            left *= ground_color / open_ground();
+            left *= paint / open_ground();
             awaited = light.y > 0.0
                 ? left * gain * key_light() * light_direction.y : vec3(0.0);
             ray = scattered(UP, chances());
@@ -187,8 +190,10 @@ vec4 followed(vec3 from, vec3 ray, bool landed)
 
         if (hit.away >= FAR) {
             // What melted into the background is the background
-            if (through && grounded) {
-                return vec4(min(sum + left * ground_color, BRIGHTEST), 1.0);
+            if (through && surrounded) {
+                vec3 seen = behind_all(from, ray, pixel_width(picture_size));
+
+                return vec4(min(sum + left * seen, BRIGHTEST), 1.0);
             }
 
             float veil = through ? VEIL : 1.0;

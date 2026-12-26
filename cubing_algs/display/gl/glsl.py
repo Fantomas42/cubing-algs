@@ -23,8 +23,8 @@ What is seen through is drawn by programs of its own, the same under both
 lightings: ``glass``, over what ``glass-far`` drew of the other side, and
 ``hologram``. The ones after it draw a cube for its ground: ``shadow``
 and ``mirror``. ``develop``, ``blur`` and ``compose`` then take the place
-of ``tone`` to put a halo around the cube and a ground under it.
-``expose`` adds up the moments a blurred image is made of.
+of ``tone`` to put a halo around the cube, a ground under it and a
+backdrop behind. ``expose`` adds up the moments a blurred image is made of.
 
 A drawing is painted in flat tones, by ``piece-flat`` and the like. Its
 edges are found by ``ink`` in what ``trace`` tells of the pieces, and one
@@ -89,8 +89,10 @@ PAINT = ('cube', 'tones', 'carried', 'footprint', 'made', 'surface')
 
 # The same for the ones following the light, before and after the chunk
 # saying what is drawn in a material.
-FOLLOWED = ('cube', 'tones', 'told', 'made', 'surface')
-MET = ('shape', 'studio', 'chance', 'bodies', 'ground', 'follow')
+FOLLOWED = ('cube', 'tones', 'told', 'made', 'surface', 'noise')
+MET = (
+    'shape', 'studio', 'chance', 'bodies', 'backdrop', 'ground', 'follow',
+)
 
 PROGRAMS: dict[str, Shaders] = {
     'cube': Shaders(('cube.vert',), ('lamp', 'cube.frag')),
@@ -102,15 +104,18 @@ PROGRAMS: dict[str, Shaders] = {
         (*PAINT, 'plain', 'shape', 'grid', 'studio', 'piece_studio.frag'),
     ),
     'patterned-classic': Shaders(
-        PIECE, (*PAINT, 'pattern', 'lamp', 'piece_classic.frag'),
+        PIECE, (*PAINT, 'noise', 'pattern', 'lamp', 'piece_classic.frag'),
     ),
     'patterned-studio': Shaders(
         PIECE,
-        (*PAINT, 'pattern', 'shape', 'grid', 'studio', 'piece_studio.frag'),
+        (
+            *PAINT, 'noise', 'pattern', 'shape', 'grid', 'studio',
+            'piece_studio.frag',
+        ),
     ),
     'piece-flat': Shaders(PIECE, (*PAINT, 'plain', 'tint', 'piece_flat.frag')),
     'patterned-flat': Shaders(
-        PIECE, (*PAINT, 'pattern', 'tint', 'piece_flat.frag'),
+        PIECE, (*PAINT, 'noise', 'pattern', 'tint', 'piece_flat.frag'),
     ),
     'glass': Shaders(
         PIECE, (*PAINT, 'plain', 'studio', 'tint', 'glass.frag'),
@@ -131,7 +136,10 @@ PROGRAMS: dict[str, Shaders] = {
     ),
     'mirror-patterned': Shaders(
         PIECE,
-        (*PAINT, 'pattern', 'studio', 'tint', 'mirror', 'mirror.frag'),
+        (
+            *PAINT, 'noise', 'pattern', 'studio', 'tint', 'mirror',
+            'mirror.frag',
+        ),
     ),
     'depth': Shaders(
         ('cube', 'shape', 'stand', 'depth.vert'), ('depth.frag',),
@@ -172,8 +180,8 @@ PROGRAMS: dict[str, Shaders] = {
     'compose': Shaders(
         ('screen.vert',),
         (
-            'cube', 'shape', 'grid', 'tones', 'footprint', 'tint', 'ground',
-            'cast', 'landing', 'compose.frag',
+            'cube', 'shape', 'grid', 'tones', 'footprint', 'tint', 'noise',
+            'backdrop', 'ground', 'cast', 'landing', 'compose.frag',
         ),
     ),
     'poster-plain': Shaders(
@@ -194,7 +202,10 @@ PROGRAMS: dict[str, Shaders] = {
     ),
     'poster-compose': Shaders(
         ('screen.vert',),
-        ('tones', 'ground', 'landing', 'poster_ground', 'compose.frag'),
+        (
+            'tones', 'noise', 'backdrop', 'ground', 'landing',
+            'poster_ground', 'compose.frag',
+        ),
     ),
     'refine': Shaders(('screen.vert',), ('landing', 'refine.frag')),
     'ink': Shaders(('screen.vert',), ('ink.frag',)),
@@ -205,7 +216,8 @@ PROGRAMS: dict[str, Shaders] = {
     'riso': Shaders(('screen.vert',), ('landing', 'drawing', 'riso.frag')),
     'pixel': Shaders(('screen.vert',), ('landing', 'drawing', 'pixel.frag')),
     'bake': Shaders(
-        ('bake.vert',), ('tones', 'footprint', 'made', 'pattern', 'bake.frag'),
+        ('bake.vert',),
+        ('tones', 'footprint', 'made', 'noise', 'pattern', 'bake.frag'),
     ),
     'spread': Shaders(('screen.vert',), ('spread.frag',)),
     'trail': Shaders(('shape', 'trail.vert'), ('trail.frag',)),

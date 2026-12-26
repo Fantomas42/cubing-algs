@@ -31,13 +31,14 @@ from cubing_algs.display.options import DEFAULT_MATERIAL
 from cubing_algs.vcube import VCube
 
 # What is written to a program on its own, outside of the three mappings:
-# the framing, the samplers, what a pass is told of the others, and the
-# ground. A program refuses a name it does not have, not one left out.
+# the framing, the samplers, what a pass is told of the others, the ground
+# and the backdrop. A program refuses a name it does not have, not one left out.
 WRITTEN_ALONE = {
     'behind', 'blur_along', 'blur_size', 'blur_width', 'camera_position',
     'draw_pitch', 'draw_size', 'ink_reach', 'ink_size',
     'floor_height', 'floor_spread', 'ground_color', 'ground_shadow',
-    'ground_shine', 'ground_spill', 'grounded', 'halo', 'lit', 'mapped',
+    'ground_shine', 'ground_spill', 'grounded', 'surrounded', 'backdrop',
+    'backdrop_ink', 'backdrop_mark', 'halo', 'lit', 'mapped',
     'mirroring', 'see_through', 'shadow_extent', 'shadow_projection',
     'opaque', 'shadow_reach', 'share', 'shining', 'straight', 'trail_share',
     'veil', 'bounces', 'box_count', 'faded_paths', 'glassy', 'lamplit',

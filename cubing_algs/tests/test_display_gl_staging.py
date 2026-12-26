@@ -229,8 +229,50 @@ class TestGround(StudioTestCase):
             with self.subTest(scenery=scenery.name):
                 self.assertEqual(len(backgrounds), 1)
                 self.assertEqual(
-                    backgrounds.pop()[3], 255 if scenery.ground else 0,
+                    backgrounds.pop()[3], 255 if scenery.opaque else 0,
                 )
+
+    def test_a_backdrop_is_seen_from_everywhere(self) -> None:
+        """Test that it stays where its ground is gone, and is opaque."""
+        scene = build_scene(VCube(), DAY.colors, DAY.geometry(3))
+        plain = replace(DAY, scenery=SCENERIES['day'], rotation='y45x40')
+        flat = self.picture(plain, scene)
+
+        self.assertEqual(flat[0], flat[-1])
+
+        for name in ('training', 'training-dark', 'space'):
+            for rotation in ('', 'y45x-34', 'x-90', 'y45x40', 'x90'):
+                pixels = self.picture(replace(
+                    DAY, scenery=SCENERIES[name], rotation=rotation,
+                    image_size=128,
+                ), scene)
+                edge = pixels[:1024] + pixels[-1024:]
+
+                with self.subTest(scenery=name, rotation=rotation):
+                    self.assertEqual({pixel[3] for pixel in pixels}, {255})
+                    self.assertGreater(len(set(edge)), 3)
+
+    def test_a_cube_floats_in_space(self) -> None:
+        """Test that nothing is lit nor reflected under it."""
+        scene = build_scene(VCube(), DAY.colors, DAY.geometry(3))
+        shiny = replace(SCENERIES['space'], shine=1.0)
+
+        self.assertEqual(
+            self.picture(replace(DAY, scenery=shiny), scene),
+            self.picture(replace(DAY, scenery=SCENERIES['space']), scene),
+        )
+
+    def test_a_ground_may_be_laid_in_space(self) -> None:
+        """Test that a ground asked for in the void is drawn there."""
+        scene = build_scene(VCube(), DAY.colors, DAY.geometry(3))
+        landed = replace(SCENERIES['space'], ground='#b9c4cf')
+        void, moon = (
+            self.picture(replace(DAY, scenery=scenery), scene)
+            for scenery in (SCENERIES['space'], landed)
+        )
+        foot = DAY.image_size * 8 + DAY.image_size // 2
+
+        self.assertGreater(sum(moon[foot][:3]), sum(void[foot][:3]) + 100)
 
     def test_the_shadow_and_the_reflection_are_there(self) -> None:
         """Test what the ground is made of, one term after the other."""

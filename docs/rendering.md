@@ -118,8 +118,10 @@ cube.render(shape='twisted', material='metal')
 | ![scenery none](images/scenery-none.webp) | ![scenery day](images/scenery-day.webp) | ![scenery night](images/scenery-night.webp) | ![scenery red](images/scenery-red.webp) |
 |---|---|---|---|
 | `none` | `day` | `night` | `red` |
-| ![scenery water](images/scenery-water.webp) | ![scenery rose](images/scenery-rose.webp) |  |  |
-| `water` | `rose` |  |  |
+| ![scenery water](images/scenery-water.webp) | ![scenery rose](images/scenery-rose.webp) | ![scenery training](images/scenery-training.webp) | ![scenery training-dark](images/scenery-training-dark.webp) |
+| `water` | `rose` | `training` | `training-dark` |
+| ![scenery space](images/scenery-space.webp) |  |  |  |
+| `space` |  |  |  |
 
 - **`none`** (default): a transparent background
 - **`day`**: pale grey
@@ -127,6 +129,9 @@ cube.render(shape='twisted', material='metal')
 - **`red`**: red
 - **`water`**: deep green, a clear reflection
 - **`rose`**: pink
+- **`training`**: the empty room of a fighting game, ruled on every side
+- **`training-dark`**: the same room, its lights out
+- **`space`**: the void and a few stars, the cube floating in it
 
 ```python
 cube.render(scenery='water')
@@ -134,7 +139,19 @@ cube.render(scenery='water')
 
 A scenery is a ground, which takes the shadow of the cube and reflects it. The
 picture is then opaque, and the cube a little smaller. The ground goes away once it is
-looked at from below.
+looked at from below. The walls of a room stay, and `space` has no ground at all: no
+shadow, no reflection, and nothing to draw over the desktop of a transparent window.
+
+What is behind the cube is only seen, through glass too in the `poster` quality:
+a metal goes on reflecting the studio. A room is painted in the colors one likes:
+
+```python
+from dataclasses import replace
+
+from cubing_algs.display.options import SCENERIES
+
+cube.render(scenery=replace(SCENERIES['training'], ground='#f3e3c3', ink='#7a4b2a'))
+```
 
 ### Drawing
 
@@ -499,6 +516,63 @@ Path('cube.png').write_bytes(image)
 python -m cubing_algs apply "F L F U' R U F2 L2 U' L' B D' B' L2 U" --render cube.png --drawing riso --material frosted --scenery day
 ```
 
+### Training mode
+
+![Training mode](images/choice-training-mode.webp)
+
+```python
+from pathlib import Path
+
+from cubing_algs import VCube
+
+cube = VCube()
+cube.rotate("F L F U' R U F2 L2 U' L' B D' B' L2 U")
+image = cube.render(material='stickers', scenery='training')
+Path('cube.png').write_bytes(image)
+```
+
+```bash
+python -m cubing_algs apply "F L F U' R U F2 L2 U' L' B D' B' L2 U" --render cube.png --material stickers --scenery training
+```
+
+### After hours
+
+![After hours](images/choice-after-hours.webp)
+
+```python
+from pathlib import Path
+
+from cubing_algs import VCube
+
+cube = VCube()
+cube.rotate("U2 D2 R2 L2 F2 B2")
+image = cube.render(material='neon', scenery='training-dark')
+Path('cube.png').write_bytes(image)
+```
+
+```bash
+python -m cubing_algs apply "U2 D2 R2 L2 F2 B2" --render cube.png --material neon --scenery training-dark
+```
+
+### Adrift
+
+![Adrift](images/choice-adrift.webp)
+
+```python
+from pathlib import Path
+
+from cubing_algs import VCube
+
+cube = VCube()
+cube.rotate("R U R' U'")
+image = cube.render(shape='apart', scenery='space')
+Path('cube.png').write_bytes(image)
+```
+
+```bash
+python -m cubing_algs apply "R U R' U'" --render cube.png --shape apart --scenery space
+```
+
 ### A film of it
 
 ![A film of it](images/choice-a-film-of-it.webp)
@@ -543,7 +617,7 @@ What a picture is:
 | `rotation` | y45x-34, or the front of a mosaic | Camera rotation string, e.g. 'y45x-34' |
 | `distance` | 10 | Camera distance from the cube center |
 | `lighting` | **`studio`**, `classic` | How the light falls |
-| `scenery` | **`none`**, `day`, `night`, `red`, `water`, `rose` | What surrounds the cube |
+| `scenery` | **`none`**, `day`, `night`, `red`, `water`, `rose`, `training`, `training-dark`, `space` | What surrounds the cube |
 | `drawing` | **`photo`**, `comic`, `blueprint`, `riso`, `pixel` | Graphic style of the image |
 | `quality` | **`realtime`**, `poster` | How the image is computed |
 | `trails` | none | Algorithm whose moves leave trails of light |

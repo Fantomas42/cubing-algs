@@ -105,7 +105,10 @@ value:
   reflection, which never hides the cube and is gone once looked at from
   below. The cube is then drawn smaller and the image is opaque; in a
   transparent window, only the shadow and the reflection are drawn over
-  the desktop.
+  the desktop. `training` is the empty room of a fighting game, ruled on
+  its ground and its walls, `training-dark` the same one with its lights
+  out, and `space` has the cube float in the void, among a few stars. A
+  `Scenery` of one's own takes them through `backdrop`, `ink` and `mark`.
 - **The style of the image**, `drawing`: `comic`, `blueprint`, `riso` and
   `pixel`. The edges are found from the pieces, not from their colors.
   Dots, lines and pixels are shares of the image.

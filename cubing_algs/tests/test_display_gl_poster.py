@@ -379,6 +379,36 @@ class TestPoster(PosterTestCase):
                 self.assertLessEqual(furthest(live[-1], traced[-1]), 2)
                 self.assertEqual({pixel[3] for pixel in traced}, {255})
 
+    def test_a_backdrop_is_the_same_in_both_qualities(self) -> None:
+        """Test that a room and space are drawn alike around the cube."""
+        for name in ('training', 'training-dark', 'space'):
+            for rotation in ('y45x-34', 'y45x40'):
+                presentation = replace(
+                    PLAIN, scenery=SCENERIES[name], rotation=rotation,
+                )
+                live = split(self.picture(presentation, 0))
+                traced = split(self.picture(presentation))
+
+                with self.subTest(scenery=name, rotation=rotation):
+                    self.assertLessEqual(
+                        furthest(
+                            b''.join(live[-SIDE:]), b''.join(traced[-SIDE:]),
+                        ), 2,
+                    )
+
+    def test_a_backdrop_is_seen_through_glass(self) -> None:
+        """Test that a piece of glass shows what is behind it."""
+        glass = replace(PLAIN, material=MATERIALS['glass'])
+        dark, light = (
+            split(self.picture(replace(glass, scenery=replace(
+                SCENERIES['training'], ground=color, ink=color, mark=color,
+            ), rotation='y45x40'), 32))
+            for color in ('#101010', '#f0f0f0')
+        )
+        middle = SIDE // 2 * (SIDE + 1)
+
+        self.assertGreater(sum(light[middle][:3]), sum(dark[middle][:3]) + 30)
+
     def test_a_cube_darkens_its_ground(self) -> None:
         """Test that a shadow falls, and none of what is made of light."""
         solid = split(self.picture(DAY, 64))

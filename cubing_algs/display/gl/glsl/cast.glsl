@@ -66,7 +66,7 @@ float lit_ground(vec3 point)
 }
 
 // The ground at a place of the picture.
-vec4 ground(vec2 place)
+vec4 ground(vec2 place, vec2 size)
 {
     vec3 point;
     float shade = 1.0;
@@ -101,5 +101,5 @@ vec4 ground(vec2 place)
         shade = tone_of(shade);
     }
 
-    return lay_ground(seen, vec3(shade), fade);
+    return lay_ground(place, size, seen, vec3(shade), fade);
 }

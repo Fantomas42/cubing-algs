@@ -1,10 +1,10 @@
 // The last pass of a picture with something around the cube: its halo
-// over it, and the ground under both.
+// over it, and the ground and the backdrop under both.
 uniform sampler2D picture;
 uniform sampler2D near_halo;
 uniform sampler2D far_halo;
 uniform float halo;
-uniform bool grounded;
+uniform bool surrounded;
 uniform bool straight;
 
 out vec4 f_color;
@@ -15,7 +15,8 @@ const vec2 HALO = vec2(0.40, 0.35);
 void main()
 {
     vec4 cube = texelFetch(picture, ivec2(landed()), 0);
-    vec2 place = landed() / vec2(textureSize(picture, 0));
+    vec2 size = vec2(textureSize(picture, 0));
+    vec2 place = landed() / size;
 
     if (halo > 0.0) {
         vec3 spilt = halo * (
@@ -32,8 +33,8 @@ void main()
 
     // A tone is blended over how much it changes to the next pixel, which
     // has to be computed too, even under the cube
-    if (grounded && (flattened || cube.a < 1.0)) {
-        cube += (1.0 - cube.a) * ground(place);
+    if (surrounded && (flattened || cube.a < 1.0)) {
+        cube += (1.0 - cube.a) * ground(place, size);
     }
 
     f_color = vec4(

@@ -328,6 +328,17 @@ SELECTION: tuple[Exhibit, ...] = (
         title='Three inks',
     ),
     Exhibit(
+        PATTERNS['CubeInTheCube'],
+        {'material': 'stickers', 'scenery': 'training'},
+        title='Training mode',
+    ),
+    Exhibit(
+        PATTERNS['EasyCheckerboard'],
+        {'material': 'neon', 'scenery': 'training-dark'},
+        title='After hours',
+    ),
+    Exhibit(options={'shape': 'apart', 'scenery': 'space'}, title='Adrift'),
+    Exhibit(
         options={
             'material': 'marble', 'scenery': 'day', 'feel': 'magnetic',
             'camera': 'director', 'shutter': 0.5,

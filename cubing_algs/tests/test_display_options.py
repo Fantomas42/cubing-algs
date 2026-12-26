@@ -23,6 +23,7 @@ from cubing_algs.display.options import DEFAULT_VOICE
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import RENAMED
+from cubing_algs.display.options import SCENERIES
 from cubing_algs.display.options import SHAPES
 from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import AnimationOptions
@@ -35,6 +36,7 @@ from cubing_algs.display.options import MotionOptions
 from cubing_algs.display.options import PageOptions
 from cubing_algs.display.options import PictureOptions
 from cubing_algs.display.options import PlayOptions
+from cubing_algs.display.options import Scenery
 from cubing_algs.display.options import SoundOptions
 from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
@@ -190,6 +192,26 @@ class TestVoice(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, field),
                 ):
                     Voice('flute', 'sine', *numbers)
+
+
+class TestScenery(unittest.TestCase):
+    """Tests for a scenery of one's own."""
+
+    def test_an_unknown_backdrop_is_refused(self) -> None:
+        """Test that the backdrops there are get listed."""
+        with self.assertRaisesRegex(UnknownOptionError, 'space'):
+            Scenery('mine', '#ffffff', backdrop='jungle')
+
+    def test_a_room_takes_a_ground(self) -> None:
+        """Test that walls of no color are refused."""
+        with self.assertRaisesRegex(ValueError, 'ground'):
+            Scenery('mine', backdrop='room')
+
+    def test_only_nothing_is_transparent(self) -> None:
+        """Test that a ground or a backdrop fills the picture."""
+        for name, scenery in SCENERIES.items():
+            with self.subTest(scenery=name):
+                self.assertEqual(scenery.opaque, name != 'none')
 
 
 class TestCheckOptions(unittest.TestCase):

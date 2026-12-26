@@ -11,7 +11,8 @@ from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.scenery import Ground
 from cubing_algs.display.gl.scenery import dimmed_look
-from cubing_algs.display.gl.scenery import ground_color
+from cubing_algs.display.gl.scenery import linear_color
+from cubing_algs.display.gl.scenery import scenery_uniforms
 from cubing_algs.display.gl.scenery import view_rays
 from cubing_algs.display.gl.transforms import AXIS_X
 from cubing_algs.display.gl.transforms import IDENTITY
@@ -144,9 +145,7 @@ class TestSceneryLight(unittest.TestCase):
 
     def test_the_ground_is_read_as_light(self) -> None:
         """Test that a color of a screen becomes what a lamp gives."""
-        red, green, blue = ground_color(
-            replace(SCENERIES['day'], ground='#ff8005'),
-        )
+        red, green, blue = linear_color('#ff8005')
 
         self.assertAlmostEqual(red, 1.0)
         self.assertAlmostEqual(green, 0.2159, places=4)
@@ -154,7 +153,24 @@ class TestSceneryLight(unittest.TestCase):
 
     def test_no_ground_gives_no_light(self) -> None:
         """Test that a cube standing on nothing has a black one."""
-        self.assertEqual(ground_color(SCENERIES['none']), (0.0, 0.0, 0.0))
+        self.assertEqual(linear_color(''), (0.0, 0.0, 0.0))
+
+    def test_the_shaders_know_a_backdrop_by_its_place(self) -> None:
+        """Test what each kind of scenery is told as."""
+        for name, told in {
+                'none': (False, False, 0), 'day': (True, True, 0),
+                'training': (True, True, 1), 'space': (False, True, 2),
+        }.items():
+            values = scenery_uniforms(SCENERIES[name])
+
+            with self.subTest(scenery=name):
+                self.assertEqual(
+                    (
+                        values['grounded'], values['surrounded'],
+                        values['backdrop'],
+                    ),
+                    told,
+                )
 
     def test_a_scenery_and_a_material_dim_the_light(self) -> None:
         """Test that both shares are taken off, whatever the lighting."""

@@ -10,7 +10,8 @@ standing on a ground, spilling a halo or seen through is drawn in steps:
    under the ground, which gives its reflection;
 2. the cube itself is drawn alone, over nothing;
 3. what is bright of it is blurred twice, for a halo;
-4. the ground is laid under all that, and the whole of it lands.
+4. the ground and the backdrop are laid under all that, and the whole of
+   it lands.
 
 A drawing is finished from there by ``draw()``, once every moment is in,
 and the trails of an algorithm are laid over that by ``lay_trails()``.
@@ -46,7 +47,7 @@ from cubing_algs.display.gl.poster import pack_tables
 from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.scenery import Ground
 from cubing_algs.display.gl.scenery import dimmed_look
-from cubing_algs.display.gl.scenery import ground_color
+from cubing_algs.display.gl.scenery import scenery_uniforms
 from cubing_algs.display.gl.scenery import view_rays
 from cubing_algs.display.gl.transforms import IDENTITY
 from cubing_algs.display.gl.transforms import Quat
@@ -290,7 +291,7 @@ def paint(
     values: dict[str, object] = {}
 
     try:
-        if shot.scenery.ground:
+        if shot.scenery.opaque:
             values |= draw_ground(pipeline, renderer, shot, look, size)
 
         light = pipeline.fit(size, min(look.samples, pipeline.limit))
@@ -356,7 +357,7 @@ def compose(
         values | {
             'straight': straight,
             'halo': shot.material.halo,
-            'grounded': bool(shot.scenery.ground),
+            'surrounded': shot.scenery.opaque,
             'see_through': shot.see_through,
         },
         over=not straight,
@@ -557,16 +558,14 @@ def traced_values(
     if not solid:
         values['core_radius'] = renderer.heart_radius
 
-    return values | {
+    return values | scenery_uniforms(scenery) | {
         'bounces': BOUNCES + LAYER_BOUNCES * max(scene.size - 3, 0),
         'camera_position': shot.camera.position,
         'floor_height': ground.height,
         'glassy': material.body == GLASS,
-        'ground_color': ground_color(scenery),
         'ground_shadow': material.shadow if solid else 1.0,
         'ground_shine': scenery.shine * (material.shadow or 1.0),
         'ground_spill': SPILL * material.halo,
-        'grounded': bool(scenery.ground),
         'lamplit': not is_light(look, material),
         'picture_size': size,
         'shining': material.body == LIGHT,
@@ -728,7 +727,7 @@ def lay_trails(
     ribbons.texture.use(TRAIL_UNITS['ribbons'])
     pipeline.cover(
         'lay-trails', TRAIL_UNITS | {
-            'straight': straight, 'opaque': bool(first.scenery.ground),
+            'straight': straight, 'opaque': first.scenery.opaque,
         },
         over=not straight,
     )
@@ -911,7 +910,8 @@ def draw_ground(
     """
     Draw the cube for its ground: its shadow, then its reflection.
 
-    Neither is drawn from under the ground, where it is gone.
+    Neither is drawn from under the ground, where it is gone, nor when
+    there is only a backdrop, which the last pass is told of all the same.
 
     Args:
         pipeline: What the two of them are kept in.
@@ -928,7 +928,7 @@ def draw_ground(
     ground = Ground.under(scene, look, shot.orientation)
     framing = Framing.of(shot.camera, shot.orientation)
 
-    if framing.position.y > ground.height:
+    if shot.scenery.ground and framing.position.y > ground.height:
         shadows = pipeline.aside('shadows', (SHADOW_SIZE, SHADOW_SIZE))
         shadows.use()
         renderer.draw_shadow(scene, Framing(
@@ -959,13 +959,14 @@ def draw_ground(
 
         mirror.texture.use(UNITS['mirror'])
 
-    return look_uniforms(look) | scene_uniforms(scene) | {
+    values = look_uniforms(look) | scene_uniforms(scene)
+
+    return values | scenery_uniforms(shot.scenery) | {
         'camera_position': framing.position,
         'world': shot.orientation.to_matrix().values,
         'view_rays': view_rays(shot.camera),
         'floor_height': ground.height,
         'floor_spread': ground.spread,
-        'ground_color': ground_color(shot.scenery),
         # What lets the light through is reflected as faintly
         'ground_shine': shot.scenery.shine * (material.shadow or 1.0),
         'ground_shadow': 0.0 if scene.hidden else material.shadow,

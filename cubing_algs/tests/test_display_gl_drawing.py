@@ -496,7 +496,7 @@ class TestPaper(DrawingTestCase):
         for drawn in DRAWN:
             pictures = [
                 self.picture(replace(drawn, scenery=scenery))
-                for scenery in SCENERIES.values() if scenery.ground
+                for scenery in SCENERIES.values() if scenery.opaque
             ]
 
             with self.subTest(drawing=drawn.drawing.name):

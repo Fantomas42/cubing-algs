@@ -28,6 +28,7 @@ from cubing_algs.display.gl.transforms import Mat4
 from cubing_algs.display.gl.transforms import Quat
 from cubing_algs.display.gl.transforms import Vec3
 from cubing_algs.display.look import Look
+from cubing_algs.display.options import BACKDROPS
 from cubing_algs.display.options import Material
 from cubing_algs.display.options import Scenery
 
@@ -47,29 +48,49 @@ DIMMED_LOOKS = 16
 LINEAR_THRESHOLD = 0.04045
 
 
-def ground_color(scenery: Scenery) -> Color:
+def linear_color(color: str) -> Color:
     """
-    Read the light the ground of a scenery stands for.
+    Read the light a color of a scenery stands for.
 
     Args:
-        scenery: What the cube stands on.
+        color: The color, ``#rrggbb``, or nothing.
 
     Returns:
-        The three channels of its color, in linear light, black when it
-        has none.
+        Its three channels, in linear light, black when there is none.
 
     """
-    if not scenery.ground:
+    if not color:
         return (0.0, 0.0, 0.0)
 
     red, green, blue = (
         channel / 12.92
         if channel <= LINEAR_THRESHOLD
         else ((channel + 0.055) / 1.055) ** 2.4
-        for channel in build_color(scenery.ground)
+        for channel in build_color(color)
     )
 
     return (red, green, blue)
+
+
+def scenery_uniforms(scenery: Scenery) -> dict[str, object]:
+    """
+    Tell the shaders what surrounds a cube.
+
+    Args:
+        scenery: What the cube stands on, and what is behind it.
+
+    Returns:
+        The value of each uniform, by its name.
+
+    """
+    return {
+        'grounded': bool(scenery.ground),
+        'surrounded': scenery.opaque,
+        'ground_color': linear_color(scenery.ground),
+        'backdrop': BACKDROPS.index(scenery.backdrop),
+        'backdrop_ink': linear_color(scenery.ink),
+        'backdrop_mark': linear_color(scenery.mark),
+    }
 
 
 @lru_cache(maxsize=DIMMED_LOOKS)

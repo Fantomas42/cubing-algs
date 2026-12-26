@@ -16,7 +16,7 @@ const float DEEPENED = 2.0;
 const float SMOOTHED = 1.0 / 640.0;
 
 // The ground at a place of the picture.
-vec4 ground(vec2 place)
+vec4 ground(vec2 place, vec2 wide)
 {
     ivec2 pixel = ivec2(landed());
     ivec2 size = textureSize(traced_shade, 0);
@@ -43,12 +43,12 @@ vec4 ground(vec2 place)
     }
 
     if (samples < 1e-3) {
-        return lay_ground(vec4(0.0), vec3(1.0), fade);
+        return lay_ground(place, wide, vec4(0.0), vec3(1.0), fade);
     }
 
     shade = pow(max(shade / samples, 0.0), vec3(DEEPENED));
 
     return lay_ground(
-        seen / samples, see_through ? min(shade, 1.0) : shade, fade
+        place, wide, seen / samples, see_through ? min(shade, 1.0) : shade, fade
     );
 }

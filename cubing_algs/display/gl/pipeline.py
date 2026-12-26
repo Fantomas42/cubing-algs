@@ -232,12 +232,12 @@ def is_staged(
         drawing: The style it is drawn in.
 
     Returns:
-        True when there is a ground, a halo, something seen through, or
-        flat tones, which are light under any lighting.
+        True when there is a ground, a backdrop, a halo, something seen
+        through, or flat tones, which are light under any lighting.
 
     """
     return bool(
-        scenery.ground or material.halo or material.body != SOLID
+        scenery.opaque or material.halo or material.body != SOLID
         or drawing.flat,
     )
 

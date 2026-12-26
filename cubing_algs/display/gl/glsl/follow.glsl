@@ -9,7 +9,6 @@
  */
 uniform vec2 picture_size;
 uniform bool lamplit;
-uniform bool grounded;
 uniform float ground_shine;
 uniform float ground_spill;
 uniform vec3 core_color;
@@ -82,9 +81,7 @@ float to_ground(vec3 from, vec3 ray, out float gone)
     }
 
     float away = (floor_height - from.y) / ray.y;
-    gone = smoothstep(
-        GROUND_FADE.x, GROUND_FADE.y, length((from + away * ray).xz)
-    );
+    gone = ground_gone((from + away * ray).xz);
 
     return away;
 }

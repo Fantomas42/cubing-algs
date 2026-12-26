@@ -930,7 +930,7 @@ drawing. A name that does not exist is refused, with the ones that do:
 |---|---|---|
 | `material` | **`stickerless`**, `stickers`, `frosted`, `metal`, `clay`, `glass`, `hologram`, `neon`, `lava`, `galaxy`, `iridescent`, `marble` | What the pieces are made of |
 | `shape` | **`cube`**, `balls`, `pillow`, `twisted`, `apart` | Form of the pieces |
-| `scenery` | **`none`**, `day`, `night`, `red`, `water`, `rose` | What surrounds the cube |
+| `scenery` | **`none`**, `day`, `night`, `red`, `water`, `rose`, `training`, `training-dark`, `space` | What surrounds the cube |
 | `drawing` | **`photo`**, `comic`, `blueprint`, `riso`, `pixel` | Graphic style of the image |
 | `lighting` | **`studio`**, `classic` | How the light falls |
 | `overlay` | **`none`**, `mobility`, `impact`, `cycles`, `ergonomics` | Analysis painted on the stickers |

@@ -71,6 +71,12 @@ BODIES = (SOLID, GLASS, LIGHT)
 PIXEL = 'pixel'
 FINISHES = ('', 'comic', 'blueprint', 'riso', PIXEL)
 
+# What may be seen behind a cube in place of a plain color, nothing coming
+# first. The shader knows a backdrop by its place here.
+ROOM = 'room'
+SPACE = 'space'
+BACKDROPS = ('', ROOM, SPACE)
+
 # What may be measured of an algorithm on every facelet, nothing coming
 # first.
 MOBILITY = 'mobility'
@@ -261,6 +267,13 @@ class Scenery:
     the cube the ground reflects, from 0 to 1, and ``fill`` how much of
     the picture the cube takes, one being all it can: the rest is left to
     its shadow and its reflection.
+
+    ``backdrop``, one of ``BACKDROPS``, is what is seen behind it in place
+    of a plain color. ``room`` closes the ground with walls and a ceiling,
+    ruled in the color ``ink``, a circle of the color ``mark`` around the
+    cube; it takes a ground, whose color is the one of the walls too.
+    ``space`` is the void, and a cube floats in it when there is no
+    ground.
     """
 
     name: str
@@ -268,6 +281,37 @@ class Scenery:
     key: float = 1.0
     shine: float = 0.0
     fill: float = 1.0
+    backdrop: str = ''
+    ink: str = '#000000'
+    mark: str = '#000000'
+
+    def __post_init__(self) -> None:
+        """
+        Refuse a surrounding nobody knows how to draw.
+
+        Raises:
+            UnknownOptionError: When there is no such backdrop.
+            ValueError: When a room has no ground.
+
+        """
+        if self.backdrop not in BACKDROPS:
+            msg = unknown_name('backdrop', self.backdrop, BACKDROPS[1:])
+            raise UnknownOptionError(msg)
+
+        if self.backdrop == ROOM and not self.ground:
+            msg = 'A room needs a ground, the color of its walls'
+            raise ValueError(msg)
+
+    @property
+    def opaque(self) -> bool:
+        """
+        Tell whether anything is seen around the cube.
+
+        Returns:
+            True when there is a ground or a backdrop.
+
+        """
+        return bool(self.ground or self.backdrop)
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,6 +520,15 @@ SCENERIES: dict[str, Scenery] = {
     'red': Scenery('red', '#b3262b', key=1.0, shine=0.2, fill=0.74),
     'water': Scenery('water', '#24505c', key=0.9, shine=0.8, fill=0.74),
     'rose': Scenery('rose', '#e6a3b4', key=1.05, shine=0.25, fill=0.74),
+    'training': Scenery(
+        'training', '#dfe3e8', key=1.0, shine=0.18, fill=0.62,
+        backdrop=ROOM, ink='#4b545f', mark='#c8322f',
+    ),
+    'training-dark': Scenery(
+        'training-dark', '#141a24', key=0.85, shine=0.35, fill=0.62,
+        backdrop=ROOM, ink='#4aa0dc', mark='#f0822a',
+    ),
+    'space': Scenery('space', key=0.85, fill=0.58, backdrop=SPACE),
 }
 DRAWINGS: dict[str, Drawing] = {
     'photo': Drawing('photo'),
@@ -625,8 +678,12 @@ class FingerprintOptions(CubeOptions, total=False):
       or less, and make the image opaque. The cube is drawn smaller, to
       leave them some room. The ground stays where it is when a layer
       turns, follows a cube held or opened, never hides any part of it,
-      and is gone once looked at from below. Over a transparent window,
-      only the shadow and the reflection are drawn, over the desktop.
+      and is gone once looked at from below. ``training`` is the empty
+      room of a fighting game, ruled on every side, and ``training-dark``
+      the same one, its lights out: their walls stay when the ground is
+      gone. ``space`` has no ground: the cube floats in the void, among a
+      few stars. Over a transparent window, only the shadow and the
+      reflection are drawn, over the desktop, and nothing of ``space``.
     - ``drawing``: the graphic style of the image, a name of
       ``DRAWINGS`` or a ``Drawing``. ``photo`` adds nothing to what the
       light does. ``comic`` paints the cube in flat tones, prints dots
