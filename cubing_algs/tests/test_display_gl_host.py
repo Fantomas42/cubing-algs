@@ -225,12 +225,12 @@ def setUpModule() -> None:
 class TestViewerHelp(unittest.TestCase):
     """Tests for the one place the shortcuts of the viewer are written."""
 
-    README = Path(__file__).parents[2] / 'README.md'
+    GUIDE = Path(__file__).parents[2] / 'docs' / 'rendering.md'
 
-    @unittest.skipUnless(README.exists(), 'the README is not installed')
-    def test_the_readme_quotes_the_shortcuts_verbatim(self) -> None:
+    @unittest.skipUnless(GUIDE.exists(), 'the guide is not installed')
+    def test_the_guide_quotes_the_shortcuts_verbatim(self) -> None:
         """Test that the documented shortcuts are the ones a window shows."""
-        self.assertIn(VIEWER_HELP, self.README.read_text())
+        self.assertIn(VIEWER_HELP, self.GUIDE.read_text(encoding='utf-8'))
 
 
 @requires_glfw

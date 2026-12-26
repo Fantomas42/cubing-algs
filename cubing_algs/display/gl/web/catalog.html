@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>cubing-algs in 3D: every look</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: #f1f2f3; --ink: #15181b; --soft: #596067; --line: #cdd1d5;
+  --edge: #7a828a; --panel: #fff; --act: #0b4fd0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14171a; --ink: #eceef0; --soft: #a0a8af; --line: #343a40;
+    --edge: #78818a; --panel: #1d2125; --act: #7eacff;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 4rem; }
+body {
+  margin: 0; padding: 0 1rem 3rem; background: var(--paper); color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+header, main { max-width: 84rem; margin: 0 auto; }
+h1 { margin: 1.5rem 0 .25rem; font-size: 1.75rem; line-height: 1.2; }
+h2 { margin: 2.5rem 0 0; font-size: 1.35rem; text-transform: capitalize; }
+h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+section > p, header p { margin: 0 0 1rem; color: var(--soft); }
+nav {
+  position: sticky; top: 0; z-index: 1; display: flex; gap: .25rem;
+  margin: 0 -1rem; padding: .5rem 1rem; overflow-x: auto;
+  background: var(--paper); border-bottom: 1px solid var(--line);
+}
+nav a {
+  padding: .5rem .75rem; border-radius: 6px; color: var(--act);
+  text-decoration: none; white-space: nowrap;
+}
+nav a:hover { text-decoration: underline; }
+.cards {
+  display: grid; gap: 1rem; align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+}
+.choices { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+article {
+  min-width: 0; overflow: hidden; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+/* Dark in both themes: what shines is made for it */
+article img { display: block; width: 100%; height: auto; background: #262b31; }
+article h3, details { margin: .6rem .75rem; }
+small {
+  padding: .1rem .4rem; border: 1px solid var(--edge); border-radius: 4px;
+  color: var(--soft); font-size: .75rem; font-weight: 400;
+}
+summary { min-height: 1.75rem; color: var(--act); cursor: pointer; }
+pre {
+  margin: .5rem 0; padding: .6rem; background: var(--paper);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  border-radius: 6px; font: .8125rem/1.5 ui-monospace, monospace;
+}
+button {
+  min-height: 2.5rem; padding: 0 .8rem; cursor: pointer; background: none;
+  border: 1px solid var(--edge); border-radius: 6px; color: inherit; font: inherit;
+  font-size: .875rem;
+}
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+header .code { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+header pre { margin: 0; background: var(--panel); border: 1px solid var(--line); }
+@media (max-width: 34rem) {
+  .cards:not(.choices) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  article:has([open]) { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>cubing-algs in 3D</h1>
+<p>Every look of the library, drawn by it. Under each picture, the Python and the command line that make it again; most of them go together.</p>
+<div class="code"><pre tabindex="0">pip install 'cubing-algs[opengl]' pillow</pre><button type="button">Copy</button></div>
+<p>To walk through them on a cube of your own, in a window:</p>
+<div class="code"><pre tabindex="0">python -m cubing_algs showroom</pre><button type="button">Copy</button></div>
+</header>
+<nav aria-label="Options"><a href="#choices">combinations</a>{{links}}</nav>
+<main>
+<section id="choices"><h2>Combinations</h2>
+<p>A few that go well together.</p>
+<div class="cards choices">{{choices}}</div></section>
+{{sections}}
+</main>
+<script>
+document.addEventListener('click', async ({target}) => {
+  const box = target.closest('button')?.parentElement;
+  if (!box) return;
+  const code = box.querySelector('pre'), said = target.dataset.said ??= target.textContent;
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    target.textContent = 'Copied';
+  } catch {
+    // A page opened from a disk may be refused the clipboard
+    getSelection().selectAllChildren(code);
+    target.textContent = document.execCommand('copy') ? 'Copied' : 'Selected: press Ctrl C';
+  }
+  setTimeout(() => { target.textContent = said; }, 1500);
+});
+</script>
+</body>
+</html>

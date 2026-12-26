@@ -556,8 +556,11 @@ class Renderer:
         framebuffer = self.context.fbo
         mask = framebuffer.color_mask
         framebuffer.color_mask = (False, False, False, False)
+        # The masks of a framebuffer are only read when it is bound
+        framebuffer.use()
         brush.vertex_array.render(instances=instances)
         framebuffer.color_mask = mask
+        framebuffer.use()
 
     def draw_trails(
             self,

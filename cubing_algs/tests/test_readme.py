@@ -44,8 +44,9 @@ SECTION_OR_BLOCK = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-# Sections that open windows and need the opengl extra: compiled only
-WINDOW_SECTIONS = {'GPU Rendering'}
+# Sections that open windows and need the opengl extra: compiled only here,
+# and run by test_display_gl_docs.py
+WINDOW_SECTIONS = {'3D Rendering'}
 
 # What opens the comment of an output that changes from one run to the next
 EXAMPLE_MARK = 'e.g. '

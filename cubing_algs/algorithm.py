@@ -754,6 +754,8 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         lit as a solid rather than flat.
 
         Requires the ``opengl`` extra.
+        ``python -m cubing_algs showroom`` walks through every look, and
+        gives the code of each.
 
         Args:
             size: Size of the cube (default 3).

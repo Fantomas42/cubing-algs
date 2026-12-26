@@ -7,6 +7,20 @@ is described in [RELEASING.md](RELEASING.md).
 
 ### Changed (may break callers)
 
+- **The 3D rendering has another look by default.** `render()`, `view()`,
+  `animate()` and the subcommands drawing in 3D light the cube as a
+  photographer's studio would, in a stickerless cube with rounded pieces,
+  painted with the new palette `studio` when none is named. The previous
+  pictures are still there, byte for byte:
+
+  ```python
+  cube.render(lighting='classic', material='stickers')
+  ```
+
+  `palette='default'` gives the former colors under the new light. A bare
+  `Look(...)` keeps the classic lighting; `DEFAULT_LOOK` is now the
+  studio, to be varied with `replace()`. The SVG and terminal outputs are
+  unchanged.
 - Between two releases, `develop` carries a development number
   (`1.0.22.dev0` now): `cubing_algs.__version__` no longer gives the
   number of the last release to code that differs from it, and the CI
@@ -32,167 +46,153 @@ is described in [RELEASING.md](RELEASING.md).
   `**options`: `inspect.signature` no longer lists them, and one that
   does not exist raises `UnknownOptionError`, a `ValueError`, where it
   raised `TypeError`. Every call that was valid stays valid.
-- `render()`, `view()`, `animate()` and the subcommands drawing in 3D
-  light the cube as a photographer's studio would, in a stickerless cube
-  with rounded pieces, painted with the new palette `studio` when none is
-  named. `lighting='classic', material='stickers'` gives the previous
-  pictures back, byte for byte. A bare `Look(...)` keeps the classic
-  lighting; `DEFAULT_LOOK` is now the studio, to be varied with
-  `replace()`. The SVG and terminal outputs are unchanged.
 - The extension of the path given to `animate()` says what is written:
   `.webp`, `.gif`, or `.png` for a numbered file per frame. Any other
   one raises `UnknownOptionError` before anything is drawn, where a GIF
   was written whatever the path said. Without any, a GIF still is.
-- `Turn`, `build_turn` and `turn_coordinates` moved from
-  `cubing_algs.display.gl.animation` to `cubing_algs.display.gl.turns`.
-- `ease` moved from `cubing_algs.display.gl.animation` to
-  `cubing_algs.display.feel`; `gif_image`, `gif_delays` and
-  `check_gif_frame_rate` of `display.gl.encode` became `drawn_image`,
-  `frame_delays` and `check_frame_rate`.
-- `cubing_algs.display.gl.shaders` and the `CORE_ENV_*` constants are
-  gone, the shaders being files now; `OffscreenTarget` lives in
-  `display.gl.pipeline`, `pack_colors` became `pack_piece`, and the
-  instances of a `Scene` hold the place of their piece;
-  `Scene.pack_instances()` returns the bytes of each piece, in a list.
+- Inside `cubing_algs.display.gl`, names moved: `Turn`, `build_turn` and
+  `turn_coordinates` from `animation` to `turns`, `ease` from `animation`
+  to `cubing_algs.display.feel`, `OffscreenTarget` to `pipeline`.
+  `gif_image`, `gif_delays` and `check_gif_frame_rate` of `encode` became
+  `drawn_image`, `frame_delays` and `check_frame_rate`, and `pack_colors`
+  became `pack_piece`. The module `shaders` and the `CORE_ENV_*` constants
+  are gone, the shaders being files now. The instances of a `Scene` hold
+  the place of their piece, and `Scene.pack_instances()` returns the bytes
+  of each piece, in a list.
 - The subcommands `apply` and `case` write a warning on the error output
   for a rendering option that no requested output reads, `--distance`
   without `--render` nor `--view` for instance. It was ignored in silence.
 
 ### Added
 
-- The options of the 3D rendering are defined once, in
-  `cubing_algs.display.options`, for every method and subcommand drawing
-  a cube. New ones: `lighting` (a name or a `Look`), `move_duration`, and
-  for `animate()` `frame_rate`, `loop`, `hold_start` and `hold_end`.
-- `quality='poster'` follows the light from one bounce to the next, in
-  every 3D output: true refraction in `glass`, colors spilling on one
+3D rendering, whose guide, `docs/rendering.md`, shows a picture of every
+value:
+
+- **To see it all**: `python -m cubing_algs showroom` opens a window whose
+  keys walk through every value of every option, draw a combination at
+  random, and give the Python and the command line of what is shown.
+  `showroom --sheet page.html` writes the same looks on a page, each with
+  its code to copy, for a machine without a screen. A value added to a
+  registry is in both.
+- **The options** are defined once, in `cubing_algs.display.options`, for
+  every method and subcommand drawing a cube. The `--help` of the
+  subcommands lists their values and their defaults, and gives commands
+  ready to be copied.
+- **What the cube is made of**, `material`: `stickerless`, the default,
+  `stickers`, `frosted`, `metal`, `clay`, `glass`, `hologram`, `neon`,
+  `lava`, `galaxy`, `iridescent` and `marble`. A pattern goes with its
+  piece when a layer turns, `lava` and `galaxy` change with time, in a
+  window at rest too, and `hologram`, `neon`, `lava` and `galaxy` spill a
+  halo, for which the cube is drawn a little smaller. The colors of the
+  cube are lost in `iridescent`, on purpose.
+- **Its form**, `shape`: `balls`, `pillow`, `twisted` and `apart`, at every
+  size. `apart` is the cube TAB opens in a window: the image holds it
+  whole, and a viewer built with it starts open.
+- **Its light**, `lighting`, a name or a `Look`: `studio`, a dome, three
+  softboxes the plastic reflects, a main light with soft shadows and a
+  tone mapping, or `classic`. `Look` gains `shading`, `key_strength` and
+  `exposure`, which acts on the classic lighting too. The palette
+  `studio`, made for it, is there for every output taking a palette.
+- **What surrounds it**, `scenery`: `day`, `night`, `red`, `water` and
+  `rose` stand the cube on a colored ground, with its shadow and its
+  reflection, which never hides the cube and is gone once looked at from
+  below. The cube is then drawn smaller and the image is opaque; in a
+  transparent window, only the shadow and the reflection are drawn over
+  the desktop.
+- **The style of the image**, `drawing`: `comic`, `blueprint`, `riso` and
+  `pixel`. The edges are found from the pieces, not from their colors.
+  Dots, lines and pixels are shares of the image.
+- **An analysis on the stickers**, `overlay`: `mobility` (how often each
+  was carried), `impact` (how far it went), `cycles` (the cycle its piece
+  belongs to) or `ergonomics` (the effort of the moves that carried it).
+  It tells of the algorithm, or of the history of a `VCube`, follows the
+  pieces along an animation, and leaves alone what a mask hides, dims or
+  marks. With one, the `impact_mask` of `Algorithm.render()` and
+  `Algorithm.view()`, now `None` by default, is off unless it is `True`;
+  without any, it is on as before. `display.gl.legend()` and
+  `Viewer.legend` give its title, its bounds and its colors.
+- **How it is computed**, `quality`: `poster` follows the light from one
+  bounce to the next: true refraction in `glass`, colors spilling on one
   another, soft shadows. An image takes seconds rather than milliseconds;
   a window refines what it shows once nothing moves.
-- `overlay` paints an analysis of the moves on the stickers: `mobility`
-  (how often each was carried), `impact` (how far it went), `cycles` (the
-  cycle its piece belongs to) or `ergonomics` (the effort of the moves
-  that carried it). It tells of the algorithm, or of the history of a
-  `VCube`, follows the pieces along an animation, and leaves alone what a
-  mask hides, dims or marks. With one, the `impact_mask` of
-  `Algorithm.render()` and `Algorithm.view()`, now `None` by default, is
-  off unless it is `True`; without any, it is on as before. `cubing_algs.display.gl.legend()` and
-  `Viewer.legend` give its title, its bounds and its colors.
-- `trails` draws the way the stickers take through an algorithm, given as
-  a string or an `Algorithm`, around the cube of every 3D output.
-- `Algorithm.fingerprint()`, and the subcommand `fingerprint`: the same
-  ribbons without the cube, the algorithm being repeated until every
-  sticker is back at its place. `display.gl.closing_repetitions()` counts
-  the times. Past 1000 moves both are cut, with a `UserWarning`.
-- `VCube.strip()`, `Algorithm.strip()` and the subcommand `strip` draw
-  every move of an algorithm, caught halfway and named, `columns` in a
-  row, the legend of an `overlay` under them.
-- `display.gl.Duel(cube, first, second, labels=...)` and the subcommand
-  `duel` play two algorithms side by side, each in the time `ergonomics`
-  estimates: `render()`, `animate()` and `view()`. A `DuelError` refuses
-  two algorithms leaving the cube in different states, but with
-  `check=False`.
-- `display.gl.identicon(text)` and the subcommand `identicon` make the
-  cube standing for a text: a scramble and options picked by its hash,
-  from tables frozen by `version`. An option given to an output wins.
-- `display.gl.Mosaic.from_image(path, width=44)` and the subcommand
-  `mosaic` draw a photo with a wall of cubes, reduced to the colors of a
-  palette: `render()` and `view()`, with the options of a picture that
-  mean something on a wall, and `algorithm(row, column)`, the moves
+- **How it moves**: `feel` (`smooth`, `magnetic`, `spring`, `robot`) says
+  how a layer turns, `camera='director'` goes where each move is best
+  seen, `shutter`, from 0 to 1, blurs what moves along its way, up to 24
+  moments per image in a file and 4 in a window, `speed` plays the moves,
+  the pauses and the timestamps faster or slower, and `move_duration`
+  says how long a quarter turn lasts. Dragging the mouse takes the camera
+  from the director, and Space gives it back.
+- **The way of the stickers**: `trails` draws it around the cube, for an
+  algorithm given as a string or an `Algorithm`, and
+  `Algorithm.fingerprint()`, or the subcommand `fingerprint`, draws
+  nothing else, the algorithm being repeated until every sticker is back.
+  `display.gl.closing_repetitions()` counts the times. Past 1000 moves
+  both are cut, with a `UserWarning`.
+- **Animations**: `animate()` writes animated WebP files, in every color
+  and with soft edges, without holding the frames in memory; `lossless`
+  keeps every pixel. `dither` mixes the 256 colors of a GIF. `frame_rate`,
+  `loop`, `hold_start` and `hold_end` are options.
+- **The terminal**: `show_3d()` and `play_3d()` on `VCube`, `Algorithm`,
+  `Duel` and `identicon()`, `show_3d()` on `Mosaic`, and `--terminal`: two
+  pixels a character, in 24 bits, or true images where the environment
+  announces a terminal reading the protocol of Kitty. The cursor comes
+  back whatever happens, and what is redirected to a file is given the
+  last image alone.
+- **3D objects**: `to_model(path)` on `VCube`, `Algorithm` and
+  `identicon()`, and `--model`, write a `.glb` or a `.usdz`, one node per
+  piece, playing its moves; a `VCube` takes them as `moves`. Only
+  `marble`, `iridescent`, `lava` and `galaxy` need the `opengl` extra.
+  Halos stay out of the file, and what USDZ cannot say is approximated.
+- **Web pages**: `to_html(path)` on `VCube`, `Algorithm`, `Duel`, `Mosaic`
+  and `identicon()`, and `--html`, write one file of some 100 KiB playing
+  the cube in 3D, with a `voice` and a `title`. It asks nothing of the
+  network, and is drawn by the shaders of the library in a browser with
+  WebGL 2; neither a GPU nor the `opengl` extra is needed to write it. The
+  page of a mosaic is its assembly plan, to print or to tick. A `WebPage`
+  comes back, which a notebook shows; `WebPage.gather()` puts several in
+  one.
+- **Sound**: `Algorithm.to_wav(path)` and the subcommand `wav` write a note
+  per face, on the dates of `timetable()`, played on a `voice`
+  (`music-box`, `bass` or `glass`). It takes no extra.
+- **Strips**: `VCube.strip()`, `Algorithm.strip()` and the subcommand
+  `strip` draw every move of an algorithm, caught halfway and named,
+  `columns` in a row, the legend of an `overlay` under them.
+- **Duels**: `display.gl.Duel(cube, first, second, labels=...)` and the
+  subcommand `duel` play two algorithms side by side, each in the time
+  `ergonomics` estimates. A `DuelError` refuses two algorithms leaving the
+  cube in different states, but with `check=False`.
+- **Identicons**: `display.gl.identicon(text)` and the subcommand
+  `identicon` make the cube standing for a text: a scramble and options
+  picked by its hash, from tables frozen by `version`. An option given to
+  an output wins.
+- **Mosaics**: `display.gl.Mosaic.from_image(path, width=44)` and the
+  subcommand `mosaic` draw a photo with a wall of cubes, reduced to the
+  colors of a palette, and `algorithm(row, column)` gives the moves
   showing the face of a cube. `groups` gathers the cubes alike, and
   `assembly()` goes through them with what is done so far. Pillow reads
   the photo; `Mosaic.from_pixels()` and `Mosaic(faces)` do without. A
   `MosaicError` refuses what makes no wall.
-- `show_3d()` and `play_3d()` draw the 3D cube in the terminal, on
-  `VCube`, `Algorithm`, `display.gl.Duel` and `identicon()`, and
-  `show_3d()` on `display.gl.Mosaic`: two pixels a character, in 24 bits,
-  or true images where the environment announces a terminal reading the
-  protocol of Kitty. The cursor comes back whatever happens, and what is
-  redirected to a file is given the last image alone. `--terminal` does it
-  for `apply`, `case`, `animate`, `duel`, `identicon` and `mosaic`.
-- `Algorithm.to_wav(path)` and the subcommand `wav` write how an algorithm
-  sounds: a note per face, on the dates of `timetable()`, played on a
-  `voice` (`music-box`, `bass` or `glass`). It takes no extra.
-- `to_model(path)` on `VCube`, `Algorithm` and `identicon()` writes a 3D
-  object, `.glb` or `.usdz`, one node per piece, playing its moves; a
-  `VCube` takes them as `moves`. `--model` does it for `apply`, `case`,
-  `animate` and `identicon`. Only `marble`, `iridescent`, `lava` and
-  `galaxy` need the `opengl` extra. Halos stay out of the file, and what
-  USDZ cannot say is approximated.
-- `to_html(path)` on `VCube`, `Algorithm`, `display.gl.Duel`,
-  `display.gl.Mosaic` and `identicon()` writes a web page playing the
-  cube in 3D, with the options of an animation, a `voice` and a `title`:
-  one file of some 100 KiB, which asks nothing of the network and is
-  drawn by the shaders of the library in a browser with WebGL 2. It needs
-  no GPU nor the `opengl` extra to be written. The page of a mosaic is its
-  assembly plan, to print or to tick. A `WebPage` comes back, which a
-  notebook shows; `WebPage.gather()` puts several in one. `--html` does it
-  for `apply`, `animate`, `case`, `duel`, `identicon` and `mosaic`.
-- The subcommand `animate` no longer requires `--out` once it is given
-  `--terminal`, `--model` or `--html`, and Ctrl-C leaves any subcommand with the
-  code 130 rather than a traceback.
-- A `Stage` takes a `corner`, for a viewer to draw in a part of a
-  framebuffer and leave the rest alone.
-- `feel`: `magnetic`, `spring` and `robot` turn the layers some other way
-  than `smooth`, in animations and windows. A `Feel` says its `curve`.
-- `shutter`, from 0 to 1, blurs what moves along its way, averaging
-  several moments as light: up to 24 per image in a file, 4 in a window.
-- `speed` plays the moves, the pauses and the timestamps faster or slower.
-- `camera='director'` goes where each move is best seen, a little before
-  it starts, and comes back; dragging the mouse takes it over in a
-  window, and Space gives it back.
-- `animate()` writes animated WebP files, in every color and with soft
-  edges, without holding the frames in memory; `lossless` keeps every
-  pixel. `dither` mixes the 256 colors of a GIF.
-- `cubing_algs.display.gl.timetable()` gives the date and the duration of
+- **Dates**: `display.gl.timetable()` gives the date and the duration of
   every move of an algorithm, without a GPU.
-- `lighting='studio'`: a dome, three softboxes reflected by the plastic, a
-  main light with soft shadows, layers turning included, and a tone
-  mapping. `Look` gains `shading`, `key_strength` and `exposure`.
-- `material='stickerless'`, plastic colored in the mass, beside
-  `'stickers'`; both work under both lightings. A `Material` says
-  `printed`, `roughness`, `metalness` and `coat`.
-- Seven more materials: `frosted`, `metal`, `clay`, `marble`,
-  `iridescent`, `lava` and `galaxy`, for every 3D output and under both
-  lightings. A pattern goes with its piece when a layer turns, and `lava`
-  and `galaxy` change with time, in a window at rest too. The colors of
-  the cube are lost in `iridescent`, on purpose. A `Material`
-  also says `scatter`, `tint`, `tinted`, `pattern`, `glow` and `flow`.
-- `scenery`: `day`, `night`, `red`, `water` and `rose` stand the cube on a
-  colored ground, with its shadow and its reflection, which never hides
-  the cube and is gone once looked at from below. The cube is then drawn
-  smaller and the image is opaque; in a transparent window, only the
-  shadow and the reflection are drawn over the desktop. `none`, the
-  default, changes nothing. A `Scenery` says `ground`, `key`, `shine` and
-  `fill`.
-- Three materials one sees into, or by: `glass`, `hologram`, whose hidden
-  faces all show, and `neon`. The last two, `lava` and `galaxy` spill a
-  halo around them, for which the cube is drawn a little smaller. A
-  `Material` also says `body`, `halo`, `lit` and
-  `shadow`.
-- `shape`: `balls`, `pillow`, `twisted` and `apart`, at every size, for
-  every 3D output, material, scenery and lighting. `apart` is the cube
-  TAB opens in a window: the image holds it whole, and a viewer built
-  with it starts open. A `Shape` says `rounding`, `pillow`, `twist` and
-  `spread`.
-- `drawing`: `comic`, `blueprint`, `riso` and `pixel` finish the picture in
-  a graphic style, for every 3D output, material, shape, scenery and
-  lighting; `photo`, the default, changes nothing. The edges are found
-  from the pieces, not from their colors: two pieces of the same color
-  are told apart. Dots, lines and pixels are shares of the image, and the
-  background stays transparent without a scenery. A `Drawing` says
-  `finish`, `flat`, `blank`, `line` and `pitch`.
-- The `exposure` of a `Look` acts on the classic lighting too.
-- Palette `studio`, saturated colors made for the studio lighting, for
-  every output taking a palette.
-- `Algorithm.render()`, `.view()` and `.animate()` take a `mask`, which
-  replaces the impact mask, and `view()` an `image_size`, the side of a
-  square window.
-- `Presentation.from_options()`, `Playback.from_options()` and
-  `Viewer.from_options()` build the objects of the backend from the same
-  options, and `Viewer` takes them as fields.
-- `case` takes `--mode`, which wins over the one of its step, and
-  `--mask`; `apply` and `case` take `--window-size`, `--debug` and
-  `--show-axes`.
+- **Values of one's own**: `Material`, `Shape`, `Scenery`, `Drawing`,
+  `Overlay`, `Feel` and `Voice` are described in `display.options`, and
+  given in place of a name.
+- **Masks and sizes**: `Algorithm.render()`, `.view()` and `.animate()`
+  take a `mask`, which replaces the impact mask, and `view()` an
+  `image_size`, the side of a square window. `case` takes `--mode`, which
+  wins over the one of its step, and `--mask`; `apply` and `case` take
+  `--window-size`, `--debug` and `--show-axes`.
+- **For who builds on the backend**: `Presentation.from_options()`,
+  `Playback.from_options()` and `Viewer.from_options()` read the same
+  options, `Viewer` takes them as fields, and a `Stage` takes a `corner`,
+  for a viewer to draw in a part of a framebuffer and leave the rest
+  alone.
+
+Command line:
+
+- Ctrl-C leaves any subcommand with the code 130 rather than a traceback.
+- `animate` no longer requires `--out` once it is given `--terminal`,
+  `--model` or `--html`.
 
 ### Fixed
 
@@ -248,9 +248,6 @@ is described in [RELEASING.md](RELEASING.md).
   the moves pushed: the ones pushed before it, not drawn yet, were played
   on top of it. One put from another thread while the viewer loads the
   one before is no longer lost.
-- `quality='poster'` solves the rounded edges of a piece from where the
-  light meets its box: some were missed from afar, which left wrong
-  pixels along the edges of a cube.
 
 ## 1.0.21 - 2026-12-20
 

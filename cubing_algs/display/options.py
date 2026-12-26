@@ -1030,13 +1030,15 @@ class Option:
     ``values`` is the registry an option names its values in, empty for
     one taking anything: it is held, not copied, so a value registered
     later is a value of the option. ``read`` turns a command line
-    argument into the option, and is ``bool`` for a mere flag.
+    argument into the option, and is ``bool`` for a mere flag. ``default``
+    says in words what one without any registry is when it is left out.
     """
 
     summary: str
     values: Mapping[str, object] = field(default_factory=dict)
     read: Callable[[str], object] = str
     metavar: str = 'NAME'
+    default: str = ''
 
     @property
     def help(self) -> str:
@@ -1044,36 +1046,50 @@ class Option:
         Describe the option on one line, its values included.
 
         Returns:
-            The summary, followed by the values, the default one first.
+            The summary, followed by the values, the default one first
+            and said to be.
 
         """
-        if not self.values:
-            return self.summary
+        if self.values:
+            first, *others = self.values
+            names = ', '.join([f'{ first } (default)', *others])
 
-        return f'{ self.summary }: { ", ".join(self.values) }'
+            return f'{ self.summary }: { names }'
+
+        if self.default:
+            return f'{ self.summary } (default: { self.default })'
+
+        return self.summary
 
 
 # Every option of every output, by name.
 OPTIONS: dict[str, Option] = {
-    'mode': Option('Display mode, e.g. oll, pll, f2l'),
+    'mode': Option(
+        'Display mode, e.g. oll, pll, f2l', default='every sticker shown',
+    ),
     'mask': Option('Display mask', metavar='MASK'),
     'orientation': Option(
         'Orientation the cube is held in, e.g. DF', metavar='FACES',
+        default='as it is',
     ),
-    'palette': Option('Color palette'),
+    'palette': Option(
+        'Color palette', default='studio, or default in classic lighting',
+    ),
     'material': Option('What the pieces are made of', MATERIALS),
     'shape': Option('Form of the pieces', SHAPES),
     'image_size': Option(
         'Width and height of the image, or of the window',
         read=int, metavar='PIXELS',
+        default='512, 256 in a strip, 1320 for a mosaic, 480 in a page',
     ),
     'rotation': Option(
         "Camera rotation string, e.g. 'y45x-34'",
         read=rotation_argument, metavar='ROTATION',
+        default='y45x-34, or the front of a mosaic',
     ),
     'distance': Option(
         'Camera distance from the cube center',
-        read=float, metavar='DISTANCE',
+        read=float, metavar='DISTANCE', default='10',
     ),
     'lighting': Option('How the light falls', LIGHTINGS),
     'scenery': Option('What surrounds the cube', SCENERIES),
@@ -1085,41 +1101,47 @@ OPTIONS: dict[str, Option] = {
     ),
     'columns': Option(
         'How many drawings a row of the strip holds',
-        read=int, metavar='COUNT',
+        read=int, metavar='COUNT', default='4',
     ),
     'feel': Option('How a layer turns', FEELS),
     'shutter': Option(
         'Share of the time between two images the shutter is open, 0 to 1',
-        read=float, metavar='SHARE',
+        read=float, metavar='SHARE', default='0',
     ),
     'speed': Option(
         'How fast everything goes, 0.5 for twice as slow',
-        read=float, metavar='FACTOR',
+        read=float, metavar='FACTOR', default='1',
     ),
     'camera': Option('Who holds the camera', CAMERAS),
     'voice': Option('What the moves sound like', VOICES),
-    'title': Option('What the page is called', metavar='TEXT'),
+    'title': Option(
+        'What the page is called', metavar='TEXT', default='its algorithm',
+    ),
     'move_duration': Option(
         'How long a quarter turn lasts', read=float, metavar='SECONDS',
+        default='0.28',
     ),
     'frame_rate': Option(
         'Images per second of the animation', read=float, metavar='RATE',
+        default='25, or as the screen in a page',
     ),
     'loop': Option(
         'How many times the animation plays, 0 for ever',
-        read=int, metavar='TIMES',
+        read=int, metavar='TIMES', default='0, or 1 in a terminal',
     ),
     'hold_start': Option(
         'How long the first image is held', read=float, metavar='SECONDS',
+        default='1',
     ),
     'hold_end': Option(
         'How long the last image is held', read=float, metavar='SECONDS',
+        default='1',
     ),
     'lossless': Option('Keep every pixel of a WebP', read=bool),
     'dither': Option('Hide the bands of color of a GIF', read=bool),
     'window_size': Option(
         'Size of the window, e.g. 800x600',
-        read=size_argument, metavar='WIDTHxHEIGHT',
+        read=size_argument, metavar='WIDTHxHEIGHT', default='720x720',
     ),
     'debug': Option(
         'Monitor the performance in the title of the window', read=bool,

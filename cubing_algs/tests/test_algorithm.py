@@ -15,6 +15,7 @@ from cubing_algs.ergonomics import HandDominance
 from cubing_algs.ergonomics import compute_ergonomics
 from cubing_algs.exceptions import InvalidCubeSizeError
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.impacts import ImpactData
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
@@ -1995,3 +1996,28 @@ class AlgorithmToDictTestCase(unittest.TestCase):
         self.assertEqual(
             result['memory']['memory_score'], algo.memory.memory_score,
         )
+
+
+class AlgorithmFingerprintTestCase(unittest.TestCase):
+    """Tests for the fingerprint, whose picture is made elsewhere."""
+
+    def test_the_cube_and_the_options_are_handed_over(self) -> None:
+        """Test what is asked of the backend, without any GPU."""
+        algo = parse_moves('R U')
+
+        with patch(
+                'cubing_algs.display.gl.fingerprint', return_value=b'PNG',
+        ) as drawn:
+            self.assertEqual(algo.fingerprint(2, image_size=64), b'PNG')
+
+        cube, moves, presentation = drawn.call_args.args
+        self.assertEqual(cube.size, 2)
+        self.assertEqual(moves, algo)
+        self.assertEqual(presentation.image_size, 64)
+
+    def test_an_option_of_another_output_is_refused(self) -> None:
+        """Test that a misplaced option is told."""
+        with self.assertRaises(UnknownOptionError):
+            parse_moves('R').fingerprint(
+                trails='R',  # type: ignore[call-arg]
+            )

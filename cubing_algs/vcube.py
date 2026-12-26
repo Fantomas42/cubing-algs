@@ -769,6 +769,8 @@ class VCube(VCubeIntegrityChecker):  # ruff: ignore[too-many-public-methods]
         backends, lit like a solid rather than drawn flat.
 
         Requires the ``opengl`` extra.
+        ``python -m cubing_algs showroom`` walks through every look, and
+        gives the code of each.
 
         Args:
             options: The cube and the picture to make of it: ``mode``,

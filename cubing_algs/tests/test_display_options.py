@@ -1,4 +1,5 @@
 """Tests for the options every 3D rendering is described with."""
+import re
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import unittest
@@ -6,15 +7,24 @@ from dataclasses import replace
 from unittest import mock
 
 from cubing_algs.display import look
+from cubing_algs.display.constants import DISTANCE
+from cubing_algs.display.constants import ROTATION
 from cubing_algs.display.gl import constants
+from cubing_algs.display.gl.constants import VIEWER_SIZE
+from cubing_algs.display.gl.filmstrip import STRIP_COLUMNS
+from cubing_algs.display.gl.filmstrip import STRIP_SIZE
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
+from cubing_algs.display.gl.terminal import TERMINAL_PLAYBACK
+from cubing_algs.display.gl.wall import WALL_IMAGE_SIZE
+from cubing_algs.display.gl.web import PAGE_SIZE
 from cubing_algs.display.look import Look
 from cubing_algs.display.options import DEFAULT_VOICE
 from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import RENAMED
 from cubing_algs.display.options import SHAPES
+from cubing_algs.display.options import STUDIO_PALETTE
 from cubing_algs.display.options import AnimationOptions
 from cubing_algs.display.options import CubeOptions
 from cubing_algs.display.options import FingerprintOptions
@@ -111,6 +121,51 @@ class TestDeclarations(unittest.TestCase):
 
         self.assertNotIn('gold', OPTIONS['material'].help)
         self.assertEqual(OPTIONS['mask'].help, 'Display mask')
+
+    def test_the_help_opens_on_the_default_told_from_the_others(self) -> None:
+        """Test how a value left out is said, named or not."""
+        self.assertEqual(
+            OPTIONS['lighting'].help,
+            'How the light falls: studio (default), classic',
+        )
+        self.assertEqual(
+            OPTIONS['speed'].help,
+            'How fast everything goes, 0.5 for twice as slow (default: 1)',
+        )
+
+    def test_the_defaults_said_are_the_real_ones(self) -> None:
+        """Test the words of the help against what is drawn."""
+        playback = Playback()
+        real = {
+            'image_size': (
+                Presentation().image_size, STRIP_SIZE, WALL_IMAGE_SIZE,
+                PAGE_SIZE,
+            ),
+            'distance': (DISTANCE,),
+            'columns': (STRIP_COLUMNS,),
+            'shutter': (playback.shutter,),
+            'speed': (playback.speed,),
+            'move_duration': (playback.duration,),
+            'frame_rate': (playback.frame_rate,),
+            'loop': (playback.loop, TERMINAL_PLAYBACK.loop),
+            'hold_start': (playback.hold_start,),
+            'hold_end': (playback.hold_end,),
+        }
+
+        for name, values in real.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    [float(number) for number in re.findall(
+                        r'[\d.]+', OPTIONS[name].default,
+                    )],
+                    list(values),
+                )
+
+        self.assertEqual(
+            OPTIONS['window_size'].default, '{}x{}'.format(*VIEWER_SIZE),
+        )
+        self.assertIn(ROTATION, OPTIONS['rotation'].default)
+        self.assertIn(STUDIO_PALETTE, OPTIONS['palette'].default)
 
 
 class TestVoice(unittest.TestCase):

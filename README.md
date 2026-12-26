@@ -10,13 +10,19 @@
 
 Python module providing comprehensive tools for Rubik's cube algorithm manipulation, analysis, and simulation.
 
+<p align="center">
+  <a href="https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md"><img src="https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/docs/images/hero.webp" alt="Eight looks of the same cube: lava, glass beads, cast metal, comic ink, neon, marble, trails of light, blueprint" width="800"></a>
+</p>
+
+The library draws all of this. `pip install 'cubing-algs[opengl]' pillow`, then `python -m cubing_algs showroom` walks through every look, or see [the guide](https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md).
+
 ## Installation
 
 ```bash
 pip install cubing-algs
 
-# With the GPU rendering backend: PNG, WebP, GIF and interactive window
-pip install cubing-algs[opengl]
+# With the 3D rendering: PNG, WebP, GIF, interactive window, terminal
+pip install 'cubing-algs[opengl]' pillow
 ```
 
 ## Features
@@ -27,7 +33,7 @@ pip install cubing-algs[opengl]
 - **Solving**: A native two-phase solver between any two states, and the shortest cross, X-cross or any part of the cube
 - **Virtual Cube Simulation**: Full 3x3x3 cube state tracking with orientation support
 - **Advanced Notation**: Commutators `[A, B]`, conjugates `[A: B]`, wide moves, slice moves, rotations
-- **Rendering**: ASCII/ANSI nets in the terminal, SVG images, and optional GPU rendering to PNG, WebP, GIF or an interactive window
+- **Rendering**: ASCII/ANSI nets in the terminal, SVG images, and [3D rendering](#3d-rendering) to PNG, WebP, GIF, a window, a web page or a 3D object
 - **Pattern Library**: 70+ classic cube patterns (Superflip, Checkerboard, etc.)
 - **Scramble Generation**: Smart scrambles for 2x2x2 through 7x7x7+ cubes
 - **Big Cube Support**: Multi-layer notation for larger cubes
@@ -880,448 +886,87 @@ with open('cube.html', 'w') as f:
     f.write(html)
 ```
 
-## GPU Rendering
+## 3D Rendering
 
-Beside the SVG backend, cubes can be drawn in 3D on the GPU: a PNG without any
-screen, an animated WebP or GIF of an algorithm, or an interactive window. It ships in
-the `opengl` extra, and nothing of it is imported until it is used:
+The same cube, drawn in 3D: a PNG without any screen, an animated WebP or GIF, an
+interactive window, a web page, a 3D object, or right in the terminal.
+
+[![A cube in motion: marble in a studio, the camera going where each move is best seen](https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/docs/images/choice-a-film-of-it.webp)](https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md)
 
 ```bash
-pip install cubing-algs[opengl]
+pip install 'cubing-algs[opengl]' pillow
+
+# Walk through every look in a window: a key for each option, and the code
+# of what is shown in the terminal
+python -m cubing_algs showroom
+
+# The same without a screen: a page of its own, every look with its code
+python -m cubing_algs showroom --sheet showroom.html
 ```
 
-The framing, the palettes, the display modes and the masks are the ones of
-`.image()`: the same cube comes out the same way in both backends, lit as a
-solid rather than drawn flat. Cubes of any size are supported, from 2x2x2 up.
-
 ```python
-from cubing_algs import VCube
-from cubing_algs.parsing import parse_moves
-
-cube = VCube()
-cube.rotate("R U R' U'")
-
-# A PNG, headless: no display server, no window
-png = cube.render(image_size=512, mode='oll')
-with open('cube.png', 'wb') as f:
-    f.write(png)
-
-# An algorithm being played, as a WebP or a GIF
-cube.animate("R U R' U'", 'sexy.webp')
-cube.animate("R U R' U'", 'sexy.gif')
-
-# An interactive window
-cube.view()
-```
-
-`Algorithm` offers the same three, applying itself to a cube first, exactly as
-`.image()` and `.show()` do:
-
-```python
-algo = parse_moves("R U R2 U' R' U' R U R'")
-
-algo.render()                 # PNG of the state it leads to
-algo.animate('pll.webp')      # WebP of it playing on a solved cube
-algo.view(5)                  # window, on a 5x5x5 this time
-```
-
-The three take the same options, by keyword, whatever is drawn and wherever
-from. The ones naming a value - `lighting`, `material`, `shape`, `scenery`,
-`drawing`, `overlay`, `quality`, `feel` and `camera` - refuse an unknown name
-with an `UnknownOptionError` listing the ones that exist. How the cube moves is
-an option too:
-
-```python
-algo.animate('slow.gif', move_duration=0.6, frame_rate=50, loop=1)
-cube.view(move_duration=0.15, window_size=(800, 600))
-```
-
-A layer turns the way `feel` says: `smooth`, `magnetic`, which snaps onto its
-place and rings, `spring`, which swings past it, or `robot`. `speed` plays
-everything faster or slower, `shutter` blurs what moves along its way, as a
-camera does, and `camera='director'` goes where each move is best seen, then
-comes back. In a window, dragging the mouse takes the camera from the director,
-and Space gives it back:
-
-```python
-cube.view(feel='magnetic', shutter=0.5)
-cube.animate("L' U' B D2", 'director.webp', camera='director', speed=0.5)
-```
-
-The cube is lit in a studio, in stickerless plastic, with a palette of its own
-unless one is named. The former rendering, a single lamp on black plastic with
-stickers, is still there, and the two choices can be mixed:
-
-```python
-cube.render(lighting='classic', material='stickers')    # The former one
-cube.render(material='stickers')                        # Stickers in the studio
-cube.render(palette='default')                          # The former colors
-```
-
-The pieces can be made of something else: `frosted`, `metal`, `clay`, `glass`,
-`hologram`, `neon`, `lava`, `galaxy`, `iridescent` or `marble`. A vein or a crack
-stays on the piece it is on when a layer turns, and `lava` and `galaxy` live even
-on a cube at rest. The colors are lost in the film of oil of `iridescent`, on
-purpose: it is there for its looks, not for reading a cube:
-
-```python
-cube.view(material='lava')
-algo.animate('marble.gif', material='marble')
-```
-
-A `scenery` stands the cube on a ground which takes its shadow and reflects it:
-`day`, `night`, `red`, `water` or `rose`. Without one, the background stays
-transparent:
-
-```python
-cube.render(scenery='day')
-cube.render(scenery='night', material='neon')
-```
-
-The cube takes another `shape`: `balls`, `pillow`, `twisted`, or `apart`, which
-opens it as TAB does in a window. Every size, material and scenery takes them,
-and the layers still turn:
-
-```python
-cube.render(shape='balls')
-cube.render(shape='twisted', material='metal', scenery='day')
-```
-
-A `drawing` finishes the picture in a graphic style. `comic` is made of flat
-tones, dots and ink, `blueprint` keeps nothing but the edges of the pieces, on
-squared paper, `riso` prints the picture with three inks, and `pixel` is a
-sprite. They take every material, shape and scenery, and the background stays
-transparent without a scenery:
-
-```python
-cube.render(drawing='comic')
-cube.render(drawing='blueprint', material='glass')    # Its hidden edges too
-algo.animate('sprite.gif', drawing='pixel')
-```
-
-`quality='poster'` follows the light from one bounce to the next, for a picture to
-be printed: glass truly bends what is behind it, colors spill on one another and
-shadows are soft. It takes seconds where the rest takes milliseconds, some
-fifteen for glass at 1024 pixels. A window refines its picture once nothing
-moves, and every frame of an animation is computed that way, with fewer samples:
-
-```python
-cube.render(quality='poster', material='glass', scenery='day')
-cube.view(quality='poster')
-```
-
-An `overlay` paints what the moves did on the stickers: `mobility` counts how
-often each was carried, `impact` how far it ended from where it was, `cycles`
-tells apart the cycles its piece goes round in, and `ergonomics` adds up the
-effort of the moves that carried it. It reads the algorithm, or the history of a
-cube, and heats up as an animation plays. A mask asked for keeps the last word,
-`impact_mask=True` included, which an overlay turns off otherwise. `legend()`
-gives the scale:
-
-```python
-from cubing_algs.display.gl import legend
-
-algo.render(overlay='mobility')
-algo.animate('heat.webp', overlay='impact')
-
-scale = legend("R U R' U'", 'mobility')
-print(scale.title, scale.low, scale.high, scale.color(3))
-# Mobility 0.0 3.0 #ffd9d0
-```
-
-`trails` draws the way the stickers take through an algorithm around the cube,
-and `.fingerprint()` draws nothing else, repeating the algorithm until every
-sticker is back at its place, so that the curves close:
-
-```python
-cube.render(trails="R U R' U'")
-parse_moves("R U R' U'").fingerprint()    # PNG, six times the algorithm
-```
-
-`.strip()` draws every move of an algorithm, caught halfway and named in its
-corner, for a page no animation goes on. `image_size` is the side of a drawing
-and `columns` how many a row holds; with an `overlay`, its legend comes under:
-
-```python
-algo.strip(columns=4)                     # PNG
-cube.strip("R U R' U'", overlay='mobility', drawing='comic', scenery='rose')
-```
-
-A `Duel` plays two algorithms side by side from the same cube, each in the time
-`ergonomics` estimates for a hand. Two algorithms leaving the cube in different
-states are refused, unless `check=False`:
-
-```python
+from cubing_algs import Algorithm, VCube
 from cubing_algs.display.gl import Duel
 
-case = VCube()
-case.rotate("F R U' R' U R U R2 F' R U R U' R'")
+human = "R U R' U' R' F R2 U' R' U' R U R' F'"
+machine = "U F2 U' F2 D R2 B2 U B2 D' R2"
 
-duel = Duel(
-    case,
-    "R U R' U' R' F R2 U' R' U' R U R' F'",
-    "U F2 U' F2 D R2 B2 U B2 D' R2",
-    labels=('T perm', 'Fewest moves'),
-)
-for side in duel.contenders():
-    print(side.label, len(side.moves), round(side.time, 2))
-# T perm 14 2.92
-# Fewest moves 11 3.53
+algo = Algorithm.parse_moves(human)
+cube = VCube()
+cube.rotate("F R U' R' U R U R2 F' R U R U' R'")
 
-duel.render()                             # PNG, when the first one is done
-duel.animate('duel.webp', camera='director')
+cube.render(material='lava', shape='pillow', scenery='night')
+algo.animate('tperm.webp', feel='magnetic', shutter=0.5, overlay='mobility')
+algo.to_model('tperm.glb', material='metal')
+algo.to_html('sexy.html', drawing='blueprint', camera='director')
+Duel(cube, human, machine).view(material='glass')
 ```
 
-`duel.view()` plays it in a window, where both cubes are orbited together.
+`render()` gives the bytes of a PNG. Every method takes the same options, by
+keyword, and they go together: any material on any shape, in any scenery and any
+drawing. A name that does not exist is refused, with the ones that do:
 
-`identicon()` makes the cube standing for a text: its scramble, its material, its
-colors, always the same ones. An option given to an output wins over its own:
+| Option | Values, the default first | What it says |
+|---|---|---|
+| `material` | **`stickerless`**, `stickers`, `frosted`, `metal`, `clay`, `glass`, `hologram`, `neon`, `lava`, `galaxy`, `iridescent`, `marble` | What the pieces are made of |
+| `shape` | **`cube`**, `balls`, `pillow`, `twisted`, `apart` | Form of the pieces |
+| `scenery` | **`none`**, `day`, `night`, `red`, `water`, `rose` | What surrounds the cube |
+| `drawing` | **`photo`**, `comic`, `blueprint`, `riso`, `pixel` | Graphic style of the image |
+| `lighting` | **`studio`**, `classic` | How the light falls |
+| `overlay` | **`none`**, `mobility`, `impact`, `cycles`, `ergonomics` | Analysis painted on the stickers |
+| `quality` | **`realtime`**, `poster` | How the image is computed |
+| `feel` | **`smooth`**, `magnetic`, `spring`, `robot` | How a layer turns |
+| `camera` | **`fixed`**, `director` | Who holds the camera |
+| `shutter` | 0 | Share of the time between two images the shutter is open, 0 to 1 |
+| `speed` | 1 | How fast everything goes, 0.5 for twice as slow |
+| `trails` | none | Algorithm whose moves leave trails of light |
+| `palette` | studio, or default in classic lighting | Color palette |
+| `mode` | every sticker shown | Display mode, e.g. oll, pll, f2l |
+| `image_size` | 512, 256 in a strip, 1320 for a mosaic, 480 in a page | Width and height of the image, or of the window |
+| `rotation` | y45x-34, or the front of a mosaic | Camera rotation string, e.g. 'y45x-34' |
 
-```python
-from cubing_algs.display.gl import identicon
+**The [guide of the 3D rendering](https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md)
+shows a picture of every value**, and describes the other options, the outputs,
+what each one costs and where it stops.
 
-seal = identicon('cubing-algs', version=1)
-print(seal.algorithm)
-# F2 B2 R2 U2 R F2 R D2 F' L' F2 L' B U'
-print(seal.options['material'], seal.options['scenery'])
-# lava night
+| To get | From a `VCube` or an `Algorithm` | From the command line |
+|---|---|---|
+| A PNG | `.render()` | `apply MOVES --render cube.png` |
+| A WebP or a GIF | `.animate()` | `animate MOVES --out cube.webp` |
+| A window | `.view()` | `apply MOVES --view` |
+| A web page | `.to_html()` | `animate MOVES --html cube.html` |
+| A 3D object | `.to_model()` | `animate MOVES --model cube.glb` |
+| The terminal | `.show_3d()`, `.play_3d()` | `animate MOVES --terminal` |
+| Every move on a page | `.strip()` | `strip MOVES --out strip.png` |
+| The way of the stickers | `Algorithm.fingerprint()` | `fingerprint MOVES --out print.png` |
+| A tune | `Algorithm.to_wav()` | `wav MOVES --out tune.wav` |
+| Two algorithms side by side | `Duel(cube, first, second)` | `duel FIRST SECOND --view` |
+| The cube of a text | `identicon(text)` | `identicon TEXT --render seal.png` |
+| A photo made of cubes | `Mosaic.from_image(path)` | `mosaic PHOTO --render wall.png` |
 
-seal.render(image_size=128, scenery='day')
-```
-
-Every option is described in `cubing_algs.display.options`: `PictureOptions` for
-`.render()`, `AnimationOptions` for `.animate()`, `WindowOptions` for `.view()`,
-`StripOptions` for `.strip()`.
-
-The extension of an animation says what is written. A `.webp` keeps every color
-and the soft edges over any page, in a file which is mostly lighter;
-`lossless=True` keeps every pixel, in a heavier one. A `.gif` plays anywhere
-but holds 256 colors, which `dither=True` mixes to hide the bands of a gradient.
-A `.png` is one numbered file per frame, which is also what comes out when
-Pillow, which writes the other two, is missing: the encoder of your choice can
-assemble them.
-
-`timetable()` tells when every move is played, and for how long, for whoever
-needs the dates and no image. It takes no GPU:
-
-```python
-from cubing_algs.display.gl import timetable
-
-for cue in timetable("R U2 R'"):
-    print(cue.move, round(cue.start, 2), round(cue.duration, 2))
-# R 0.0 0.28
-# U2 0.28 0.42
-# R' 0.7 0.28
-```
-
-A **timed algorithm plays at the speed it was made**: each move lasts until the
-next timestamp is due, and the cube stands still through the gaps, so a recorded
-solve keeps its recognition pauses.
-
-```python
-# The animation lasts 1.5 s, the last move waiting its turn
-parse_moves('R@0 U@120 F@240 R@1500').animate('solve.gif')
-```
-
-A written pause `.` holds the cube still for a second, so a hesitation is seen
-rather than skipped. A timestamp saying a longer rest wins over it.
-
-### Terminal, Sound and 3D Objects
-
-```python
-from cubing_algs import VCube
-from cubing_algs.parsing import parse_moves
-
-algo = parse_moves("R U R' U'")
-
-# In the terminal: true images where it reads the protocol of Kitty, two
-# pixels a character elsewhere
-algo.show_3d(image_size=8)
-algo.play_3d(image_size=8, speed=2)
-
-# A note per face, without any extra: music-box, bass or glass
-algo.to_wav('sexy.wav', voice='glass')
-
-# An object to turn in a web page (.glb) or in a room (.usdz)
-algo.to_model('sexy.glb')
-VCube().to_model('cube.usdz', material='metal')
-```
-
-`PictureOptions`, `PlayOptions`, `SoundOptions` and `ModelOptions` tell what each
-one takes, in that order.
-The halo of a material is not part of an object, and a `.usdz`, whose format
-says less, approximates glass and films.
-
-### Web Pages
-
-```python
-from cubing_algs import VCube
-from cubing_algs.display.gl import WebPage
-from cubing_algs.parsing import parse_moves
-
-algo = parse_moves("R U R' U'")
-
-# One file to open, to mail or to host: play, pause, orbit, click a move
-algo.to_html('sexy.html', material='marble', voice='glass')
-
-# Several cubes in one page
-WebPage.gather('Two cubes', [algo.to_html(), VCube().to_html()]).write('two.html')
-```
-
-Neither a GPU nor the `opengl` extra is needed to write a page, and it asks
-nothing of the network. The browser draws it with WebGL 2, and says so when it
-cannot. Without a path nothing is written, and the `WebPage` given back shows
-itself in a notebook. A `Mosaic` gives its assembly plan, to print or to tick.
-`PageOptions` tells what a page takes.
-
-### Viewer Shortcuts
-
-```
-cubing-algs viewer
-  Drag             Orbit the cube
-  Ctrl Drag        Carry the window across the screen
-  Wheel            Zoom in and out
-  R U F L D B      Turn a face
-  M E S            Turn a slice
-  X Y Z            Turn the whole cube
-  Shift            Primes a face turn as in R'
-  Ctrl             Doubles a face turn as in R2
-  Alt              Widen a face turn, as in Rw
-  Space            Frame the cube again
-  Backspace        Put the cube back as it was
-  Tab              Open the cube up, and put it back together
-  F2               Show the X/Y/Z axes, red green blue
-  F3               Monitor the rendering performance
-  F4               Print a performance report
-  F5               Turn the vsync on and off
-  F12              Write a screenshot
-  Esc, Q           Close the window
-```
-
-`F3` writes what the rendering costs in the title of the window - frame rate,
-processor time, GPU time - and `F4` prints the whole of it to the terminal:
-where a frame goes, what is left of the budget the screen leaves, and what that
-frame had to draw. A frame rate held by the vsync is the refresh rate of the
-screen and nothing else, so `F5` frees the frames from it when the question is
-what the machine truly holds.
-
-```
-cubing-algs debug - 240 frames over 2.4 s, 0 dropped
-  frame      10.02 ms   min   9.81   p95  10.42   max  22.40
-  advance     0.41 ms   min   0.30   p95   0.62   max   1.90
-  draw        1.32 ms   min   1.10   p95   1.71   max   3.40
-  swap        8.21 ms   min   7.60   p95   8.80   max   9.10   vsync on
-  gpu         0.72 ms   min   0.61   p95   0.94   max   1.60
-  headroom  83%   budget 10.00 ms (100 Hz screen)
-  scene     26 instances, 1456 triangles, 2.5 KiB
-  target    720x720, 8 samples, 2 draw calls
-  context   Mesa Intel(R) Iris(R) Xe Graphics - 4.6
-```
-
-For what `.view()` does not expose - an orientation pushed from outside, or
-moves queued while the window is open - build the viewer directly. It is a
-dataclass, and its state can be reached while it runs:
-
-```python
-from cubing_algs.display.gl import OrientationTracker, Quat, Viewer
-
-# This sensor's own axis convention - the driver decoding its raw
-# bytes is the one that knows this value.
-basis = Quat(w=0.7071067811865476, x=-0.7071067811865476, y=0.0, z=0.0)
-tracker = OrientationTracker(basis=basis)
-viewer = Viewer(cube, mode='f2l', debug=True, orientation=tracker)
-
-tracker.update(w, x, y, z)    # raw quaternion of a bluetooth cube
-viewer.push("R U R'")         # queue moves to be played
-viewer.run()
-```
-
-`push()` is safe to call from a producer thread, and dates what it is handed:
-the cube then turns at the cadence of whoever is pushing, a single move behind
-it, rather than at a beat of its own. A producer stamping its moves - `R@100` -
-is honored as well, so a solve is replayed at its true speed whether it is
-pushed live or handed over whole.
-
-The window itself belongs to `GlfwHost`, which `run()` builds behind the
-scenes. Reaching for it directly is how a cube is laid on the desktop - no
-background, no decoration, floating above everything:
-
-```python
-from cubing_algs.display.gl.host import GlfwHost
-
-GlfwHost(viewer, transparent=True).run()
-```
-
-A compositor is free to refuse, and says so in a logged line rather than by
-drawing something unexpected. A transparent visual and a multisampled window
-being mutually exclusive on some drivers, the cube is then antialiased offscreen
-and copied to the window; `msaa=False` draws straight into it instead. A window
-with no decoration has no bar to grab, so `Ctrl` and the left button carry it
-across the screen - a gesture a decorated window answers too.
-
-`examples/gl_transparent_window.py` plays an algorithm in such a window, and is
-written as a subclass overriding `frame()` alone.
-
-A window can also be taken off the screen without being given back. `hide()`
-and `show()` are what a process opening a window for somebody else needs - a
-tray, a launcher, a window glanced at between two other things - and
-`visible=False` opens one already hidden. Nothing is released, and the loop
-goes on turning behind it: the moves that arrive are played, a tracker
-following a sensor catches up, and what is shown again is the cube as it now
-stands rather than a hiding replayed in front of whoever asked for it back. The
-keys closing a window go through the `on_close()` seam, so a host driven from
-outside is free to put its window away where the loop would have ended.
-
-### Command Line
-
-```bash
-# Write a PNG of a cube, or of a case, on any cube size
-python -m cubing_algs apply "R U R' U'" --mode=oll --render cube.png --image-size 512
-python -m cubing_algs apply "Rw U Rw' U'" --size 5 --render nxn.png
-python -m cubing_algs case OLL 27 --render oll27.png --palette pastel
-
-# Animate an algorithm, on any cube size
-python -m cubing_algs animate "R U R' U'" --out sexy.gif
-python -m cubing_algs animate "Rw U 3Rw' M2 x" --size 5 --out nxn.gif
-python -m cubing_algs case OLL 27 --animate oll27.gif   # the case being solved
-python -m cubing_algs animate "R U R' U'" --move-duration 0.6 --out slow.gif
-python -m cubing_algs animate "R U R' U'" --feel spring --shutter 0.5 --out spring.webp
-
-# Paint an analysis on the stickers, draw the way they take
-python -m cubing_algs apply "R U R' U'" --overlay mobility --render heat.png
-python -m cubing_algs apply "R U R' U'" --trails "R U R' U'" --render trails.png
-python -m cubing_algs fingerprint "R U R' U'" --out fingerprint.png
-
-# Every move on a page, two algorithms side by side, the cube of a text
-python -m cubing_algs strip "R U R' U'" --columns 4 --out strip.png
-python -m cubing_algs duel "R L" "L R" --animate duel.webp
-python -m cubing_algs identicon "cubing-algs" --render seal.png
-
-# In the terminal, as a sound, as a 3D object
-python -m cubing_algs animate "R U R' U'" --terminal
-python -m cubing_algs wav "R U R' U'" --out sexy.wav
-python -m cubing_algs animate "R U R' U'" --model sexy.glb
-
-# As a web page playing in 3D
-python -m cubing_algs animate "R U R' U'" --html sexy.html
-
-# Open an interactive window
-python -m cubing_algs apply "R U R' U'" --mode=oll --view
-```
-
-`--image-size` counts pixels, where `--size` counts the cubies of an edge. The
-options of the Python methods are all there, `--move-duration` for
-`move_duration`; `python -m cubing_algs apply --help` lists them with their
-values. One that no requested output reads is reported as a warning.
-
-### Diagnosing the Backend
-
-```bash
-python -m cubing_algs.display.gl.doctor
-```
-
-Reports the contexts that can be created on this machine, what they support,
-and writes a gradient PNG proving the pipeline works end to end.
+A web page, a tune and a 3D object of a plain material need neither a GPU nor the
+`opengl` extra. The rendering used to be a single lamp on black plastic with
+stickers, and still can be: `render(lighting='classic', material='stickers')`.
 
 ## Move Object
 

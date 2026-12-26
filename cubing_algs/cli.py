@@ -14,6 +14,7 @@ Exposes the most common library operations as subcommands of
 - ``duel``: play two algorithms side by side
 - ``identicon``: draw the cube standing for a text
 - ``mosaic``: draw a photo with a wall of cubes
+- ``showroom``: walk through every 3D look, in a window or on a page
 - ``transform``: apply named transforms to an algorithm
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
 - ``cases``: list case collections or the cases of a collection
@@ -32,6 +33,7 @@ import argparse
 import json
 import logging
 import sys
+import textwrap
 import warnings
 from collections.abc import Callable
 from collections.abc import Sequence
@@ -48,6 +50,9 @@ from cubing_algs.cases import get_collection
 from cubing_algs.cases import list_collections
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
+from cubing_algs.display.exhibit import COMMAND
+from cubing_algs.display.exhibit import SEXY
+from cubing_algs.display.mode import MODE_CONFIGS
 from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import OPTIONS
 from cubing_algs.display.options import AnimationOptions
@@ -64,6 +69,7 @@ from cubing_algs.display.options import StillModelOptions
 from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
+from cubing_algs.display.palettes import PALETTES
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidOrientationError
 from cubing_algs.exceptions import MosaicError
@@ -86,6 +92,81 @@ TRANSFORMS: dict[str, Callable[[Algorithm], Algorithm]] = {
     'invert': invert_moves,
     'mirror': symmetry_m_moves,
     'remove-auf': remove_auf_moves,
+}
+
+# Where every look is shown, for who has no GPU nor window to see them.
+GUIDE = (
+    'https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md'
+)
+
+# What is written under the help of each subcommand drawing something, to be
+# copied as it is: the tests run every one of them.
+EXAMPLES: dict[str, tuple[str, ...]] = {
+    'apply': (
+        'apply "R U R\' U\'" --render cube.png',
+        (
+            'apply "R U R\' U\'" --render lava.png --material lava '
+            '--shape pillow --scenery night'
+        ),
+        (
+            'apply "R U R\' U\'" --render oll.png --mode oll --size 5 '
+            '--image-size 256'
+        ),
+        (
+            'apply "" --render poster.png --material glass --scenery day '
+            '--quality poster --image-size 128'
+        ),
+        'apply "R U R\' U\'" --render heat.png --overlay mobility',
+        'apply "R U R\' U\'" --view --drawing comic --feel spring',
+        'apply "R U R\' U\'" --terminal --scenery rose',
+        'apply "R U R\' U\'" --model cube.glb --material metal',
+    ),
+    'animate': (
+        'animate "R U R\' U\'" --out sexy.webp',
+        'animate "R U R\' U\'" --out sexy.gif --scenery day --speed 0.5',
+        (
+            'animate "R U R\' U\'" --out film.webp --camera director '
+            '--feel magnetic --shutter 0.5 --image-size 256'
+        ),
+        'animate "R U R\' U\'" --terminal --speed 2',
+        'animate "R U R\' U\'" --model sexy.glb',
+        (
+            'animate "R U R\' U\'" --html sexy.html --drawing blueprint '
+            '--voice glass'
+        ),
+    ),
+    'wav': ('wav "R U R\' U\'" --out sexy.wav --voice glass',),
+    'fingerprint': (
+        'fingerprint "R U R\' U\'" --out fingerprint.png --scenery night',
+    ),
+    'strip': (
+        'strip "R U R\' U\'" --out strip.png --columns 2',
+        (
+            'strip "R U R\' U\'" --out heat.png --overlay mobility '
+            '--drawing comic --scenery rose'
+        ),
+    ),
+    'duel': (
+        'duel "R L" "L R" --labels Left Right --animate duel.webp',
+        'duel "R L" "L R" --view --material glass',
+    ),
+    'identicon': (
+        'identicon cubing-algs --render seal.png',
+        'identicon cubing-algs --animate seal.webp --image-size 128',
+    ),
+    'mosaic': (
+        'mosaic photo.png --width 12 --render wall.png',
+        'mosaic photo.png --width 12 --html plan.html',
+    ),
+    'showroom': (
+        'showroom',
+        'showroom "Rw U 3Rw\'" --size 5',
+        'showroom --sheet showroom.html',
+    ),
+    'case': (
+        'case OLL 27 --render oll27.png --palette pastel',
+        'case OLL 27 --animate oll27.webp',
+    ),
 }
 
 # Nested analysis blocks of Algorithm.to_dict(); the overview scalars
@@ -740,6 +821,40 @@ def run_mosaic(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_showroom(args: argparse.Namespace) -> int:
+    """
+    Walk through every look in a window, or write them on a page.
+
+    Returns:
+        Process exit code.
+
+    Raises:
+        GLContextError: When nothing can be drawn here, or shown.
+
+    """
+    # ruff: disable[import-outside-top-level]
+    from cubing_algs.display.gl.catalog import write_catalog
+    from cubing_algs.display.gl.context import GLContextError
+    from cubing_algs.display.gl.showroom import ShowroomHost
+    # ruff: enable[import-outside-top-level]
+
+    try:
+        if args.sheet:
+            path = write_catalog(args.sheet)
+            output(f'Sheet: { path }, { path.stat().st_size / 2**20:.1f} MiB')
+        else:
+            ShowroomHost.of(args.moves, args.size).run()
+    except GLContextError as error:
+        page = '' if args.sheet else (
+            '\nThe same looks fit on a page, which needs no window:\n'
+            f'  { COMMAND } showroom --sheet showroom.html'
+        )
+        msg = f'{ error }{ page }\nThey are all in the guide: { GUIDE }'
+        raise GLContextError(msg) from error
+
+    return 0
+
+
 def run_transform(args: argparse.Namespace) -> int:
     """
     Apply a chain of named transforms to an algorithm.
@@ -897,6 +1012,68 @@ def run_info(args: argparse.Namespace) -> int:
 
     output(json.dumps(data, indent=2))
     return 0
+
+
+def examples(name: str) -> str:
+    """
+    Write what goes under the help of a subcommand drawing something.
+
+    Args:
+        name: The name of the subcommand.
+
+    Returns:
+        Commands to copy, and the names no option lists by itself.
+
+    """
+    lines = ['examples:']
+    lines.extend(f'  { COMMAND } { line }' for line in EXAMPLES[name])
+
+    if name not in {'wav', 'showroom'}:
+        for title, names in (
+                ('display modes', MODE_CONFIGS), ('palettes', PALETTES),
+        ):
+            lines += ['', f'{ title }:', textwrap.fill(
+                ', '.join(names), initial_indent='  ', subsequent_indent='  ',
+                break_on_hyphens=False,
+            )]
+
+    if name != 'showroom':
+        lines += [
+            '', 'every look, a key away or on a page:',
+            f'  { COMMAND } showroom',
+            f'  { COMMAND } showroom --sheet showroom.html',
+        ]
+
+    return '\n'.join([*lines, '', f'guide: { GUIDE }'])
+
+
+def add_drawing_parser(
+        subparsers: 'argparse._SubParsersAction[argparse.ArgumentParser]',
+        name: str,
+        summary: str,
+        *kinds: type,
+) -> argparse.ArgumentParser:
+    """
+    Add a subcommand drawing something, its options and its examples.
+
+    Args:
+        subparsers: Where the subcommands are.
+        name: The name of the subcommand.
+        summary: What it does.
+        kinds: The ``TypedDict`` of every output of the subcommand.
+
+    Returns:
+        The parser of the subcommand.
+
+    """
+    return subparsers.add_parser(
+        name,
+        help=summary,
+        description=f'{ summary }.',
+        epilog=examples(name),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        parents=[options_parser(*kinds)] if kinds else [],
+    )
 
 
 def options_parser(*kinds: type) -> argparse.ArgumentParser:
@@ -1201,6 +1378,30 @@ def add_mosaic_parser(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(handler=run_mosaic)
 
 
+def add_showroom_parser(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the showroom subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument(
+        'moves',
+        nargs='?',
+        default=SEXY,
+        help=f'Algorithm played in the window (default: { SEXY })',
+    )
+    add_size_argument(parser)
+    parser.add_argument(
+        '--sheet',
+        default='',
+        metavar='PATH',
+        help='Write a page showing every look and its code, without a window',
+    )
+    parser.set_defaults(handler=run_showroom)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Build the command line argument parser.
@@ -1212,6 +1413,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='python -m cubing_algs',
         description="Inspect and manipulate Rubik's cube algorithms.",
+        epilog='\n'.join([
+            'to see what the library draws in 3D:',
+            f'  { COMMAND } showroom',
+            f'  { COMMAND } showroom --sheet showroom.html',
+            '', f'guide of the 3D rendering: { GUIDE }',
+        ]),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     subparsers = parser.add_subparsers(required=True)
 
@@ -1229,30 +1437,30 @@ def build_parser() -> argparse.ArgumentParser:
     metrics_parser.add_argument('moves', help='Algorithm to analyze')
     metrics_parser.set_defaults(handler=run_metrics)
 
-    apply_parser = subparsers.add_parser(
-        'apply',
-        help='Apply an algorithm on a solved cube and display it',
-        parents=[options_parser(WindowOptions, PageOptions)],
+    apply_parser = add_drawing_parser(
+        subparsers, 'apply',
+        'Apply an algorithm on a solved cube and display it',
+        WindowOptions, PageOptions,
     )
     add_apply_arguments(apply_parser)
     apply_parser.set_defaults(handler=run_apply)
 
-    add_animate_arguments(subparsers.add_parser(
-        'animate',
-        help='Write an algorithm playing on a cube as a WebP or a GIF',
-        parents=[options_parser(AnimationOptions, PageOptions)],
+    add_animate_arguments(add_drawing_parser(
+        subparsers, 'animate',
+        'Write an algorithm playing on a cube as a WebP or a GIF',
+        AnimationOptions, PageOptions,
     ))
 
-    add_wav_parser(subparsers.add_parser(
-        'wav',
-        help='Write an algorithm as a tune',
-        parents=[options_parser(SoundOptions)],
+    add_wav_parser(add_drawing_parser(
+        subparsers, 'wav',
+        'Write an algorithm as a tune',
+        SoundOptions,
     ))
 
-    fingerprint_parser = subparsers.add_parser(
-        'fingerprint',
-        help='Draw the way the stickers take until they are all back',
-        parents=[options_parser(FingerprintOptions)],
+    fingerprint_parser = add_drawing_parser(
+        subparsers, 'fingerprint',
+        'Draw the way the stickers take until they are all back',
+        FingerprintOptions,
     )
     fingerprint_parser.add_argument('moves', help='Algorithm to draw')
     fingerprint_parser.add_argument(
@@ -1264,31 +1472,36 @@ def build_parser() -> argparse.ArgumentParser:
     add_size_argument(fingerprint_parser)
     fingerprint_parser.set_defaults(handler=run_fingerprint)
 
-    add_strip_parser(subparsers.add_parser(
-        'strip',
-        help='Draw every move of an algorithm, one after the other',
-        parents=[options_parser(StripOptions)],
+    add_strip_parser(add_drawing_parser(
+        subparsers, 'strip',
+        'Draw every move of an algorithm, one after the other',
+        StripOptions,
     ))
 
-    add_duel_parser(subparsers.add_parser(
-        'duel',
-        help='Play two algorithms side by side',
-        parents=[options_parser(AnimationOptions, WindowOptions, PageOptions)],
+    add_duel_parser(add_drawing_parser(
+        subparsers, 'duel',
+        'Play two algorithms side by side',
+        AnimationOptions, WindowOptions, PageOptions,
     ))
 
-    identicon_parser = subparsers.add_parser(
-        'identicon',
-        help='Draw the cube standing for a text',
-        parents=[options_parser(AnimationOptions, WindowOptions, PageOptions)],
+    identicon_parser = add_drawing_parser(
+        subparsers, 'identicon',
+        'Draw the cube standing for a text',
+        AnimationOptions, WindowOptions, PageOptions,
     )
     identicon_parser.add_argument('text', help='Any text')
     add_gl_arguments(identicon_parser, animate=True)
     identicon_parser.set_defaults(handler=run_identicon)
 
-    add_mosaic_parser(subparsers.add_parser(
-        'mosaic',
-        help='Draw a photo with a wall of cubes',
-        parents=[options_parser(MosaicWindowOptions, MosaicPageOptions)],
+    add_mosaic_parser(add_drawing_parser(
+        subparsers, 'mosaic',
+        'Draw a photo with a wall of cubes',
+        MosaicWindowOptions, MosaicPageOptions,
+    ))
+
+    add_showroom_parser(add_drawing_parser(
+        subparsers, 'showroom',
+        'Walk through every 3D look, in a window or on a page',
     ))
 
     transform_parser = subparsers.add_parser(
@@ -1323,10 +1536,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cases_parser.set_defaults(handler=run_cases)
 
-    case_parser = subparsers.add_parser(
-        'case',
-        help='Show the details of a single case',
-        parents=[options_parser(AnimationOptions, WindowOptions, PageOptions)],
+    case_parser = add_drawing_parser(
+        subparsers, 'case',
+        'Show the details of a single case',
+        AnimationOptions, WindowOptions, PageOptions,
     )
     case_parser.add_argument('collection', help='Collection name, e.g. OLL')
     case_parser.add_argument('name', help='Case name or code, e.g. 27')

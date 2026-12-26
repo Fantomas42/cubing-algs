@@ -474,16 +474,7 @@ class Viewer:
 
     def __post_init__(self) -> None:
         """Settle what is drawn, and how it is framed, once and for all."""
-        options = cast('MotionOptions', {
-            name: getattr(self, VIEWER_FIELDS.get(name, name))
-            for name in option_names(MotionOptions)
-            if name not in VIEWER_SETTLED
-        })
-        options['lighting'] = self.lighting or self.look
-
-        self.presentation = Presentation.from_options(options)
-        self.playback = Playback.from_options(options)
-        self.look = self.presentation.look
+        self.read_options()
 
         self.cube, self.mask = resolve_display(
             self.cube.copy(full=True), self.palette,
@@ -505,6 +496,19 @@ class Viewer:
             self.rotation, self.distance, self.geometry.radius, width / height,
             self.presentation.fill,
         )
+
+    def read_options(self) -> None:
+        """Turn the fields that are options into what is drawn from them."""
+        options = cast('MotionOptions', {
+            name: getattr(self, VIEWER_FIELDS.get(name, name))
+            for name in option_names(MotionOptions)
+            if name not in VIEWER_SETTLED
+        })
+        options['lighting'] = self.lighting or self.look
+
+        self.presentation = Presentation.from_options(options)
+        self.playback = Playback.from_options(options)
+        self.look = self.presentation.look
 
     @classmethod
     def from_options(cls, cube: 'VCube', options: WindowOptions) -> Self:

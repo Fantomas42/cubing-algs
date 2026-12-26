@@ -149,6 +149,23 @@ class TestTape(unittest.TestCase):
             [(1,) * 4, (0,) * 4, (0,) * 4, (1,) * 4],
         )
 
+    def test_a_depth_is_drawn_without_its_colors(self) -> None:
+        """Test that the renderer masks them, not the tape alone."""
+        with mock.patch(
+                'cubing_algs.display.gl.tape.paints', return_value=True,
+        ):
+            tapes = tapes_of({'trails': 'R'})
+
+        self.assertEqual(
+            {
+                step['mask']
+                for tape in tapes.values()
+                for step in tape['steps']
+                if isinstance(step, dict) and step.get('program') == 'depth'
+            },
+            {(0, 0, 0, 0)},
+        )
+
     def test_the_samples_of_a_poster_are_kept(self) -> None:
         """Test that nothing clears them, and that a tile is no step."""
         tape = blank_tape()
