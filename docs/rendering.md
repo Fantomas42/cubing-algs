@@ -788,6 +788,7 @@ seal.render(image_size=128, scenery='day')
 A photo drawn by the faces of a wall of cubes, and the moves making each of them. The
 page it writes is its assembly plan, to print or to tick. The photo is a JPEG, PNG, WebP,
 GIF, BMP or TIFF, read by Pillow; any other format, AVIF and HEIC included, is refused.
+So is a photo whose proportions ask for more than 15,000 cubes, with a `MosaicError`.
 
 ```python
 from cubing_algs.display.gl import Mosaic
@@ -824,7 +825,7 @@ algo.to_model('sexy.glb', material='metal')
 algo.show_3d(image_size=16)
 algo.play_3d(image_size=8, speed=4)
 
-# A note per face: music-box, bass or glass
+# A note per face: music-box, bass or glass. Ten minutes at the most
 algo.to_wav('sexy.wav', voice='glass')
 ```
 

@@ -930,6 +930,10 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         one at the very start of the file: ``hold_start`` comes before it
         in an animation, a second by default.
 
+        A sound lasts ten minutes at the most: a longer one, as a
+        timestamp or a slow ``speed`` can make it, raises ``ValueError``
+        before anything is computed.
+
         Args:
             path: Where the sound is written, a ``.wav`` file: one
                 channel, 16 bits, 44 100 samples a second.

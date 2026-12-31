@@ -220,8 +220,9 @@ def animate(
     file is written, about a byte per pixel wherever something turns:
     0.3 MiB a frame at 512 pixels, 1.2 MiB at 1024, hence some 8 and 30
     MiB per second of turning at 25 frames per second. A cube at rest is
-    drawn once a pass however long it rests, and costs about 25 KiB a
-    frame whatever the size of the image, 0.6 MiB per second. The PNG
+    drawn once a pass however long it rests. Picking the colors takes some
+    50 KiB a frame whatever the size of the image, and no more past 2048
+    frames, 80 seconds, of which a sample is then read. The PNG
     files take nothing that grows with the length of the animation.
 
     Args:

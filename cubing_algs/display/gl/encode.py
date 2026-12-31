@@ -57,6 +57,11 @@ GIF_PALETTE_COLORS = 255
 # large enough for every color of a frame to survive it.
 GIF_SAMPLE_SIZE = 64
 
+# How many samples that palette is read from at the most, over a minute
+# at the default frame rate: timestamps make an animation as long as they
+# want, and each sample takes some 50 KiB while the palette is picked.
+GIF_SAMPLE_LIMIT = 2048
+
 # Alpha below which a pixel is called transparent. A GIF knows no
 # half transparency, so the antialiased fringe of the cube has to fall
 # on one side or the other, and the middle is where it hurts least.
@@ -312,6 +317,50 @@ def gif_sample(image: 'Image.Image') -> 'Image.Image':
     )
 
 
+def sampled[Sample](samples: Iterable[Sample]) -> tuple[list[Sample], int]:
+    """
+    Keep a bounded part of a series of samples, and count them all.
+
+    All of them are kept as long as they fit, a long rest weighing in the
+    palette what it does in the animation. Past ``GIF_SAMPLE_LIMIT``, one
+    is kept for each image shown, however long it is, and then one image
+    out of two, out of four, and so on, all along the animation.
+
+    Args:
+        samples: The samples, in order, an image shown for several frames
+            giving the same object several times in a row.
+
+    Returns:
+        The samples kept, and how many were given.
+
+    """
+    every: list[Sample] = []
+    apart: list[Sample] = []
+    count = shown = 0
+    step = 1
+    before: Sample | None = None
+
+    for count, sample in enumerate(samples, 1):
+        if count <= GIF_SAMPLE_LIMIT:
+            every.append(sample)
+
+        if sample is before:
+            continue
+
+        before = sample
+
+        if shown % step == 0:
+            apart.append(sample)
+
+        shown += 1
+
+        if len(apart) > GIF_SAMPLE_LIMIT:
+            apart = apart[::2]
+            step *= 2
+
+    return (every if count <= GIF_SAMPLE_LIMIT else apart), count
+
+
 def gif_palette(samples: Sequence['Image.Image']) -> 'Image.Image':
     """
     Pick the one palette the whole animation is drawn with.
@@ -319,11 +368,12 @@ def gif_palette(samples: Sequence['Image.Image']) -> 'Image.Image':
     Quantizing each frame on its own gives every one of them its own
     color table, and colors that drift from frame to frame: the file
     then weighs about twice what it needs to. The palette is read from
-    every frame, not from the first one alone, since a rotation brings
-    faces into view that were nowhere to be seen at the start.
+    the whole of it, not from the first frame alone, since a rotation
+    brings faces into view that were nowhere to be seen at the start.
 
     Args:
-        samples: The frames of the animation, each one sampled down.
+        samples: The frames of the animation, each one sampled down, or
+            what ``sampled()`` keeps of them.
 
     Returns:
         A paletted image, to be handed to ``quantize()`` as a reference.
@@ -553,7 +603,7 @@ def encode_gif(
 
     check_frame_rate(playback, GIF_FRAME_RATE_LIMIT, 'GIF')
 
-    samples = list(convert_runs(
+    samples, count = sampled(convert_runs(
         lambda frame: gif_sample(drawn_image(frame, size)), frames(),
     ))
 
@@ -568,7 +618,7 @@ def encode_gif(
             lambda frame: gif_frame(drawn_image(frame, size), palette, grid),
             frames(),
         ),
-        frame_delays(playback.durations(len(samples))),
+        frame_delays(playback.durations(count)),
     )
 
     buffer = io.BytesIO()

@@ -1259,6 +1259,19 @@ class TerminalAndModelTestCase(CliTestCase):
         self.assertEqual((code, err), (0, ''))
         shown.assert_called_once_with(material='metal')
 
+    def test_a_tune_too_long_is_an_error_line(self) -> None:
+        """Test that a sound past the limit is refused plainly."""
+        path = self.directory / 'long.wav'
+
+        with mock.patch('cubing_algs.display.gl.sound.SOUND_LIMIT', 1):
+            code, out, err = self.run_cli(
+                'wav', 'R@0 U@3000', '--out', str(path),
+            )
+
+        self.assertEqual((code, out), (1, ''))
+        self.assertTrue(err.startswith('Error: A sound lasts'), err)
+        self.assertFalse(path.exists())
+
     def test_wav_writes_a_tune(self) -> None:
         """Test the sound and its options."""
         path = self.directory / 'sexy.wav'

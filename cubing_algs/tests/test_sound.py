@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from unittest import mock
 
 from cubing_algs.display.gl.film import timetable
 from cubing_algs.display.gl.presentation import Playback
@@ -16,9 +17,11 @@ from cubing_algs.display.gl.sound import LOUDNESS
 from cubing_algs.display.gl.sound import ROOT
 from cubing_algs.display.gl.sound import SAMPLE_PEAK
 from cubing_algs.display.gl.sound import SAMPLE_RATE
+from cubing_algs.display.gl.sound import SOUND_LIMIT
 from cubing_algs.display.gl.sound import play_sound
 from cubing_algs.display.gl.sound import strikes
 from cubing_algs.display.options import VOICES
+from cubing_algs.display.options import Voice
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.parsing import parse_moves
@@ -169,6 +172,39 @@ class TestSound(unittest.TestCase):
             )
 
         self.assertLess(shares[1], shares[0] / 2)
+
+    def test_a_sound_too_long_is_refused(self) -> None:
+        """Test that nothing is computed of what would fill the memory."""
+        asked: tuple[tuple[str, Voice, Playback], ...] = (
+            ('R@0 U@3600000', BOX, Playback()),
+            ('R U', BOX, Playback(speed=1e-4)),
+            ('R U', BOX, Playback(speed=1e-320)),
+            ('R', replace(BOX, ring=3600.0), Playback()),
+            # Only a half turn rings that long
+            ('R2', replace(BOX, ring=SOUND_LIMIT / 1.2), Playback()),
+        )
+
+        for moves, voice, playback in asked:
+            with (
+                    self.subTest(moves=moves, voice=voice, playback=playback),
+                    mock.patch(
+                        'cubing_algs.display.gl.sound.ring_note',
+                        side_effect=AssertionError('computed'),
+                    ),
+                    self.assertRaisesRegex(ValueError, '600 seconds'),
+            ):
+                play_sound(moves, voice, playback)
+
+    def test_the_longest_sound_is_played(self) -> None:
+        """Test that the limit is the end of the last note, included."""
+        with mock.patch('cubing_algs.display.gl.sound.SOUND_LIMIT', 1.5):
+            self.assertEqual(
+                len(play_sound('R@0 U@1000', replace(SHORT, ring=0.5))),
+                1.5 * SAMPLE_RATE,
+            )
+
+            with self.assertRaises(ValueError):
+                play_sound('R@0 U@1001', replace(SHORT, ring=0.5))
 
     def test_no_move_is_no_sound(self) -> None:
         """Test that nothing to play is nothing to hear."""

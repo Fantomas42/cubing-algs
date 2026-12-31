@@ -19,6 +19,7 @@ from cubing_algs.display.gl.mosaic import sticker_lights
 from cubing_algs.display.gl.mosaic_viewer import MosaicViewer
 from cubing_algs.display.gl.overlay import to_light
 from cubing_algs.display.gl.scene import Color
+from cubing_algs.display.gl.wall import WALL_LIMIT
 from cubing_algs.exceptions import MosaicError
 from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.parsing import parse_moves
@@ -262,6 +263,33 @@ class TestPhoto(unittest.TestCase):
                 self.assertRaisesRegex(MosaicError, 'smaller.* 2000 pixels'),
         ):
             Mosaic.from_image(photo, 2)
+
+    def test_a_photo_making_too_many_cubes_is_refused(self) -> None:
+        """Test that a narrow photo is refused before its wall is made."""
+        # ruff: ignore[import-outside-top-level]
+        from PIL import Image
+
+        photo = self.write((1, 3000), bytes((255, 255, 255, 255)))
+
+        with (
+                mock.patch.object(
+                    Image, 'new', side_effect=AssertionError('allocated'),
+                ),
+                self.assertRaisesRegex(
+                    MosaicError, f'{ WALL_LIMIT } cubes, got 44 x 132000',
+                ),
+        ):
+            Mosaic.from_image(photo)
+
+    def test_the_largest_wall_is_read(self) -> None:
+        """Test that the limit itself is not refused."""
+        with mock.patch('cubing_algs.display.gl.wall.WALL_LIMIT', 12):
+            photo = self.write((40, 30), bytes((255, 255, 255, 255)))
+
+            self.assertEqual(Mosaic.from_image(photo, 4).size, (4, 3))
+
+            with self.assertRaises(MosaicError):
+                Mosaic.from_image(photo, 5)
 
     def test_the_photos_of_the_closed_list_are_read(self) -> None:
         """Test every format, and the several pictures a phone may write."""

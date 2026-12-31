@@ -31,6 +31,7 @@ from cubing_algs.display.gl.scene import CHANNEL_MAXIMUM
 from cubing_algs.display.gl.scene import Color
 from cubing_algs.display.gl.scene import build_color
 from cubing_algs.display.gl.wall import WallPresentation
+from cubing_algs.display.gl.wall import check_wall
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import STUDIO_PALETTE
@@ -217,7 +218,8 @@ def read_photo(
 
     Raises:
         ImportError: When Pillow is missing.
-        MosaicError: When the photo has more pixels than Pillow opens.
+        MosaicError: When the photo has more pixels than Pillow opens, or
+            makes a wall of more cubes than are drawn.
 
     """
     try:
@@ -238,6 +240,8 @@ def read_photo(
         raise MosaicError(msg) from error
 
     height = max(round(width * upright.height / upright.width), 1)
+    check_wall(width, height)
+
     stickers = (width * EDGE, height * EDGE)
     paper = Image.new('RGBA', stickers, PAPER)
     paper.alpha_composite(ImageOps.fit(upright, stickers))
@@ -406,8 +410,9 @@ class Mosaic:
             The mosaic.
 
         Raises:
-            MosaicError: When there is no cube in a row, or when the photo
-                has more pixels than Pillow opens.
+            MosaicError: When there is no cube in a row, when the photo
+                has more pixels than Pillow opens, or when its proportions
+                ask for more cubes than are drawn, 15000.
 
         """
         if width < 1:

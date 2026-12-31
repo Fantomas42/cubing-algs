@@ -170,7 +170,8 @@ value:
   one.
 - **Sound**: `Algorithm.to_wav(path)` and the subcommand `wav` write a note
   per face, on the dates of `timetable()`, played on a `voice`
-  (`music-box`, `bass` or `glass`). It takes no extra.
+  (`music-box`, `bass` or `glass`). It takes no extra. A sound of more
+  than ten minutes raises `ValueError` before it is computed.
 - **Strips**: `VCube.strip()`, `Algorithm.strip()` and the subcommand
   `strip` draw every move of an algorithm, caught halfway and named,
   `columns` in a row, the legend of an `overlay` under them.
@@ -189,8 +190,9 @@ value:
   `assembly()` goes through them with what is done so far. Pillow reads
   the photo, a JPEG, PNG, WebP, GIF, BMP or TIFF and nothing else;
   `Mosaic.from_pixels()` and `Mosaic(faces)` do without. A `MosaicError`
-  refuses what makes no wall, and a photo of more pixels than Pillow
-  opens (some 179 million).
+  refuses what makes no wall, a photo of more pixels than Pillow opens
+  (some 179 million), and one whose wall would hold more than 15,000
+  cubes, the most that is drawn.
 - **Dates**: `display.gl.timetable()` gives the date and the duration of
   every move of an algorithm, without a GPU.
 - **Values of one's own**: `Material`, `Shape`, `Scenery`, `Drawing`,
@@ -264,6 +266,10 @@ Command line:
   10, 25 (the default), 50 and 100 are unchanged. A frame held longer
   than 655.35 seconds, the longest a GIF can say, is brought down to
   that, where `OverflowError` was raised.
+- The palette of a GIF is picked from 2048 frames at the most, taken all
+  along the animation: a timestamp an hour after the one before
+  (`R@0 U@3600000`) filled the memory. A shorter animation, 80 seconds at
+  the default frame rate, gives the same file as before.
 - The keys of the viewer are the letters written on the keyboard, not
   their place on an American one: on an AZERTY keyboard `A` closed the
   window, `Q` did not, and `M` and `Z` played nothing. A keyboard of

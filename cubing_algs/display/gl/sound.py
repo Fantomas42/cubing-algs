@@ -17,6 +17,7 @@ import wave
 from array import array
 from collections.abc import Iterable
 from collections.abc import Iterator
+from collections.abc import Sequence
 from operator import add
 from pathlib import Path
 from typing import NamedTuple
@@ -40,6 +41,10 @@ SOUND_EXTENSION = '.wav'
 # Samples per second, and the highest value one of them is written as.
 SAMPLE_RATE = 44_100
 SAMPLE_PEAK = 32_767
+
+# The longest sound there is, in seconds: it is computed whole in memory,
+# some 500 MiB of it at that length.
+SOUND_LIMIT = 600
 
 # The lowest note, a D, in hertz, and the semitones above it of the
 # others: a minor pentatonic scale, twice over.
@@ -224,6 +229,40 @@ def ring_note(voice: Voice, pitch: float, *, long: bool) -> list[float]:
     ]
 
 
+def check_sound(
+        cues: Sequence[Cue],
+        struck: Iterable[Strike],
+        voice: Voice,
+) -> None:
+    """
+    Refuse a sound too long to be held in memory.
+
+    Args:
+        cues: When each move is played.
+        struck: The notes they make.
+        voice: The instrument, which says how long a note rings.
+
+    Raises:
+        ValueError: When it lasts more than ``SOUND_LIMIT``.
+
+    """
+    seconds = max(
+        [cue.end for cue in cues[-1:]]
+        + [
+            strike.start + voice.ring * (LONGER if strike.long else 1.0)
+            for strike in struck
+        ],
+        default=0.0,
+    )
+
+    if seconds > SOUND_LIMIT:
+        msg = (
+            f'A sound lasts { SOUND_LIMIT } seconds at the most, '
+            f'got { seconds:.0f}'
+        )
+        raise ValueError(msg)
+
+
 def play_sound(
         moves: Iterable[Move | str] | Move | str,
         voice: Voice = DEFAULT_VOICE,
@@ -231,6 +270,9 @@ def play_sound(
 ) -> array[int]:
     """
     Compute how an algorithm sounds.
+
+    A sound of more than ``SOUND_LIMIT`` seconds raises ``ValueError``
+    before any of it is computed.
 
     Args:
         moves: The algorithm.
@@ -245,11 +287,14 @@ def play_sound(
 
     """
     cues = timetable(moves, playback=playback)
+    struck = list(strikes(cues))
+    check_sound(cues, struck, voice)
+
     # A note comes back many times, and is only played once
     rung: dict[tuple[float, bool], list[float]] = {}
     notes = []
 
-    for start, pitch, long in strikes(cues):
+    for start, pitch, long in struck:
         if (pitch, long) not in rung:
             rung[pitch, long] = ring_note(voice, pitch, long=long)
 
@@ -279,6 +324,9 @@ def write_sound(
 ) -> Path:
     """
     Write how an algorithm sounds as a WAV file.
+
+    A sound of more than ``SOUND_LIMIT`` seconds raises ``ValueError``,
+    and nothing is written.
 
     Args:
         moves: The algorithm.

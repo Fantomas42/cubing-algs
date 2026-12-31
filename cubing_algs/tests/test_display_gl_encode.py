@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from typing import cast
 from unittest import mock
 
+from cubing_algs.display.gl.encode import GIF_SAMPLE_LIMIT
 from cubing_algs.display.gl.encode import GIF_TRANSPARENT_INDEX
 from cubing_algs.display.gl.encode import PNG_SIGNATURE
 from cubing_algs.display.gl.encode import animation_format
@@ -20,9 +21,11 @@ from cubing_algs.display.gl.encode import encode_gif
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.encode import encode_webp
 from cubing_algs.display.gl.encode import gif_frame
+from cubing_algs.display.gl.encode import gif_palette
 from cubing_algs.display.gl.encode import has_pillow
 from cubing_algs.display.gl.encode import has_webp
 from cubing_algs.display.gl.encode import png_chunk
+from cubing_algs.display.gl.encode import sampled
 from cubing_algs.display.gl.encode import write_frames
 from cubing_algs.display.gl.encode import write_gif
 from cubing_algs.display.gl.encode import write_png
@@ -446,6 +449,45 @@ class TestEncodeGif(unittest.TestCase):
             encode_gif(lambda: shared, FRAME_SIZE, playback=playback),
             encode_gif(lambda: apart, FRAME_SIZE, playback=playback),
         )
+
+    def test_a_long_animation_keeps_its_colors_and_its_length(self) -> None:
+        """Test that the palette reads a bounded part of a long rest."""
+        frames = [RED_FRAME] * 1500 + [BLUE_FRAME] + [RED_FRAME] * 1500
+
+        with mock.patch(
+                'cubing_algs.display.gl.encode.gif_palette',
+                side_effect=gif_palette,
+        ) as picked:
+            data = encode_gif(lambda: frames, FRAME_SIZE, playback=PLAIN)
+
+        self.assertLessEqual(len(picked.call_args.args[0]), GIF_SAMPLE_LIMIT)
+        self.assertEqual(delays_of(data), [60_000, 40, 60_000])
+        self.assertEqual(
+            [pixel_of(frame, 'RGB', (0, 0)) for frame in frames_of(data)],
+            [(255, 0, 0), (0, 0, 255), (255, 0, 0)],
+        )
+
+    def test_the_samples_of_a_palette_are_bounded(self) -> None:
+        """Test what is kept of the frames, the count being of them all."""
+        rest = object()
+        cases: tuple[tuple[list[object], list[object]], ...] = (
+            ([], []),
+            # Every frame weighs in a palette as long as all fit
+            ([rest] * 4, [rest] * 4),
+            ([rest] * 5, [rest]),
+            ([rest, rest, 1, 2, 2], [rest, 1, 2]),
+            ([0, 1, 2, 3, 4], [0, 2, 4]),
+            (list(range(20)), [0, 8, 16]),
+        )
+
+        with mock.patch(
+                'cubing_algs.display.gl.encode.GIF_SAMPLE_LIMIT', 4,
+        ):
+            for given, kept in cases:
+                with self.subTest(given=given):
+                    self.assertEqual(
+                        sampled(iter(given)), (kept, len(given)),
+                    )
 
     def test_the_colors_of_the_frames_survive(self) -> None:
         """Test that a frame keeps the colors it was given."""

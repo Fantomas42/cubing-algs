@@ -418,6 +418,26 @@ def fitted_drawing(drawing: Drawing, columns: int, rows: int) -> Drawing:
     return replace(drawing, line=drawing.line * share, pitch=pitch)
 
 
+def check_wall(columns: int, rows: int) -> None:
+    """
+    Refuse a wall of more cubes than are drawn.
+
+    Args:
+        columns: How many cubes there are in a row.
+        rows: How many rows of them there are.
+
+    Raises:
+        MosaicError: When there are more than ``WALL_LIMIT`` of them.
+
+    """
+    if columns * rows > WALL_LIMIT:
+        msg = (
+            f'A wall is drawn up to { WALL_LIMIT } cubes, '
+            f'got { columns } x { rows }'
+        )
+        raise MosaicError(msg)
+
+
 @dataclass(frozen=True, slots=True)
 class WallPresentation(Presentation):
     """
@@ -448,12 +468,7 @@ class WallPresentation(Presentation):
                 its light cannot be followed on the shape asked for.
 
         """
-        if columns * rows > WALL_LIMIT:
-            msg = (
-                f'A wall is drawn up to { WALL_LIMIT } cubes, '
-                f'got { columns } x { rows }'
-            )
-            raise MosaicError(msg)
+        check_wall(columns, rows)
 
         presentation = cls.from_options(cast('FingerprintOptions', options))
 
