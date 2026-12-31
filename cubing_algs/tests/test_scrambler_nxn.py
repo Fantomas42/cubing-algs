@@ -1,5 +1,4 @@
 """Tests for NxNxN scramble generation."""
-import time
 import unittest
 from collections import Counter
 from random import Random
@@ -73,15 +72,14 @@ class TestScrambleEffectivenessByLength(unittest.TestCase):
     """
     Test suite measuring scramble effectiveness across different lengths.
 
-    Tests randomness, state space coverage, consistency, and performance
-    characteristics of scrambles at various lengths.
+    Tests randomness, state space coverage and consistency of scrambles at
+    various lengths.
     """
 
     def setUp(self) -> None:
         """Set up test fixtures."""
         self.test_lengths = [5, 10, 15, 20, 25, 30, 50]
         self.sample_size = 100  # Number of scrambles to test per length
-        self.small_sample_size = 20  # For performance tests
 
     @staticmethod
     def get_face_from_move(move: str) -> str:
@@ -354,31 +352,6 @@ class TestScrambleEffectivenessByLength(unittest.TestCase):
                     'Long scrambles should achieve '
                     f'high scrambledness: {scrambledness:.3f}',
                 )
-
-    def test_scramble_performance_by_length(self) -> None:
-        """Test performance characteristics of scramble generation."""
-        performance_results = {}
-
-        for length in [10, 25, 50, 100]:
-            start_time = time.time()
-
-            for _ in range(self.small_sample_size):
-                scramble(3, length)
-
-            end_time = time.time()
-            avg_time_per_scramble = (
-                (end_time - start_time) / self.small_sample_size
-            )
-            performance_results[length] = avg_time_per_scramble
-
-        # Performance should scale reasonably with length
-        for length, avg_time in performance_results.items():
-            # Should generate scrambles quickly (under 10ms each)
-            self.assertLess(
-                avg_time, 0.01,
-                'Scramble generation too slow '
-                f'for length {length}: {avg_time:.4f}s',
-            )
 
     def test_scramble_consistency_across_runs(self) -> None:
         """

@@ -1,16 +1,71 @@
 """Tests for multiplier and inversion notation parsing."""
-import time
 import unittest
 from unittest.mock import patch
 
 from cubing_algs.constants import MAX_COPIED_CHARS
 from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.parenthesis import MODIFIER_PASSES
+from cubing_algs.parenthesis import PARENTHESIS_PATTERN
 from cubing_algs.parenthesis import apply_multiplier
 from cubing_algs.parenthesis import (
     expand_parenthesis_multipliers_and_inversions,
 )
+from cubing_algs.parenthesis import join_group
 from cubing_algs.parsing import parse_moves
+from cubing_algs.tests.counting import LINEAR_GROWTH
+from cubing_algs.tests.counting import CountedPattern
+from cubing_algs.tests.counting import ReadCounter
+from cubing_algs.tokens import count_moves
+
+
+def count_read(moves: str, expected: str) -> int:
+    """
+    Count what is read of a text while its groups expand.
+
+    The patterns, the count of the moves and the copies are counted by
+    their characters, a group joined by its pieces too: thousands of
+    parentheses hold next to no character between them.
+
+    Args:
+        moves: The text to parse.
+        expected: The moves it must expand to.
+
+    Returns:
+        The characters and the pieces read.
+
+    Raises:
+        AssertionError: If the text expands to anything else.
+
+    """
+    counter = ReadCounter()
+
+    with patch.multiple(
+            'cubing_algs.parenthesis',
+            PARENTHESIS_PATTERN=CountedPattern(PARENTHESIS_PATTERN, counter),
+            MODIFIER_PASSES=tuple(
+                CountedPattern(pattern, counter)
+                for pattern in MODIFIER_PASSES
+            ),
+            count_moves=counter.counted(count_moves, len),
+            apply_multiplier=counter.counted(
+                apply_multiplier,
+                lambda content, multiplier: len(content) * multiplier,
+            ),
+            join_group=counter.counted(
+                join_group,
+                lambda texts: sum(
+                    1 + sum(map(len, pieces)) for pieces in texts
+                ),
+            ),
+    ):
+        result = str(parse_moves(moves, trust_input=False))
+
+    if result != expected:
+        msg = f'Expanded to { result[:80] }'
+        raise AssertionError(msg)
+
+    return counter.read
 
 
 # ruff: ignore[too-many-public-methods]
@@ -412,15 +467,14 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
                 self.assertGreater(copied, 2 * len(moves))
 
     def test_long_sequence_expands_without_rescanning(self) -> None:
-        """Test that thousands of groups are read in one go."""
-        moves = "(R U)'" * 8000
+        """Test that twice the groups are twice the work, not four times."""
+        short, long = (
+            count_read("(R U)'" * groups, ' '.join(["U' R'"] * groups))
+            for groups in (2000, 4000)
+        )
 
-        start = time.perf_counter()
-        result = expand_parenthesis_multipliers_and_inversions(moves)
-        elapsed = time.perf_counter() - start
-
-        self.assertEqual(result, "U' R'" * 8000)
-        self.assertLess(elapsed, 1.0)
+        self.assertGreater(short, 0)
+        self.assertLess(long / short, LINEAR_GROWTH)
 
     def test_groups_without_modifier_in_a_modified_one(self) -> None:
         """Test that a group expands whatever groups it holds."""
@@ -459,19 +513,18 @@ class ExpandParenthesisMultipliersTestCase(unittest.TestCase):
 
     def test_deep_groups_without_modifier(self) -> None:
         """Test that the bare groups are removed once, however deep."""
-        depth = 16000
-        for modifier in ('', '2', "'"):
-            moves = f'{ "(" * depth }R{ ")" * depth }{ modifier }'
-
+        for modifier, expected in (('', 'R'), ('2', 'R R'), ("'", "R'")):
             with self.subTest(modifier=modifier):
-                start = time.perf_counter()
-                result = parse_moves(moves, trust_input=False)
-                elapsed = time.perf_counter() - start
-
-                self.assertEqual(
-                    str(result), {'': 'R', '2': 'R R', "'": "R'"}[modifier],
+                short, long = (
+                    count_read(
+                        f'{ "(" * depth }R{ ")" * depth }{ modifier }',
+                        expected,
+                    )
+                    for depth in (1000, 2000)
                 )
-                self.assertLess(elapsed, 1.0)
+
+                self.assertGreater(short, 0)
+                self.assertLess(long / short, LINEAR_GROWTH)
 
     def test_groups_that_touch(self) -> None:
         """

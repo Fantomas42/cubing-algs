@@ -1,16 +1,18 @@
 """Tests for degrip transformation functions."""
 # ruff: file-ignore[multiple-spaces-after-comma, line-too-long]
 import random
-import time
 import unittest
 from collections.abc import Callable
 from functools import partial
+from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import INNER_MOVES
 from cubing_algs.constants import ROTATIONS
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
+from cubing_algs.tests.counting import LINEAR_GROWTH
+from cubing_algs.tests.counting import ReadCounter
 from cubing_algs.transform.degrip import DEGRIP_FULL
 from cubing_algs.transform.degrip import DEGRIP_X
 from cubing_algs.transform.degrip import DEGRIP_Y
@@ -26,9 +28,47 @@ from cubing_algs.transform.degrip import has_grip
 from cubing_algs.transform.offset import PARSED_OFFSET_TABLES
 from cubing_algs.transform.offset import compose_offset_tables
 from cubing_algs.transform.offset import offset_moves
+from cubing_algs.transform.offset import rotate_move
 from cubing_algs.transform.rotation import remove_ending_rotations
 from cubing_algs.transform.size import compress_moves
 from cubing_algs.vcube import VCube
+
+
+def count_moves_read(grips: int) -> int:
+    """
+    Count the moves read while thousands of grips are absorbed.
+
+    Args:
+        grips: The number of times a sequence of two grips is repeated.
+
+    Returns:
+        The moves rotated, and those whose name is read.
+
+    Raises:
+        AssertionError: If a grip is left before a turn.
+
+    """
+    provide = parse_moves(f'(x y R){ grips }')
+    counter = ReadCounter()
+    counted_rotation = counter.counted(rotate_move, lambda _move, _table: 1)
+    untimed = vars(Move)['untimed'].func
+
+    with (
+            patch('cubing_algs.transform.degrip.rotate_move', counted_rotation),
+            patch('cubing_algs.transform.offset.rotate_move', counted_rotation),
+            patch.object(
+                Move, 'untimed',
+                property(counter.counted(untimed, lambda _move: 1)),
+            ),
+    ):
+        degripped = degrip_full_moves(provide)
+
+    rotations = [move.is_rotation_move for move in degripped]
+    if rotations != [False] * grips + [True] * grips * 2:
+        msg = f'Degripped to { degripped[:20] }'
+        raise AssertionError(msg)
+
+    return counter.read
 
 
 def reference_degrip(
@@ -623,17 +663,8 @@ class DegripSingleWalkTestCase(unittest.TestCase):
 
     def test_degrip_many_grips_in_linear_time(self) -> None:
         """Test thousands of grips are absorbed without rescanning."""
-        provide = parse_moves('(x y R)3333')
+        # Both within MAX_EXPANDED_MOVES
+        short, long = (count_moves_read(grips) for grips in (1600, 3200))
 
-        start = time.perf_counter()
-        degripped = degrip_full_moves(provide)
-        elapsed = time.perf_counter() - start
-
-        self.assertLess(elapsed, 1.0)
-        self.assertEqual(len(degripped), len(provide))
-        self.assertFalse(
-            any(move.is_rotation_move for move in degripped[:3333]),
-        )
-        self.assertTrue(
-            all(move.is_rotation_move for move in degripped[3333:]),
-        )
+        self.assertGreater(short, 0)
+        self.assertLess(long / short, LINEAR_GROWTH)

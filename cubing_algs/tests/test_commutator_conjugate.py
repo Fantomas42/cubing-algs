@@ -1,8 +1,8 @@
 """Tests for commutator and conjugate notation parsing."""
-import time
 import unittest
 from unittest import mock
 
+from cubing_algs.commutator_conjugate import BRACKET_PATTERN
 from cubing_algs.commutator_conjugate import expand_bracket
 from cubing_algs.commutator_conjugate import expand_commutators_and_conjugates
 from cubing_algs.commutator_conjugate import invert_moves_str
@@ -11,6 +11,42 @@ from cubing_algs.constants import MAX_EXPANDED_MOVES
 from cubing_algs.exceptions import InvalidBracketError
 from cubing_algs.exceptions import InvalidMoveError
 from cubing_algs.exceptions import InvalidOperatorError
+from cubing_algs.tests.counting import LINEAR_GROWTH
+from cubing_algs.tests.counting import CountedPattern
+from cubing_algs.tests.counting import ReadCounter
+from cubing_algs.tokens import count_moves
+
+
+def count_read(brackets: int) -> int:
+    """
+    Count the characters read while a sequence of brackets expands.
+
+    Args:
+        brackets: The number of brackets in the sequence.
+
+    Returns:
+        The characters handed to the pattern, to the expansion of each
+        bracket and to the count of its moves.
+
+    Raises:
+        AssertionError: If the brackets do not expand to their moves.
+
+    """
+    counter = ReadCounter()
+
+    with mock.patch.multiple(
+            'cubing_algs.commutator_conjugate',
+            BRACKET_PATTERN=CountedPattern(BRACKET_PATTERN, counter),
+            expand_bracket=counter.counted(expand_bracket, len),
+            count_moves=counter.counted(count_moves, len),
+    ):
+        result = expand_commutators_and_conjugates('[R: U]' * brackets)
+
+    if result.split() != ['R', 'U', "R'"] * brackets:
+        msg = f'Expanded to { result[:80] }'
+        raise AssertionError(msg)
+
+    return counter.read
 
 
 class TestSplitOnSeparator(unittest.TestCase):
@@ -180,14 +216,10 @@ class TestExpandCommutatorsAndConjugates(unittest.TestCase):
 
     def test_long_sequence_expands_in_one_pass(self) -> None:
         """Should expand thousands of brackets without rescanning the text."""
-        moves = '[R: U]' * 8000
+        short, long = (count_read(brackets) for brackets in (2000, 4000))
 
-        start = time.perf_counter()
-        result = expand_commutators_and_conjugates(moves)
-        elapsed = time.perf_counter() - start
-
-        self.assertEqual(len(result.split()), 24000)
-        self.assertLess(elapsed, 3.0)
+        self.assertGreater(short, 0)
+        self.assertLess(long / short, LINEAR_GROWTH)
 
     def expansion_sizes(self, moves: str) -> list[int]:
         """
