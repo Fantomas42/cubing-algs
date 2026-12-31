@@ -8,12 +8,14 @@ line, and compared with what the window holds.
 import io
 import shlex
 import unittest
+from collections import Counter
 from contextlib import chdir
 from contextlib import redirect_stdout
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import cast
 from unittest import mock
 
@@ -31,6 +33,7 @@ from cubing_algs.display.options import MATERIALS
 from cubing_algs.display.options import SHAPES
 from cubing_algs.display.options import Material
 from cubing_algs.exceptions import InvalidMoveError
+from cubing_algs.tests.gpu import Ledger
 from cubing_algs.tests.gpu import shared_context
 from cubing_algs.tests.test_display_gl_host import hidden_window
 from cubing_algs.tests.test_display_gl_host import requires_window
@@ -41,6 +44,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 # What is registered for the time of a test, on every axis at once.
 GOLD = {'gold': Material('gold', metalness=1.0)}
+
+# Seconds after which a cube is closed again, and every move landed.
+SETTLED = 10.0
 
 
 def code_of(told: str) -> tuple[str, str]:
@@ -342,7 +348,7 @@ class TestCode(ShowroomTestCase):
 class TestResources(ShowroomTestCase):
     """Tests for what a change of look leaves behind."""
 
-    def names(self) -> list[int]:
+    def names(self) -> dict[str, int]:
         """
         Read the next names the driver gives, the lowest ones it has free.
 
@@ -356,32 +362,65 @@ class TestResources(ShowroomTestCase):
 
         texture = context.texture((1, 1), 4)
         program = build_program(context, 'copy')
-        probes = (
-            context.buffer(b'none'), texture, context.framebuffer([texture]),
-            program, context.vertex_array(program, []),
-        )
-        names = [probe.glo for probe in probes]
+        probes: dict[str, Any] = {
+            'buffer': context.buffer(b'none'),
+            'texture': texture,
+            'framebuffer': context.framebuffer([texture]),
+            'program': program,
+            'vertex_array': context.vertex_array(program, []),
+        }
+        names = {kind: probe.glo for kind, probe in probes.items()}
 
-        for probe in reversed(probes):
+        for probe in reversed(probes.values()):
             probe.release()
 
         return names
 
     def go_round(self) -> None:
-        """Wear every material, shape, scenery, drawing and quality."""
+        """
+        Wear every material, shape, scenery, drawing and quality.
+
+        Each one is drawn moving, then twice standing still: a poster only
+        builds its passes once the same picture is asked for again. Left to
+        the clock, the first round went without them on a fast machine, the
+        cube still closing, and a slow one built them in the second.
+        """
         for digit, name in enumerate(axes(), start=1):
-            if name not in {'feel', 'camera'}:
-                self.press(*[str(digit)] * len(axes()[name]))
+            if name in {'feel', 'camera'}:
+                continue
+
+            for _ in axes()[name]:
+                self.press(str(digit))
+                self.host.viewer.frame(SETTLED)
+                self.host.viewer.frame(0.0)
 
     def test_nothing_piles_up_on_the_gpu(self) -> None:
-        """Test that what a look built is given back, or used again."""
+        """
+        Test that what a look built is given back, or used again.
+
+        What is left is told by what built it.
+        """
+        context = self.host.viewer.require_stage().context
+        ledger = Ledger()
+        self.enterContext(ledger.watching(context))
+
         self.go_round()
-        names = self.names()
+        names, before = self.names(), ledger.left()
 
         self.go_round()
         self.go_round()
+        after = ledger.left()
 
-        self.assertEqual(self.names(), names)
+        told = '\n'.join(['', 'Left on the GPU by the last two rounds:', *(
+            f'{ count } { kind }, by { origin }'
+            for (kind, origin), count in (after - before).items()
+        )])
+
+        # By kind alone: a target may be built again from another place
         self.assertEqual(
-            self.host.viewer.require_stage().context.error, 'GL_NO_ERROR',
+            Counter(kind for kind, _ in after.elements()),
+            Counter(kind for kind, _ in before.elements()),
+            told,
         )
+        self.assertEqual(self.names(), names, told)
+        self.assertEqual(context.error, 'GL_NO_ERROR')
