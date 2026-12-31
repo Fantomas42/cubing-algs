@@ -545,6 +545,12 @@ class MosaicCommandTestCase(CliTestCase):
         self.assertEqual(code, 1)
         self.assertIn('Pillow', err)
 
+        with mock.patch('PIL.Image.MAX_IMAGE_PIXELS', 10):
+            code, _out, err = self.run_cli('mosaic', str(self.photo))
+
+        self.assertEqual(code, 1)
+        self.assertIn('Error: The photo has too many pixels', err)
+
 
 class AnimateCommandTestCase(CliTestCase):
     """Tests for the animate subcommand."""

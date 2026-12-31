@@ -188,7 +188,8 @@ value:
   showing the face of a cube. `groups` gathers the cubes alike, and
   `assembly()` goes through them with what is done so far. Pillow reads
   the photo; `Mosaic.from_pixels()` and `Mosaic(faces)` do without. A
-  `MosaicError` refuses what makes no wall.
+  `MosaicError` refuses what makes no wall, and a photo of more pixels
+  than Pillow opens (some 179 million).
 - **Dates**: `display.gl.timetable()` gives the date and the duration of
   every move of an algorithm, without a GPU.
 - **Values of one's own**: `Material`, `Shape`, `Scenery`, `Drawing`,

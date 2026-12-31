@@ -212,6 +212,7 @@ def read_photo(
 
     Raises:
         ImportError: When Pillow is missing.
+        MosaicError: When the photo has more pixels than Pillow opens.
 
     """
     try:
@@ -223,9 +224,13 @@ def read_photo(
     except ImportError as error:
         raise ImportError(PHOTO_NEEDS_PILLOW) from error
 
-    with Image.open(path) as photo:
-        # A phone tells how it was held rather than turning its pictures
-        upright = ImageOps.exif_transpose(photo).convert('RGBA')
+    try:
+        with Image.open(path) as photo:
+            # A phone tells how it was held rather than turning its pictures
+            upright = ImageOps.exif_transpose(photo).convert('RGBA')
+    except Image.DecompressionBombError as error:
+        msg = f'The photo has too many pixels, make it smaller: { error }'
+        raise MosaicError(msg) from error
 
     height = max(round(width * upright.height / upright.width), 1)
     stickers = (width * EDGE, height * EDGE)
@@ -395,7 +400,8 @@ class Mosaic:
             The mosaic.
 
         Raises:
-            MosaicError: When there is no cube in a row.
+            MosaicError: When there is no cube in a row, or when the photo
+                has more pixels than Pillow opens.
 
         """
         if width < 1:

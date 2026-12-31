@@ -250,6 +250,16 @@ class TestPhoto(unittest.TestCase):
         with mock.patch.dict(sys.modules, {'PIL': None}):
             self.assertEqual(Mosaic.from_pixels([[WHITE] * 3] * 3).size, (1, 1))
 
+    def test_a_photo_past_the_limit_of_pillow_is_refused(self) -> None:
+        """Test that too many pixels are an error of the library."""
+        photo = self.write((90, 90), bytes((255, 255, 255, 255)))
+
+        with (
+                mock.patch('PIL.Image.MAX_IMAGE_PIXELS', 1000),
+                self.assertRaisesRegex(MosaicError, 'smaller.* 2000 pixels'),
+        ):
+            Mosaic.from_image(photo, 2)
+
 
 class TestMosaicViewer(unittest.TestCase):
     """Tests for the window of a wall, without any screen."""
