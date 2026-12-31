@@ -34,6 +34,8 @@ WHEEL_TRIAL = re.compile(
     r'^( +)CIBW_TEST_COMMAND: >-\n((?:\1  \S.*\n)+)', re.MULTILINE,
 )
 
+GL_TESTS = re.compile(r'cubing_algs/tests/test_display_gl_\w+\.py')
+
 VERSION_STEP = 'Checking the version against the tags'
 
 GIT = shutil.which('git')
@@ -338,13 +340,67 @@ class TestWorkflows(unittest.TestCase):
 @unittest.skipUnless(
     WORKFLOWS.is_dir(), 'The workflows are only in the repository',
 )
+class TestRenderingJob(unittest.TestCase):
+    """
+    The CI has to draw, without a GPU, on the software driver of Mesa.
+
+    Every other job lacks the opengl extra, and skips what draws: a
+    shader refused by the compiler left the CI green (OPS-022).
+    """
+
+    def setUp(self) -> None:
+        """Read the job that draws."""
+        jobs = split_jobs(read_workflow('kwalitee.yml'))
+        self.assertIn('Rendering', jobs)
+        self.job = jobs['Rendering']
+
+    def test_the_extra_and_the_driver_are_installed(self) -> None:
+        """Test that nothing a headless context needs is missing."""
+        self.assertIn('pip install -e .[dev,opengl]', self.job)
+        self.assertIn('LIBGL_ALWAYS_SOFTWARE: "1"', self.job)
+        for package in ('libegl1', 'libgl1', 'libgl1-mesa-dri'):
+            with self.subTest(package=package):
+                self.assertIn(package, self.job.split())
+
+    def test_a_missing_context_fails_before_the_tests(self) -> None:
+        """
+        Test that the doctor runs first.
+
+        Without a context the tests are skipped, and pytest is content:
+        only the exit code of the doctor tells that nothing was drawn.
+        """
+        doctor = self.job.index('python -m cubing_algs.display.gl.doctor')
+
+        self.assertLess(doctor, self.job.index('pytest '))
+
+    def test_the_tests_played_exist_and_compile_the_shaders(self) -> None:
+        """Test that the files named are there, the shaders' included."""
+        names = GL_TESTS.findall(self.job)
+
+        self.assertIn('cubing_algs/tests/test_display_gl_glsl.py', names)
+        self.assertIn('cubing_algs/tests/test_display_gl_renderer.py', names)
+        for name in names:
+            with self.subTest(name=name):
+                self.assertTrue((GITHUB.parent / name).is_file())
+
+    def test_the_other_jobs_keep_doing_without_the_extra(self) -> None:
+        """Test that the library is still tried without it (OPS-001)."""
+        jobs = split_jobs(read_workflow('kwalitee.yml'))
+
+        self.assertIn('pip install -e .[dev]\n', jobs['Kwalitee'])
+
+
+@unittest.skipUnless(
+    WORKFLOWS.is_dir(), 'The workflows are only in the repository',
+)
 class TestCoverageThreshold(unittest.TestCase):
     """
     The coverage has to stay at 100 %, wherever it can be reached.
 
     The GL backend is covered only with the opengl extra and a GL
-    context, which no job of the CI has: the whole package is held to
-    the threshold on a development machine, the rest of it in the CI.
+    context, and the one job of the CI having both plays a part of its
+    tests: the whole package is held to the threshold on a development
+    machine, the rest of it in the CI.
     """
 
     def test_local_run_needs_full_coverage(self) -> None:
