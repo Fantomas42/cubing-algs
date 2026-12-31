@@ -551,6 +551,12 @@ class MosaicCommandTestCase(CliTestCase):
         self.assertEqual(code, 1)
         self.assertIn('Error: The photo has too many pixels', err)
 
+        self.photo.write_bytes(b'P6 1 1 255 ' + bytes(3))
+        code, _out, err = self.run_cli('mosaic', str(self.photo))
+
+        self.assertEqual(code, 1)
+        self.assertIn('Error: cannot identify image file', err)
+
 
 class AnimateCommandTestCase(CliTestCase):
     """Tests for the animate subcommand."""

@@ -83,6 +83,10 @@ PHOTO_NEEDS_PILLOW = (
     'Mosaic.from_pixels()'
 )
 
+# The formats a photo is read in, whatever its file is named. Pillow knows
+# others, some being programs: a PostScript is run by Ghostscript.
+PHOTO_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF')
+
 # What a transparent photo is laid on.
 PAPER = (255, 255, 255, 255)
 
@@ -203,7 +207,8 @@ def read_photo(
     Read a photo, at the size of a wall.
 
     Args:
-        path: The file, of any format Pillow knows.
+        path: The file, of one of the ``PHOTO_FORMATS``. Any other is an
+            ``OSError``, as a file that is missing.
         width: How many cubes a row of the wall holds.
 
     Returns:
@@ -225,7 +230,7 @@ def read_photo(
         raise ImportError(PHOTO_NEEDS_PILLOW) from error
 
     try:
-        with Image.open(path) as photo:
+        with Image.open(path, formats=PHOTO_FORMATS) as photo:
             # A phone tells how it was held rather than turning its pictures
             upright = ImageOps.exif_transpose(photo).convert('RGBA')
     except Image.DecompressionBombError as error:
@@ -391,7 +396,8 @@ class Mosaic:
         Requires Pillow, which reads the file.
 
         Args:
-            path: The photo.
+            path: The photo, a JPEG, PNG, WebP, GIF, BMP or TIFF. Any other
+                format is an ``OSError``, as a file that is missing.
             width: How many cubes a row holds. There are as many rows as
                 its proportions ask for.
             palette: Name of the color palette it is reduced to.

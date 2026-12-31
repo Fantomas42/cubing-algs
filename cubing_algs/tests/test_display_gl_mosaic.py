@@ -34,6 +34,9 @@ if TYPE_CHECKING:  # pragma: no cover
 WHITE: Pixel = (255, 255, 255)
 BLACK: Pixel = (0, 0, 0)
 
+# A picture that is a program, which Pillow has Ghostscript run.
+EPS = b'%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 9 9\n%%EndComments\n'
+
 WALL = (('U' * 9, 'R' * 9), ('F' * 9, 'U' * 9))
 
 
@@ -259,6 +262,50 @@ class TestPhoto(unittest.TestCase):
                 self.assertRaisesRegex(MosaicError, 'smaller.* 2000 pixels'),
         ):
             Mosaic.from_image(photo, 2)
+
+    def test_the_photos_of_the_closed_list_are_read(self) -> None:
+        """Test every format, and the several pictures a phone may write."""
+        # ruff: ignore[import-outside-top-level]
+        from PIL import Image
+
+        white = Image.new('RGB', (9, 9), 'white')
+
+        for name in ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'MPO'):
+            with self.subTest(name=name):
+                several = (
+                    {'save_all': True, 'append_images': [white]}
+                    if name == 'MPO' else {}
+                )
+                white.save(self.path, name, **several)
+
+                self.assertEqual(
+                    Mosaic.from_image(self.path, 1).faces, (('U' * 9,),),
+                )
+
+    def test_a_program_named_as_a_photo_is_never_run(self) -> None:
+        """Test that a PostScript is refused, and not given to Ghostscript."""
+        self.path.write_bytes(EPS)
+
+        with (
+                mock.patch('PIL.EpsImagePlugin.gs_binary', 'gs'),
+                mock.patch('subprocess.check_call') as launched,
+                self.assertRaisesRegex(OSError, 'cannot identify'),
+        ):
+            Mosaic.from_image(self.path, 1)
+
+        launched.assert_not_called()
+
+    def test_a_format_out_of_the_closed_list_is_refused(self) -> None:
+        """Test that what Pillow could read is not enough."""
+        # ruff: ignore[import-outside-top-level]
+        from PIL import Image
+
+        for name in ('PPM', 'TGA', 'ICO'):
+            with self.subTest(name=name):
+                Image.new('RGB', (16, 16)).save(self.path, name)
+
+                with self.assertRaisesRegex(OSError, 'cannot identify'):
+                    Mosaic.from_image(self.path, 1)
 
 
 class TestMosaicViewer(unittest.TestCase):

@@ -786,7 +786,8 @@ seal.render(image_size=128, scenery='day')
 ![A cube of lava drawn with a wall of cubes](images/mosaic.webp)
 
 A photo drawn by the faces of a wall of cubes, and the moves making each of them. The
-page it writes is its assembly plan, to print or to tick.
+page it writes is its assembly plan, to print or to tick. The photo is a JPEG, PNG, WebP,
+GIF, BMP or TIFF, read by Pillow; any other format, AVIF and HEIC included, is refused.
 
 ```python
 from cubing_algs.display.gl import Mosaic

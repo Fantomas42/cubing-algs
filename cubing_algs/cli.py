@@ -1363,7 +1363,10 @@ def add_mosaic_parser(parser: argparse.ArgumentParser) -> None:
         parser: The subcommand parser to add them to.
 
     """
-    parser.add_argument('photo', help='Photo to draw, read by Pillow')
+    parser.add_argument(
+        'photo',
+        help='Photo to draw: JPEG, PNG, WebP, GIF, BMP or TIFF (needs Pillow)',
+    )
     parser.add_argument(
         '--width',
         type=int,
