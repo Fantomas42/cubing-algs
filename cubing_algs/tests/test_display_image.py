@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from cubing_algs.display.constants import DISTANCE
+from cubing_algs.display.constants import MAX_DISTANCE
 from cubing_algs.display.image import ImageDisplay
 from cubing_algs.display.palettes import PALETTES
 from cubing_algs.display.palettes import PaletteConfig
@@ -419,6 +420,17 @@ class RenderCubeDistanceValidationTestCase(unittest.TestCase):
 
         for value in (10**400, float('inf'), float('nan')):
             with self.subTest(value=value), self.assertRaises(ValueError):
+                VCube().image(distance=value)
+
+    def test_a_distance_too_large(self) -> None:
+        """Test the furthest distance is drawn, and none beyond it."""
+        self.assertIn('<svg', VCube().image(distance=MAX_DISTANCE))
+
+        for value in (MAX_DISTANCE * 1.01, 1e200):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, 'distance must be'),
+            ):
                 VCube().image(distance=value)
 
     def test_a_rotation_too_long_draws_the_default(self) -> None:

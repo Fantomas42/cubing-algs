@@ -1285,15 +1285,16 @@ def resolve_option(name: str, value: object) -> object:
         UnknownOptionError: When the option has no such value.
         TypeError: When the value is neither a name nor a value of the
             kind the option takes.
-        ValueError: When a number is infinite, or not a number.
+        ValueError: When a number is infinite, not a number, or too long
+            for a float.
 
     """
     values = OPTIONS[name].values
 
     if not values:
         # A pace that is no number would never come to its end
-        if isinstance(value, float) and not is_finite_number(value):
-            msg = f'{ name } must be a finite number, got { value }'
+        if isinstance(value, int | float) and not is_finite_number(value):
+            msg = f'{ name } must be a finite number'
             raise ValueError(msg)
 
         return value

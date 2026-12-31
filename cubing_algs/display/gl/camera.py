@@ -12,6 +12,7 @@ from dataclasses import field
 from typing import Self
 
 from cubing_algs.display.constants import DISTANCE
+from cubing_algs.display.constants import MAX_DISTANCE
 from cubing_algs.display.gl.constants import BOUNDING_RADIUS
 from cubing_algs.display.gl.constants import CAMERA_FAR
 from cubing_algs.display.gl.constants import CAMERA_MAX_DISTANCE
@@ -43,9 +44,14 @@ def fit_fov(radius: float, distance: float) -> float:
 
     Raises:
         ValueError: When the camera stands inside the sphere, where no
-            field of view can contain it.
+            field of view can contain it, or further than
+            ``MAX_DISTANCE``, where the angle comes down to nothing.
 
     """
+    if distance > MAX_DISTANCE:
+        msg = f'distance must be at most { MAX_DISTANCE:.0f}'
+        raise ValueError(msg)
+
     if distance <= radius:
         msg = (
             f'A camera at { distance } cannot frame a sphere '

@@ -34,6 +34,10 @@ LAYOUT_METHODS: dict[str, str] = {
 
 MIN_DISTANCE = math.sqrt(3)
 
+# Where the perspective is long gone: a picture no longer changes from
+# there on, until the floats run out of digits and it falls apart.
+MAX_DISTANCE = 1e6
+
 IMAGE_SIZE = 200
 
 DISTANCE = 10.0

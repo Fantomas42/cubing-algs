@@ -19,6 +19,7 @@ from cubing_algs.display.constants import DEFAULT_PALETTE
 from cubing_algs.display.constants import DIM_LUMINANCE_FACTOR
 from cubing_algs.display.constants import DISTANCE
 from cubing_algs.display.constants import IMAGE_SIZE
+from cubing_algs.display.constants import MAX_DISTANCE
 from cubing_algs.display.constants import MIN_DISTANCE
 from cubing_algs.display.constants import MIRROR_ALPHA
 from cubing_algs.display.constants import MIRROR_FIT_TOLERANCE
@@ -210,7 +211,8 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
             SVG string of the cube.
 
         Raises:
-            ValueError: If image_size or distance is not a finite number.
+            ValueError: If image_size or distance is not a finite number,
+                or distance is more than ``MAX_DISTANCE``.
 
         """
         for name, value in (('image_size', image_size),
@@ -218,6 +220,10 @@ class ImageDisplay(ModeDisplay):  # ruff: ignore[too-many-public-methods]
             if not is_finite_number(value):
                 msg = f'{ name } must be a finite number'
                 raise ValueError(msg)
+
+        if distance > MAX_DISTANCE:
+            msg = f'distance must be at most { MAX_DISTANCE:.0f}'
+            raise ValueError(msg)
 
         mode_mask, mode_layout, mode_orientation = self.resolve_mode(
             mode.lower(),

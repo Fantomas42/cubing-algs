@@ -286,6 +286,19 @@ class TestResolveOption(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 resolve_option('frame_rate', value)
 
+    def test_a_whole_number_must_hold_in_a_float(self) -> None:
+        """Test that an integer no float holds is refused by its name."""
+        # Past 4 300 digits, Python refuses to write the number itself
+        for digits in (400, 5000):
+            for name in ('distance', 'speed', 'move_duration', 'image_size'):
+                with (
+                    self.subTest(name=name, digits=digits),
+                    self.assertRaisesRegex(ValueError, f'{ name } must be'),
+                ):
+                    resolve_option(name, 10 ** digits)
+
+    def test_a_finite_number_is_kept_as_it_is(self) -> None:
+        """Test that a number is handed back untouched."""
         self.assertEqual(resolve_option('frame_rate', 50.0), 50.0)
 
 

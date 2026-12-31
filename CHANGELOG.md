@@ -45,6 +45,11 @@ is described in [RELEASING.md](RELEASING.md).
 - `image()` raises `ValueError` for an `image_size` or a `distance` that
   is not a finite number (too large for a float, infinite or NaN), where
   it raised `OverflowError` or drew an SVG of `nan`.
+- A `distance` of more than 1 000 000 raises `ValueError`, from `image()`
+  as from every 3D output: the picture no longer changes that far, and it
+  ended in a `ZeroDivisionError` or an `OverflowError`. So does any option
+  of the 3D rendering given an integer too long for a float (`speed`,
+  `move_duration`...).
 - A GIF at more than 100 frames per second (`Playback(frame_rate=120)`)
   raises `ValueError` before anything is drawn: the format cannot hold
   it, and every frame was written with no delay at all. The PNG frames

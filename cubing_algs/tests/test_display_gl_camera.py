@@ -3,6 +3,7 @@ import math
 import unittest
 
 from cubing_algs.display.constants import DISTANCE
+from cubing_algs.display.constants import MAX_DISTANCE
 from cubing_algs.display.gl.camera import OrbitCamera
 from cubing_algs.display.gl.camera import fit_aspect
 from cubing_algs.display.gl.camera import fit_fov
@@ -72,6 +73,17 @@ class TestFitFov(unittest.TestCase):
         """Test that a camera on the surface of the scene is refused."""
         with self.assertRaises(ValueError):
             fit_fov(2.0, 2.0)
+
+    def test_camera_too_far(self) -> None:
+        """Test that a camera with no angle left to see by is refused."""
+        self.assertGreater(fit_fov(BOUNDING_RADIUS, MAX_DISTANCE), 0.0)
+
+        for distance in (MAX_DISTANCE * 1.01, 1e17, 1e300, 10**400):
+            with (
+                self.subTest(distance=distance),
+                self.assertRaisesRegex(ValueError, 'distance must be'),
+            ):
+                fit_fov(BOUNDING_RADIUS, distance)
 
 
 class TestFitAspect(unittest.TestCase):
