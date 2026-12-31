@@ -9,6 +9,37 @@ from cubing_algs.patterns import get_letter
 from cubing_algs.patterns import get_pattern
 from cubing_algs.patterns import list_letters
 from cubing_algs.patterns import list_patterns
+from cubing_algs.vcube import VCube
+
+# The front of each letter, 'X' being its green stickers, '.' the red ones
+LETTER_DRAWINGS: dict[str, str] = {
+    'A': '.X. XXX X.X',
+    'B': 'XX. XXX XXX',
+    'C': 'XXX X.. XXX',
+    'D': 'XX. X.X XX.',
+    'E': 'XXX XX. XXX',
+    'F': 'XXX XX. X..',
+    'G': 'XX. X.X XXX',
+    'H': 'X.X XXX X.X',
+    'I': 'XXX .X. XXX',
+    'J': 'XXX ..X XX.',
+    'K': 'X.X XX. X.X',
+    'L': 'X.. X.. XXX',
+    'M': 'XX. .XX ..X',
+    'N': 'XXX X.X X.X',
+    'O': 'XXX X.X XXX',
+    'P': 'XXX XXX X..',
+    'Q': 'XX. XX. .XX',
+    'R': 'XX. XXX X.X',
+    'S': '.XX .X. XX.',
+    'T': 'XXX .X. .X.',
+    'U': 'X.X X.X XXX',
+    'V': 'X.X X.X .X.',
+    'W': 'X.. XX. .XX',
+    'X': 'X.X .X. X.X',
+    'Y': 'X.X .X. .X.',
+    'Z': 'XX. .X. .XX',
+}
 
 
 class PatternsTestCase(unittest.TestCase):
@@ -61,7 +92,7 @@ class LetterTestCase(unittest.TestCase):
         pattern = get_letter('A')
 
         self.assertEqual(
-            len(pattern), 18,
+            len(pattern), 9,
         )
 
         for m in pattern:
@@ -79,3 +110,29 @@ class LetterTestCase(unittest.TestCase):
         self.assertEqual(len(names), 26)
         self.assertIn('A', names)
         self.assertIn('Z', names)
+
+    def test_letters_drawing(self) -> None:
+        """Test each letter is drawn in green on red, under a plain top."""
+        self.assertEqual(list(ALPHABET), list(LETTER_DRAWINGS))
+
+        for letter, drawing in LETTER_DRAWINGS.items():
+            with self.subTest(letter=letter):
+                cube = VCube()
+                cube.rotate(get_letter(letter))
+
+                front = drawing.replace(' ', '')
+                front = front.replace('X', 'F').replace('.', 'R')
+                top = 'D' if letter == 'S' else 'U'
+
+                self.assertEqual(cube.state[18:27], front)
+                self.assertEqual(cube.state[:9], top * 9)
+
+    def test_letters_are_distinct(self) -> None:
+        """Test no two letters show the same front."""
+        fronts = set()
+        for letter in ALPHABET:
+            cube = VCube()
+            cube.rotate(get_letter(letter))
+            fronts.add(cube.state[18:27])
+
+        self.assertEqual(len(fronts), len(ALPHABET))

@@ -7,6 +7,13 @@ is described in [RELEASING.md](RELEASING.md).
 
 ### Changed (may break callers)
 
+- The letters of `ALPHABET` (`get_letter`) are all drawn in green on red,
+  where the two colors changed from one letter to the next, by the
+  shortest moves for that drawing: 9.5 on average instead of 16.9. `A`,
+  `G`, `J` and `N` have another shape. The algorithms of `C`, `D`, `G`,
+  `J`, `L`, `N`, `O`, `U` and `V` end with a `y`, the red center in
+  front, and the one of `S` with a `z2`, the yellow center on top. The
+  sides of the cube are more mixed than they were.
 - **The 3D rendering has another look by default.** `render()`, `view()`,
   `animate()` and the subcommands drawing in 3D light the cube as a
   photographer's studio would, in a stickerless cube with rounded pieces,
