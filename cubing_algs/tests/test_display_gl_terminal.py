@@ -1,7 +1,6 @@
 """Tests for the cubes the GPU draws in a terminal, a false one."""
 import io
 import os
-import pty
 import signal
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
@@ -24,7 +23,9 @@ from cubing_algs.exceptions import UnknownOptionError
 from cubing_algs.parsing import parse_moves
 from cubing_algs.tests.gpu import shared_context
 from cubing_algs.tests.pseudo_terminal import Page
+from cubing_algs.tests.pseudo_terminal import open_terminal
 from cubing_algs.tests.pseudo_terminal import pseudo_terminal
+from cubing_algs.tests.pseudo_terminal import read_piece
 from cubing_algs.vcube import VCube
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -207,7 +208,7 @@ class TestTerminal(unittest.TestCase):
 
     def test_ctrl_c_gives_the_terminal_back(self) -> None:
         """Test a true interruption, of a true process."""
-        reader, writer = pty.openpty()
+        reader, writer = open_terminal()
         self.addCleanup(os.close, reader)
         process = subprocess.Popen(
             [
@@ -224,11 +225,12 @@ class TestTerminal(unittest.TestCase):
         end = time.monotonic() + 30.0
 
         while time.monotonic() < end:
-            try:
-                written += os.read(reader, 65536)
-            except OSError:
-                # Nobody holds the other end any more
+            piece = read_piece(reader)
+
+            if not piece:
                 break
+
+            written += piece
 
             if not stopped and written.count(b'\x1b[8A') > 3:
                 process.send_signal(signal.SIGINT)

@@ -79,6 +79,32 @@ class TestBlocks(unittest.TestCase):
         )
 
 
+class TestPseudoTerminal(unittest.TestCase):
+    """Tests for the false terminal the other tests write to."""
+
+    def test_an_empty_piece_is_the_end(self) -> None:
+        """Test a closed terminal read as macOS does, without an error."""
+        with (
+                mock.patch(
+                    'os.read', side_effect=[b'seen', b'', OSError],
+                ) as read,
+                pseudo_terminal() as seen,
+        ):
+            pass
+
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(seen.written, 'seen')
+
+    def test_a_machine_without_one_skips_the_test(self) -> None:
+        """Test that Windows, which has none, is no failure."""
+        with (
+                mock.patch.dict('sys.modules', {'pty': None}),
+                self.assertRaises(unittest.SkipTest),
+                pseudo_terminal(),
+        ):
+            pass
+
+
 class TestScreen(unittest.TestCase):
     """Tests for what is known of where a picture is going."""
 
@@ -273,22 +299,23 @@ class TestPlay(unittest.TestCase):
             # For ever, until something happens
             stopped = mock.Mock(side_effect=[None, None, None, error])
 
-            with (
-                    self.subTest(error=error),
-                    pseudo_terminal() as seen,
-                    self.assertRaises(error),
-                    mock.patch.object(self.clock, 'sleep', stopped),
-            ):
-                Screen.of().play(
-                    ['a', 'b'], 2, lambda _image: plain(RED), self.playback,
-                )
+            with self.subTest(error=error):
+                with (
+                        pseudo_terminal() as seen,
+                        self.assertRaises(error),
+                        mock.patch.object(self.clock, 'sleep', stopped),
+                ):
+                    Screen.of().play(
+                        ['a', 'b'], 2, lambda _image: plain(RED),
+                        self.playback,
+                    )
 
-            self.assertTrue(seen.written.endswith(SHOW_CURSOR))
-            page = Page.read(seen.written)
-            self.assertFalse(page.hidden)
-            # Whatever is written next comes under the picture
-            self.assertEqual((page.row, page.column), (2, 0))
-            self.assertEqual((page.ink, page.paper), ('', ''))
+                self.assertTrue(seen.written.endswith(SHOW_CURSOR))
+                page = Page.read(seen.written)
+                self.assertFalse(page.hidden)
+                # Whatever is written next comes under the picture
+                self.assertEqual((page.row, page.column), (2, 0))
+                self.assertEqual((page.ink, page.paper), ('', ''))
 
     def test_a_file_holds_the_last_image(self) -> None:
         """Test that nothing moves in what is redirected."""
