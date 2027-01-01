@@ -179,7 +179,9 @@ value:
   than ten minutes raises `ValueError` before it is computed.
 - **Strips**: `VCube.strip()`, `Algorithm.strip()` and the subcommand
   `strip` draw every move of an algorithm, caught halfway and named,
-  `columns` in a row, the legend of an `overlay` under them.
+  `columns` in a row, the legend of an `overlay` under them. Captions are
+  written with the font of Pillow, 10.1 or later, which strips and duels
+  require.
 - **Duels**: `display.gl.Duel(cube, first, second, labels=...)` and the
   subcommand `duel` play two algorithms side by side, each in the time
   `ergonomics` estimates. A `DuelError` refuses two algorithms leaving the

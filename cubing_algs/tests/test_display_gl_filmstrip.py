@@ -1,5 +1,6 @@
 """Tests for an algorithm drawn move after move."""
 import struct
+import sys
 import unittest
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -9,6 +10,7 @@ from cubing_algs.display.gl.filmstrip import STEADY
 from cubing_algs.display.gl.filmstrip import Grid
 from cubing_algs.display.gl.filmstrip import draw_strip
 from cubing_algs.display.gl.filmstrip import halfway
+from cubing_algs.display.gl.font import load_font
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.trails import trace
 from cubing_algs.exceptions import InvalidMoveError
@@ -228,7 +230,23 @@ class TestStrip(unittest.TestCase):
         told = VCube().strip('R U', image_size=SMALL, overlay='mobility')
 
         self.assertEqual(png_size(plain), (97, 48))
-        self.assertEqual(png_size(told), (97, 48 + 26))
+        self.assertEqual(png_size(told), (97, 48 + 36))
+
+    def test_pillow_is_asked_for_before_drawing(self) -> None:
+        """Test that a strip that cannot be captioned is not drawn."""
+        load_font.cache_clear()
+        self.addCleanup(load_font.cache_clear)
+
+        with (
+                mock.patch.dict(sys.modules, {'PIL': None}),
+                mock.patch(
+                    'cubing_algs.display.gl.filmstrip.render_film',
+                ) as drawn,
+                self.assertRaisesRegex(ImportError, 'requires Pillow'),
+        ):
+            VCube().strip('R U', image_size=SMALL)
+
+        drawn.assert_not_called()
 
     def test_the_trails_are_traced_once(self) -> None:
         """Test that what is laid around the cube is not worked out again."""

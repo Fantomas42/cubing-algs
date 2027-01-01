@@ -9,7 +9,7 @@ from cubing_algs.display.gl.sheet import Band
 from cubing_algs.display.gl.sheet import Paper
 from cubing_algs.display.gl.sheet import Sheet
 from cubing_algs.display.gl.sheet import band_height
-from cubing_algs.display.gl.sheet import caption_scale
+from cubing_algs.display.gl.sheet import caption_size
 from cubing_algs.display.gl.sheet import number_text
 from cubing_algs.display.gl.sheet import write_band
 from cubing_algs.display.options import OVERLAYS
@@ -66,23 +66,27 @@ class TestSheet(unittest.TestCase):
 
     def test_a_text_past_the_border_is_left_out(self) -> None:
         """Test that a letter cut by a side does not come back by another."""
-        for left, top in ((-3, 0), (6, 0), (0, -4), (0, 5), (-90, -90)):
+        for left, top in ((-3, 0), (6, 0), (0, -4), (0, 5), (-20, -20)):
             with self.subTest(left=left, top=top):
-                sheet = Sheet(8, 8)
-                sheet.write('U', left, top, 1, Paper(WHITE, busy=False))
-                size = len(sheet.pixels)
-
-                self.assertEqual(size, 8 * 8 * 4)
-                self.assertLess(
-                    sheet.pixels.count(DARK_INK), 7 + 5 + 5,
+                whole = Sheet(60, 60)
+                whole.write(
+                    'U', 20 + left, 20 + top, 12, Paper(WHITE, busy=False),
                 )
+                sheet = Sheet(12, 12)
+                sheet.write('U', left, top, 12, Paper(WHITE, busy=False))
+
+                for row in range(12):
+                    self.assertEqual(
+                        sheet.pixels[sheet.place(0, row):][:12 * 4],
+                        whole.pixels[whole.place(20, 20 + row):][:12 * 4],
+                    )
 
     def test_a_clear_paper_has_its_letters_outlined(self) -> None:
         """Test that a caption is read whatever the sheet is laid on."""
-        sheet = Sheet(20, 20)
-        sheet.write('R', 5, 5, 1)
+        sheet = Sheet(40, 50)
+        sheet.write('R', 5, 5, 36)
 
-        self.assertEqual(colors_of(sheet), {CLEAR, DARK_INK, LIGHT_INK})
+        self.assertLessEqual({CLEAR, DARK_INK, LIGHT_INK}, colors_of(sheet))
 
 
 class TestPaper(unittest.TestCase):
@@ -130,8 +134,8 @@ class TestCaptions(unittest.TestCase):
     def test_a_caption_follows_its_picture(self) -> None:
         """Test that letters are readable from a thumbnail to a page."""
         self.assertEqual(
-            [caption_scale(side) for side in (16, 64, 256, 512, 1024)],
-            [1, 1, 2, 4, 8],
+            [caption_size(side) for side in (16, 128, 256, 512, 1024)],
+            [12, 12, 20, 39, 79],
         )
 
     def test_a_bound_is_written_short(self) -> None:
@@ -145,9 +149,9 @@ class TestCaptions(unittest.TestCase):
         for name in ('mobility', 'cycles', 'impact'):
             with self.subTest(overlay=name):
                 shown = legend(T_PERM, name)
-                sheet = Sheet(256, band_height(3, 1))
+                sheet = Sheet(256, band_height(3, 12))
                 write_band(
-                    sheet, Band(0, 0, *sheet.size, 1), ['T perm'], shown,
+                    sheet, Band(0, 0, *sheet.size, 12), ['T perm'], shown,
                     Paper(WHITE, busy=False),
                 )
 
@@ -160,8 +164,8 @@ class TestCaptions(unittest.TestCase):
     def test_a_measure_is_a_whole_ramp(self) -> None:
         """Test that what is not counted goes through every color."""
         shown = legend(T_PERM, 'ergonomics')
-        sheet = Sheet(256, band_height(2, 1))
-        sheet.show_legend(shown, (0, 0, 256), 1)
+        sheet = Sheet(256, band_height(2, 12))
+        sheet.show_legend(shown, (0, 0, 256), 12)
 
         self.assertGreater(len(colors_of(sheet)), 40)
 
@@ -172,8 +176,8 @@ class TestCaptions(unittest.TestCase):
 
             for width in (8, 30, 64):
                 with self.subTest(overlay=name, width=width):
-                    sheet = Sheet(width, band_height(2, 1))
-                    sheet.show_legend(shown, (0, 0, width), 1)
+                    sheet = Sheet(width, band_height(2, 12))
+                    sheet.show_legend(shown, (0, 0, width), 12)
 
                     self.assertEqual(
                         len(sheet.pixels), width * sheet.height * 4,
@@ -182,8 +186,8 @@ class TestCaptions(unittest.TestCase):
     def test_a_legend_of_nothing(self) -> None:
         """Test that an algorithm of no move has a legend all the same."""
         shown = legend('', 'mobility')
-        sheet = Sheet(128, band_height(2, 1))
-        sheet.show_legend(shown, (0, 0, 128), 1)
+        sheet = Sheet(128, band_height(2, 12))
+        sheet.show_legend(shown, (0, 0, 128), 12)
 
         self.assertIn(
             bytes.fromhex(shown.color(0)[1:]) + b'\xff', colors_of(sheet),

@@ -17,6 +17,7 @@ from cubing_algs.display.gl import poster
 from cubing_algs.display.gl.animation import Animation
 from cubing_algs.display.gl.constants import QUARTER_TURN
 from cubing_algs.display.gl.film import Moment
+from cubing_algs.display.gl.font import load_font
 from cubing_algs.display.gl.presentation import DEFAULT_PRESENTATION
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import render_film
@@ -27,7 +28,7 @@ from cubing_algs.display.gl.sheet import Band
 from cubing_algs.display.gl.sheet import Paper
 from cubing_algs.display.gl.sheet import Sheet
 from cubing_algs.display.gl.sheet import band_height
-from cubing_algs.display.gl.sheet import caption_scale
+from cubing_algs.display.gl.sheet import caption_size
 from cubing_algs.display.gl.sheet import write_band
 from cubing_algs.display.options import Feel
 from cubing_algs.move import Move
@@ -45,9 +46,9 @@ STRIP_COLUMNS = 4
 # A layer turning evenly, for the share of its time to be the one of its way.
 STEADY = Feel('steady', float)
 
-# How far from the corner of its drawing a move is named, in dots of its
-# letters.
-CAPTION_MARGIN = 2
+# How far from the corner of its drawing a move is named, a pixel for as
+# many of the size of its letters.
+CAPTION_MARGIN = 4
 
 # The gap between two drawings, as a share of the side of one.
 STRIP_GAP = 1 / 64
@@ -183,9 +184,12 @@ def draw_strip(
     camera = presentation.camera(animation.geometry.radius)
     names, scenes = zip(*halfway(animation), strict=True)
     grid = Grid.of(len(names), columns, presentation.image_size)
-    scale = caption_scale(grid.side)
+    font_size = caption_size(grid.side)
+    margin = font_size // CAPTION_MARGIN
+    # What refuses to go on without Pillow, before anything is drawn
+    load_font(font_size)
     legend = animation.ahead.legend if animation.ahead else None
-    band = band_height(LEGEND_LINES, scale) if legend else 0
+    band = band_height(LEGEND_LINES, font_size) if legend else 0
     paper = CLEAR_PAPER
 
     with render_film(
@@ -203,14 +207,13 @@ def draw_strip(
 
             sheet.lay(pixels, presentation.size, left, top)
             sheet.write(
-                name, left + CAPTION_MARGIN * scale,
-                top + CAPTION_MARGIN * scale, scale, paper,
+                name, left + margin, top + margin, font_size, paper,
             )
 
     if legend:
         write_band(
-            sheet, Band(0, grid.height, grid.width, band, scale), (), legend,
-            paper.plain,
+            sheet, Band(0, grid.height, grid.width, band, font_size),
+            (), legend, paper.plain,
         )
 
     return sheet

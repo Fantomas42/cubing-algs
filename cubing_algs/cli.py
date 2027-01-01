@@ -1603,7 +1603,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_outputs(args)
 
         return int(args.handler(args))
-    except (CubingAlgsError, ValueError) as error:
+    except (CubingAlgsError, ImportError, ValueError) as error:
         sys.stderr.write(f'Error: { error }\n')
         return 1
     except OSError as error:

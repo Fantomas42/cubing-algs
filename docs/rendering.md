@@ -998,8 +998,9 @@ python -m cubing_algs case OLL 27 --animate oll27.webp
 - **The terminal** shows two pixels a character in 24 bit colors, or true images where it
   reads the protocol of Kitty. Half blocks have no half transparency: add a `scenery` for a halo.
   Images the terminal has no time to draw are skipped.
-- **The captions** of a strip or a duel are drawn with a pixel font of the library, which
-  holds printable ASCII; another letter comes out as an empty box.
+- **The captions** of a strip or a duel are written with the font of Pillow, 10.1 or later,
+  without which neither is drawn. It holds printable ASCII: an accent is dropped, and another
+  letter comes out as a box.
 - **Web pages** need WebGL 2, and say so without it.
 - **A mode, a palette, a rotation**: an unknown mode masks nothing, an unknown palette is
   drawn as `default` and a `rotation` that cannot be read as the default one, in silence, as in

@@ -356,6 +356,17 @@ class FingerprintCommandTestCase(CliTestCase):
 class StripCommandTestCase(CliTestCase):
     """Tests for the strip subcommand."""
 
+    def test_a_missing_pillow_is_told(self) -> None:
+        """A caption without Pillow is an error, and no traceback."""
+        with TemporaryDirectory() as named, mock.patch.object(
+                VCube, 'strip', side_effect=ImportError('requires Pillow'),
+        ):
+            code, _out, err = self.run_cli(
+                'strip', 'R', '--out', str(Path(named) / 'r.png'),
+            )
+
+        self.assertEqual((code, err), (1, 'Error: requires Pillow\n'))
+
     def test_the_strip_is_written(self) -> None:
         """The setup is played first, and the options are handed over."""
         with TemporaryDirectory() as named, mock.patch.object(

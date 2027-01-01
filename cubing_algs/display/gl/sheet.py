@@ -10,7 +10,7 @@ The rows of a sheet go from the bottom up, as the ones OpenGL reads back,
 so that a sheet is encoded as any picture is. Where something is laid is
 said from the top left corner, as one reads.
 
-Pure Python, no external dependency.
+Pure Python, but for the letters, which are drawn by Pillow.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -19,9 +19,11 @@ from typing import NamedTuple
 from typing import Self
 
 from cubing_algs.display.gl.constants import COLOR_CHANNELS
-from cubing_algs.display.gl.font import LETTER_HEIGHT
+from cubing_algs.display.gl.font import BASELINE_SHARE
+from cubing_algs.display.gl.font import CAPITAL_SHARE
 from cubing_algs.display.gl.font import cut_text
 from cubing_algs.display.gl.font import draw_text
+from cubing_algs.display.gl.font import line_height
 from cubing_algs.display.gl.font import text_width
 from cubing_algs.display.gl.overlay import Legend
 
@@ -46,38 +48,52 @@ BUSY = 64
 # share of its side.
 CORNER = 16
 
-# How high what is written is next to a picture, a dot of a letter being a
-# pixel for as many of its side.
-CAPTION_SIDE = 128
-BAND_SIDE = 160
+# How large what is written next to a picture is, over it then on a band
+# under it: a pixel of the font for as many of the side of the picture, and
+# never so few that it is not read.
+CAPTION_SIDE = 13
+BAND_SIDE = 17
+LEAST_FONT = 12
 
-# How high a line of a band is, in dots, the room under it included, and
-# what is left around the lines.
-LINE_DOTS = LETTER_HEIGHT + 2
-BAND_MARGIN = 3
+# The outline of a letter takes a pixel for as many of its size.
+OUTLINE_SIDE = 18
 
 # A legend shows its values one by one as long as there are few of them.
 LEGEND_STEPS = 12
 
-# How long the ramp of a legend is when there is room for it, in dots, and
-# how many lines the whole of it takes.
-LEGEND_DOTS = 84
+# How long the ramp of a legend is when there is room for it, in sizes of
+# the font, and how many lines the whole of it takes.
+LEGEND_SIZES = 9
 LEGEND_LINES = 2
 
 
-def caption_scale(side: int, share: int = CAPTION_SIDE) -> int:
+def caption_size(side: int, share: int = CAPTION_SIDE) -> int:
     """
     Tell how large a caption is written.
 
     Args:
         side: The side of the picture it goes with, in pixels.
-        share: How many pixels of it a pixel of a dot is for.
+        share: How many pixels of it a pixel of the font is for.
 
     Returns:
-        How many pixels a dot is wide, one at least.
+        The size of the font, in pixels, ``LEAST_FONT`` at least.
 
     """
-    return max(round(side / share), 1)
+    return max(round(side / share), LEAST_FONT)
+
+
+def band_margin(font_size: int) -> int:
+    """
+    Tell what is left around the lines of a band.
+
+    Args:
+        font_size: The size of the font, in pixels.
+
+    Returns:
+        The room on every side, in pixels.
+
+    """
+    return font_size // 3
 
 
 class Paper(NamedTuple):
@@ -262,7 +278,7 @@ class Sheet:
             text: str,
             left: int,
             top: int,
-            scale: int,
+            font_size: int,
             paper: Paper = CLEAR_PAPER,
     ) -> None:
         """
@@ -276,34 +292,45 @@ class Sheet:
             text: The text.
             left: Where it starts from the left of the sheet.
             top: Where it starts from its top.
-            scale: How many pixels a dot is wide.
+            font_size: The size of the font, in pixels.
             paper: What it is written on.
 
         """
         ink, outline = paper.inks
-        line = draw_text(text, scale)
-        layers = [(line, 0, ink)]
+        reach = max(font_size // OUTLINE_SIDE, 1) if paper.busy else 0
+        written = draw_text(text, font_size, ink, outline, reach)
+        left, top = left - reach, top - reach
 
-        if paper.busy:
-            reach = max(scale // 2, 1)
-            layers.insert(0, (line.widened(reach), reach, outline))
+        first, above = max(left, 0), max(top, 0)
+        width = min(left + written.width, self.width) - first
+        height = min(top + written.height, self.height) - above
 
-        for layer, reach, color in layers:
-            for number, start, end in layer.runs():
-                row = top - reach + number
-                first = max(left - reach + start, 0)
-                last = min(left - reach + end, self.width)
+        if width > 0 and height > 0:
+            # ruff: ignore[import-outside-top-level]
+            from PIL import Image
 
-                if 0 <= row < self.height and first < last:
-                    place = self.place(first, row)
-                    run = color * (last - first)
-                    self.pixels[place:place + len(run)] = run
+            under = Image.frombytes('RGBA', (width, height), b''.join(
+                self.pixels[place:place + width * COLOR_CHANNELS]
+                for place in (
+                    self.place(first, row)
+                    for row in reversed(range(above, above + height))
+                )
+            ))
+            over = written.transpose(Image.Transpose.FLIP_TOP_BOTTOM).crop((
+                first - left, top + written.height - above - height,
+                first - left + width, top + written.height - above,
+            ))
+
+            self.lay(
+                Image.alpha_composite(under, over).tobytes(),
+                (width, height), first, above,
+            )
 
     def show_legend(
             self,
             legend: Legend,
             area: tuple[int, int, int],
-            scale: int,
+            font_size: int,
             paper: Paper = CLEAR_PAPER,
     ) -> None:
         """
@@ -317,7 +344,7 @@ class Sheet:
             legend: The ramp and its bounds.
             area: Where it starts from the left and from the top, and how
                 wide it may be.
-            scale: How many pixels a dot is wide.
+            font_size: The size of the font, in pixels.
             paper: What it is laid on.
 
         """
@@ -327,24 +354,30 @@ class Sheet:
 
         if (
                 legend.unit not in {'', title.lower()}
-                and text_width(counted, scale) <= width
+                and text_width(counted, font_size) <= width
         ):
             title = counted
 
-        self.write(cut_text(title, width, scale), left, top, scale, paper)
+        self.write(
+            cut_text(title, width, font_size), left, top, font_size, paper,
+        )
 
-        top += LINE_DOTS * scale
+        top += line_height(font_size)
         low, high = number_text(legend.low), number_text(legend.high)
-        room = 2 * scale
-        start = left + text_width(low, scale) + room
+        room = font_size // 4
+        start = left + text_width(low, font_size) + room
         length = max(min(
-            width - (start - left) - text_width(high, scale) - room,
-            LEGEND_DOTS * scale,
+            width - (start - left) - text_width(high, font_size) - room,
+            LEGEND_SIZES * font_size,
         ), 1)
         steps = int(legend.high) + 1
 
-        self.write(low, left, top, scale, paper)
-        self.write(high, start + length + room, top, scale, paper)
+        self.write(low, left, top, font_size, paper)
+        self.write(high, start + length + room, top, font_size, paper)
+
+        # As high as a capital, and standing on the same line
+        capital = round(font_size * CAPITAL_SHARE)
+        top += round(font_size * BASELINE_SHARE) - capital
 
         if legend.high != int(legend.high) or not 1 < steps <= LEGEND_STEPS:
             steps = length
@@ -357,38 +390,38 @@ class Sheet:
             )
 
             self.fill(
-                (start + first, top, last - first, 7 * scale),
+                (start + first, top, last - first, capital),
                 bytes.fromhex(legend.color(value)[1:]) + b'\xff',
             )
 
 
-def band_height(lines: int, scale: int) -> int:
+def band_height(lines: int, font_size: int) -> int:
     """
     Tell how high a band holding some lines is.
 
     Args:
         lines: How many lines it holds.
-        scale: How many pixels a dot is wide.
+        font_size: The size of the font, in pixels.
 
     Returns:
         Its height, in pixels.
 
     """
-    return (lines * LINE_DOTS + 2 * BAND_MARGIN) * scale
+    return lines * line_height(font_size) + 2 * band_margin(font_size)
 
 
 class Band(NamedTuple):
     """
     A part of a sheet lines are written on, from its top left corner.
 
-    ``scale`` is how many pixels a dot of a letter is wide there.
+    ``font_size`` is the size of the font there, in pixels.
     """
 
     left: int
     top: int
     width: int
     height: int
-    scale: int
+    font_size: int
 
 
 def write_band(
@@ -412,17 +445,17 @@ def write_band(
         paper: What the band is made of.
 
     """
-    scale = band.scale
-    margin = BAND_MARGIN * scale
+    font_size = band.font_size
+    margin = band_margin(font_size)
     left, top = band.left + margin, band.top + margin
 
     sheet.fill(band[:4], paper.color)
 
     for text in texts:
-        sheet.write(text, left, top, scale, paper)
-        top += LINE_DOTS * scale
+        sheet.write(text, left, top, font_size, paper)
+        top += line_height(font_size)
 
     if legend is not None:
         sheet.show_legend(
-            legend, (left, top, band.width - 2 * margin), scale, paper,
+            legend, (left, top, band.width - 2 * margin), font_size, paper,
         )

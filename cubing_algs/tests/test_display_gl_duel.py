@@ -22,6 +22,7 @@ from cubing_algs.display.gl.duel_viewer import DUEL_SIZE
 from cubing_algs.display.gl.duel_viewer import DuelViewer
 from cubing_algs.display.gl.film import Film
 from cubing_algs.display.gl.film import timetable
+from cubing_algs.display.gl.font import line_height
 from cubing_algs.display.gl.overlay import legend
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.viewer import Stage
@@ -185,18 +186,18 @@ class TestCaptions(unittest.TestCase):
         named, _ = t_perm(('Hand', 'Machine')).contenders()
 
         self.assertEqual(first.label, HUMAN)
-        self.assertEqual(named.lines(0.0, 512, 3)[0], 'Hand')
-        self.assertTrue(first.lines(0.0, 64, 1)[1].endswith('\u2026'))
+        self.assertEqual(named.lines(0.0, 512, 30)[0], 'Hand')
+        self.assertTrue(first.lines(0.0, 64, 12)[1].endswith('\u2026'))
 
     def test_the_band_does_not_move(self) -> None:
         """Test that no moment takes more lines than the last one."""
         for side in t_perm().contenders():
             for width in (64, 128, 256):
-                most = len(side.lines(side.time, width, 1))
+                most = len(side.lines(side.time, width, 12))
 
                 for step in range(20):
                     self.assertLessEqual(
-                        len(side.lines(side.time * step / 19, width, 1)),
+                        len(side.lines(side.time * step / 19, width, 12)),
                         most,
                     )
 
@@ -249,7 +250,7 @@ class TestOutputs(unittest.TestCase):
 
         self.assertEqual(plain[0], 2 * SMALL)
         self.assertGreater(plain[1], SMALL)
-        self.assertEqual(told, (plain[0], plain[1] + 20))
+        self.assertEqual(told, (plain[0], plain[1] + 2 * line_height(12)))
 
     def test_a_color_is_the_same_value_on_both_sides(self) -> None:
         """Test that both sides are painted on one scale, everywhere."""
@@ -633,7 +634,7 @@ class TestDuelStage(StudioTestCase):
 
     def test_a_screenshot_is_the_whole_duel(self) -> None:
         """Test that both cubes are written, on the size of the window."""
-        viewer = self.opened((201, 170), {'overlay': 'mobility'})
+        viewer = self.opened((301, 240), {'overlay': 'mobility'})
 
         with (
                 tempfile.TemporaryDirectory() as directory,
@@ -641,7 +642,7 @@ class TestDuelStage(StudioTestCase):
         ):
             path = viewer.screenshot(Path(directory) / 'duel.png')
 
-            self.assertEqual(png_size(path.read_bytes()), (201, 170))
+            self.assertEqual(png_size(path.read_bytes()), (301, 240))
 
         viewer.resize((40, 10))
         self.assertEqual(len(viewer.picture()), 40 * 10 * COLOR_CHANNELS)

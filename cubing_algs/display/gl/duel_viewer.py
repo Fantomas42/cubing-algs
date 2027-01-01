@@ -34,7 +34,7 @@ from cubing_algs.display.gl.scene import Scene
 from cubing_algs.display.gl.sheet import BAND_SIDE
 from cubing_algs.display.gl.sheet import Paper
 from cubing_algs.display.gl.sheet import Sheet
-from cubing_algs.display.gl.sheet import caption_scale
+from cubing_algs.display.gl.sheet import caption_size
 from cubing_algs.display.gl.viewer import Stage
 from cubing_algs.display.gl.viewer import Viewer
 from cubing_algs.display.gl.viewer import viewer_fields
@@ -127,16 +127,16 @@ class DuelViewer(Viewer):
         """
         width, height = size
         widths = (width // 2, width - width // 2)
-        scale = caption_scale(min(widths[0], height), BAND_SIDE)
+        font_size = caption_size(min(widths[0], height), BAND_SIDE)
         band = band_of(
-            self.contenders, widths[0], scale,
+            self.contenders, widths[0], font_size,
             legend=bool(self.presentation.overlay.measure),
         )
 
         if 2 * band > height:
             band = 0
 
-        return Board(widths, height - band, band, scale)
+        return Board(widths, height - band, band, font_size)
 
     def attach(self, stage: Stage) -> None:
         """

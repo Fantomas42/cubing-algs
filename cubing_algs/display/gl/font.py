@@ -1,143 +1,51 @@
 """
-The letters of the captions, drawn dot by dot.
+The letters of the captions, and the room they take.
 
 A picture is captioned next to its cube and never in the scene, by whoever
-puts pictures together: what that takes is the few letters of a move, of a
-name and of a duration, readable from the smallest thumbnail up. They are
-the five by seven ones of a dot matrix display, held here, so that nothing
-is to be installed nor looked for on the machine.
+puts pictures together. The font is the one Pillow comes with: none is held
+here, and none is looked for on the machine, where it would be another one
+from a system to the next.
 
-A dot is a whole number of pixels, and has no half tone: a caption is as
-sharp in a GIF, which knows no half transparency. Letters several pixels a
-dot have their slopes smoothed, a step at a time.
-
-Pure Python, no external dependency.
+Requires Pillow, imported once something is written.
 """
+import math
 import re
 import unicodedata
-from collections.abc import Iterator
 from functools import lru_cache
-from functools import reduce
-from operator import or_
-from typing import NamedTuple
+from typing import TYPE_CHECKING
+from typing import cast
 
-# How high a letter is, in dots: seven of them, and one under the line.
-LETTER_HEIGHT = 8
+if TYPE_CHECKING:  # pragma: no cover
+    from PIL import Image
+    from PIL.ImageFont import FreeTypeFont
 
-# How many dots are left between two letters, and how wide a space is.
-LETTER_GAP = 1
-SPACE_WIDTH = 3
+CAPTIONS_NEED_PILLOW = (
+    'Writing a caption requires Pillow 10.1 or later, built with FreeType.\n'
+    "Install it with: pip install 'Pillow>=10.1'"
+)
 
-# How many times a letter is smoothed at the most: once more, and what is
-# made up shows where two strokes cross.
-SMOOTHED = 2
+# How high a line is, the room under it included, where its letters stand
+# and how high a capital is, as shares of the size of the font.
+LINE_SHARE = 1.2
+BASELINE_SHARE = 0.9
+CAPITAL_SHARE = 0.7
 
-# What stands for a character nobody drew: an empty box.
-UNKNOWN = '7f4141417f'
-
-# The columns of each letter, from left to right, a byte each whose lowest
-# bit is its top dot. The digits are all as wide: a clock would otherwise
-# shake as it runs.
-LETTERS = {
-    '!': '5f', '"': '070007', '#': '147f147f14', '$': '242a7f2a12',
-    '%': '2313086462', '&': '3649562050', "'": '080703', '(': '1c2241',
-    ')': '41221c', '*': '2a1c7f1c2a', '+': '08083e0808', ',': '8060',
-    '-': '08080808', '.': '6060', '/': '2010080402', '0': '3e5149453e',
-    '1': '00427f4000', '2': '7249494946', '3': '2141494d33',
-    '4': '1814127f10', '5': '2745454539', '6': '3c4a494931',
-    '7': '4121110907', '8': '3649494936', '9': '464949291e',
-    ':': '3636', ';': '8066', '<': '08142241', '=': '1414141414',
-    '>': '41221408', '?': '0201590906', '@': '3e415d594e',
-    'A': '7c1211127c', 'B': '7f49494936', 'C': '3e41414122',
-    'D': '7f4141413e', 'E': '7f49494941', 'F': '7f09090901',
-    'G': '3e41415173', 'H': '7f0808087f', 'I': '417f41',
-    'J': '2040413f01', 'K': '7f08142241', 'L': '7f40404040',
-    'M': '7f021c027f', 'N': '7f0408107f', 'O': '3e4141413e',
-    'P': '7f09090906', 'Q': '3e4151215e', 'R': '7f09192946',
-    'S': '2649494932', 'T': '01017f0101', 'U': '3f4040403f',
-    'V': '1f2040201f', 'W': '3f4038403f', 'X': '6314081463',
-    'Y': '0304780403', 'Z': '6151494543', '[': '7f4141',
-    '\\': '0204081020', ']': '41417f', '^': '0402010204',
-    '_': '4040404040', '`': '0102', 'a': '2054545478',
-    'b': '7f48444438', 'c': '3844444428', 'd': '384444487f',
-    'e': '3854545418', 'f': '087e0902', 'g': '18a4a4a47c',
-    'h': '7f08040478', 'i': '447d40', 'j': '4080847d',
-    'k': '7f102844', 'l': '417f40', 'm': '7c04780478',
-    'n': '7c08040478', 'o': '3844444438', 'p': 'fc24242418',
-    'q': '18242424fc', 'r': '7c08040408', 's': '4854545424',
-    't': '043f4424', 'u': '3c4040207c', 'v': '1c2040201c',
-    'w': '3c4030403c', 'x': '4428102844', 'y': '1ca0a0907c',
-    'z': '4464544c44', '{': '083641', '|': '7f', '}': '413608',
-    '~': '0804081008', '\u2026': '4000400040', '\u00b7': '1818',
-    '\u00d7': '2214081422', '\u00b0': '06090906',
-}
-
-# What is written with a letter drawn for something else: the marks a move
-# is primed with, by whoever writes them as a typographer does.
+# What is written with another letter: the marks a move is primed with, by
+# whoever writes them as a typographer does, and what the font has not.
 ALIKE = {
     '\u2019': "'", '\u2032': "'", '\u2018': "'", '\u2013': '-',
     '\u2014': '-', '\u00a0': ' ', '\u202f': ' ', '\u00c6': 'AE',
     '\u2044': '/', '\u00e6': 'ae', '\u0152': 'OE', '\u0153': 'oe',
-    '\u00df': 'ss',
+    '\u00df': 'ss', '\u00d7': 'x',
 }
 
 # Where a line may be cut, a no-break space holding a number to its unit.
 BREAK = re.compile(r'[^\S\u00a0]+')
 
-# A run of dots of a line, once written out as ones and zeros.
-INK = re.compile(r'1+')
-
-
-class Line(NamedTuple):
-    """
-    Something written, as the rows of its dots, the top one first.
-
-    A row is a number of ``width`` bits, the highest being its left end.
-    """
-
-    width: int
-    rows: tuple[int, ...]
-
-    def runs(self) -> Iterator[tuple[int, int, int]]:
-        """
-        List the dots there are, the ones side by side together.
-
-        Yields:
-            The row of a run, where it starts and where it ends.
-
-        """
-        for number, row in enumerate(self.rows):
-            for run in INK.finditer(f'{ row:0{ self.width }b}'):
-                yield number, *run.span()
-
-    def widened(self, reach: int) -> 'Line':
-        """
-        Give what is written an outline.
-
-        Args:
-            reach: How many dots it goes past it, on every side.
-
-        Returns:
-            Both of them, wider and higher by twice that.
-
-        """
-        rows = [row << reach for row in self.rows]
-
-        for _ in range(reach):
-            rows = [row << 1 | row | row >> 1 for row in rows]
-
-        empty = [0] * (2 * reach)
-        rows = [*empty, *rows, *empty]
-
-        return Line(self.width + 2 * reach, tuple(
-            reduce(or_, rows[top:top + 2 * reach + 1])
-            for top in range(len(rows) - 2 * reach)
-        ))
-
 
 def drawable(text: str) -> str:
     """
-    Write a text with the letters there are.
+    Write a text with the letters the font has.
 
     Args:
         text: The text.
@@ -145,7 +53,7 @@ def drawable(text: str) -> str:
     Returns:
         The same one, an accented letter having lost its accent, and a tab
         or an end of line being a space. A character that is still unknown
-        is kept, and drawn as an empty box.
+        is kept, and drawn as the font does, as a box most of the time.
 
     """
     apart = unicodedata.normalize(
@@ -159,148 +67,131 @@ def drawable(text: str) -> str:
     )
 
 
-def doubled(line: Line) -> Line:
+def line_height(size: int) -> int:
     """
-    Make a letter twice as large, its slopes smoothed.
-
-    A corner is filled where the two dots it lies between are there and
-    the ones across are not: half of what is known as ``Scale2x``. The
-    other half cuts the corners of the letters, and reads a ``D`` as an
-    ``O``.
+    Tell how high a line is.
 
     Args:
-        line: The letter.
+        size: The size of the font, in pixels.
 
     Returns:
-        The same one, two dots for one both ways.
+        Its height, in pixels, the room under it included.
 
     """
-    width, rows = line
-    larger = []
-
-    for above, row, below in zip(
-            (0, *rows), rows, (*rows[1:], 0), strict=False,
-    ):
-        left, right = row >> 1, (row << 1) & ((1 << width) - 1)
-
-        for near, far in ((above, below), (below, above)):
-            corners = [
-                row | (near & side & ~far & ~across)
-                for side, across in ((left, right), (right, left))
-            ]
-            larger.append(int(''.join(
-                one + other for one, other in zip(
-                    *(f'{ corner:0{ width }b}' for corner in corners),
-                    strict=True,
-                )
-            ), 2))
-
-    return Line(2 * width, tuple(larger))
+    return round(size * LINE_SHARE)
 
 
-@lru_cache(maxsize=1024)
-def draw_letter(letter: str, scale: int) -> Line:
+@lru_cache(maxsize=32)
+def load_font(size: int) -> 'FreeTypeFont':
     """
-    Draw a letter.
+    Take the font of Pillow.
 
     Args:
-        letter: The letter, a single character.
-        scale: How many pixels a dot is wide.
+        size: Its size, in pixels.
 
     Returns:
-        The letter alone, as high as any other one.
+        The font.
+
+    Raises:
+        ImportError: When Pillow is missing, is older than its font, or
+            cannot read it.
 
     """
-    if letter == ' ':
-        return Line(SPACE_WIDTH * scale, (0,) * (LETTER_HEIGHT * scale))
+    try:
+        # ruff: ignore[import-outside-top-level]
+        from PIL import ImageFont
 
-    columns = bytes.fromhex(LETTERS.get(letter, UNKNOWN))
-    line = Line(len(columns), tuple(
-        int(''.join(str(column >> row & 1) for column in columns), 2)
-        for row in range(LETTER_HEIGHT)
-    ))
-
-    for _ in range(SMOOTHED):
-        if not scale % 2:
-            line = doubled(line)
-            scale //= 2
-
-    return Line(line.width * scale, tuple(
-        int(''.join(
-            bit * scale for bit in f'{ row:0{ line.width }b}'
-        ), 2)
-        for row in line.rows
-        for _ in range(scale)
-    ))
+        return cast('FreeTypeFont', ImageFont.load_default(size))
+    except (ImportError, TypeError) as error:
+        # A Pillow from before its font takes no size
+        raise ImportError(CAPTIONS_NEED_PILLOW) from error
 
 
-def text_width(text: str, scale: int) -> int:
+def text_width(text: str, size: int) -> int:
     """
     Measure a text, on a single line.
 
     Args:
         text: The text.
-        scale: How many pixels a dot is wide.
+        size: The size of the font, in pixels.
 
     Returns:
         Its width, in pixels.
 
     """
-    letters = drawable(text)
-
-    return sum(
-        draw_letter(letter, scale).width for letter in letters
-    ) + max(len(letters) - 1, 0) * LETTER_GAP * scale
+    return math.ceil(load_font(size).getlength(drawable(text)))
 
 
-def draw_text(text: str, scale: int) -> Line:
+def draw_text(
+        text: str,
+        size: int,
+        ink: bytes,
+        outline: bytes,
+        reach: int = 0,
+) -> 'Image.Image':
     """
     Write a text on a single line.
 
     Args:
         text: The text.
-        scale: How many pixels a dot is wide.
+        size: The size of the font, in pixels.
+        ink: What it is written with, four channels.
+        outline: What its letters are outlined in, four channels.
+        reach: How many pixels the outline goes past them, on every side.
 
     Returns:
-        What is written, ``LETTER_HEIGHT`` dots high.
+        What is written on a clear picture, a line high and as wide as the
+        text, larger by the outline on every side.
 
     """
-    rows = [0] * (LETTER_HEIGHT * scale)
-    gap = 0
-    whole = 0
+    font = load_font(size)
 
-    for letter in drawable(text):
-        width, drawn = draw_letter(letter, scale)
-        rows = [
-            row << (gap + width) | added
-            for row, added in zip(rows, drawn, strict=True)
-        ]
-        whole += gap + width
-        gap = LETTER_GAP * scale
+    # ruff: ignore[import-outside-top-level]
+    from PIL import Image
 
-    return Line(whole, tuple(rows))
+    # ruff: ignore[import-outside-top-level]
+    from PIL import ImageDraw
+
+    # Clear, but of the color at the edge: a half tone is no mix with black
+    edge = outline if reach else ink
+    image = Image.new(
+        'RGBA',
+        (text_width(text, size) + 2 * reach, line_height(size) + 2 * reach),
+        (*edge[:3], 0),
+    )
+    ImageDraw.Draw(image).text(
+        (reach, reach + round(size * BASELINE_SHARE)),
+        drawable(text),
+        font=font,
+        anchor='ls',
+        fill=tuple(ink),
+        stroke_width=reach,
+        stroke_fill=tuple(outline),
+    )
+
+    return image
 
 
-def cut_text(text: str, width: int, scale: int) -> str:
+def cut_text(text: str, width: int, size: int) -> str:
     """
     Shorten a text for it to hold in a width.
 
     Args:
         text: The text.
         width: The room there is, in pixels.
-        scale: How many pixels a dot is wide.
+        size: The size of the font, in pixels.
 
     Returns:
         The text, or as much of its start as there is room for, an
         ellipsis telling that the rest is gone.
 
     """
-    if text_width(text, scale) <= width:
+    if text_width(text, size) <= width:
         return text
 
     kept = drawable(text)
 
-    while kept and text_width(f'{ kept }\u2026', scale) > width:
+    while kept and text_width(f'{ kept }\u2026', size) > width:
         kept = kept[:-1].rstrip()
 
     return f'{ kept }\u2026'
@@ -309,7 +200,7 @@ def cut_text(text: str, width: int, scale: int) -> str:
 def wrap_text(
         text: str,
         width: int,
-        scale: int,
+        size: int,
         most: int | None = None,
 ) -> list[str]:
     """
@@ -318,7 +209,7 @@ def wrap_text(
     Args:
         text: The text.
         width: The room there is, in pixels.
-        scale: How many pixels a dot is wide.
+        size: The size of the font, in pixels.
         most: How many lines there may be, any number when left out.
 
     Returns:
@@ -330,14 +221,14 @@ def wrap_text(
     words = [word for word in BREAK.split(text) if word]
 
     for number, word in enumerate(words):
-        if lines and text_width(f'{ lines[-1] } { word }', scale) <= width:
+        if lines and text_width(f'{ lines[-1] } { word }', size) <= width:
             lines[-1] += f' { word }'
         elif most is not None and len(lines) == most:
             lines[-1] = cut_text(
-                ' '.join([lines[-1], *words[number:]]), width, scale,
+                ' '.join([lines[-1], *words[number:]]), width, size,
             )
             break
         else:
-            lines.append(cut_text(word, width, scale))
+            lines.append(cut_text(word, width, size))
 
     return lines

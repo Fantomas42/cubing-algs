@@ -40,14 +40,14 @@ from cubing_algs.display.gl.overlay import Legend
 from cubing_algs.display.gl.presentation import Playback
 from cubing_algs.display.gl.presentation import Presentation
 from cubing_algs.display.gl.renderer import film_studio
-from cubing_algs.display.gl.sheet import BAND_MARGIN
 from cubing_algs.display.gl.sheet import BAND_SIDE
 from cubing_algs.display.gl.sheet import LEGEND_LINES
 from cubing_algs.display.gl.sheet import Band
 from cubing_algs.display.gl.sheet import Paper
 from cubing_algs.display.gl.sheet import Sheet
 from cubing_algs.display.gl.sheet import band_height
-from cubing_algs.display.gl.sheet import caption_scale
+from cubing_algs.display.gl.sheet import band_margin
+from cubing_algs.display.gl.sheet import caption_size
 from cubing_algs.display.gl.sheet import write_band
 from cubing_algs.display.options import DIRECTOR
 from cubing_algs.display.options import AnimationOptions
@@ -146,24 +146,24 @@ class Contender:
             f'{ gone:.2f} / { self.time:.2f}\u00a0s{ kind }'
         )
 
-    def lines(self, clock: float, width: int, scale: int) -> list[str]:
+    def lines(self, clock: float, width: int, font_size: int) -> list[str]:
         """
         Write what goes under its cube.
 
         Args:
             clock: How long it has been played for, in seconds.
             width: How wide the band is, in pixels.
-            scale: How many pixels a dot of a letter is wide.
+            font_size: The size of the font, in pixels.
 
         Returns:
             The lines, the name coming first.
 
         """
-        room = width - 2 * BAND_MARGIN * scale
+        room = width - 2 * band_margin(font_size)
 
         return [
-            *wrap_text(self.label, room, scale, LABEL_LINES),
-            *wrap_text(self.caption(clock), room, scale),
+            *wrap_text(self.label, room, font_size, LABEL_LINES),
+            *wrap_text(self.caption(clock), room, font_size),
         ]
 
 
@@ -173,7 +173,7 @@ class Board(NamedTuple):
     widths: tuple[int, int]
     height: int
     band: int
-    scale: int
+    font_size: int
 
     @classmethod
     def square(
@@ -195,11 +195,11 @@ class Board(NamedTuple):
             Where everything goes.
 
         """
-        scale = caption_scale(side, BAND_SIDE)
+        font_size = caption_size(side, BAND_SIDE)
 
         return cls(
-            (side, side), side, band_of(sides, side, scale, legend=legend),
-            scale,
+            (side, side), side, band_of(sides, side, font_size, legend=legend),
+            font_size,
         )
 
     @property
@@ -228,7 +228,7 @@ class Board(NamedTuple):
 def band_of(
         sides: Sequence[Contender],
         width: int,
-        scale: int,
+        font_size: int,
         *,
         legend: bool,
 ) -> int:
@@ -238,7 +238,7 @@ def band_of(
     Args:
         sides: The two contenders.
         width: How wide a side is, in pixels.
-        scale: How many pixels a dot of a letter is wide.
+        font_size: The size of the font, in pixels.
         legend: Whether there is an overlay to explain.
 
     Returns:
@@ -247,9 +247,9 @@ def band_of(
 
     """
     return band_height(
-        max(len(side.lines(side.time, width, scale)) for side in sides)
+        max(len(side.lines(side.time, width, font_size)) for side in sides)
         + (LEGEND_LINES if legend else 0),
-        scale,
+        font_size,
     )
 
 
@@ -282,8 +282,8 @@ def write_captions(
             board.lefts, board.widths, captions, strict=True,
     ):
         write_band(
-            sheet, Band(left, top, width, board.band, board.scale),
-            caption.side.lines(caption.clock, width, board.scale),
+            sheet, Band(left, top, width, board.band, board.font_size),
+            caption.side.lines(caption.clock, width, board.font_size),
             caption.legend, caption.paper.plain,
         )
 
