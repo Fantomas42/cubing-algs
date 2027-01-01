@@ -93,6 +93,8 @@ value:
   `showroom --sheet page.html` writes the same looks on a page, each with
   its code to copy, for a machine without a screen. A value added to a
   registry is in both.
+- **Films**: a section of the guide, and `examples/gl_film.py`, which plays
+  an algorithm on a cube of glass or metal with a camera of its own.
 - **The options** are defined once, in `cubing_algs.display.options`, for
   every method and subcommand drawing a cube. The `--help` of the
   subcommands lists their values and their defaults, and gives commands

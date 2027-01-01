@@ -19,6 +19,7 @@ python -m cubing_algs showroom --sheet showroom.html
   [scenery](#scenery), [drawing](#drawing), [lighting](#lighting),
   [overlay](#overlay), [quality](#quality), [feel](#feel), [camera](#camera)
 - [Combinations](#combinations)
+- [Films](#films)
 - [Every option](#every-option)
 - [Every output](#every-output)
 - [The window](#the-window)
@@ -594,6 +595,50 @@ VCube().animate(
 ```bash
 python -m cubing_algs animate "R U R' U'" --out cube.webp --material marble --scenery day --feel magnetic --camera director --shutter 0.5
 ```
+
+## Films
+
+![A 5x5x5 of glass solved by its slices](images/film-slices-5x5.webp)
+
+`quality='poster'` follows the light in an animation too. Glass then bends what is
+behind it, and its shadow takes the colors of the cube, as under a stained glass window:
+
+```python
+from cubing_algs import Algorithm, VCube
+from cubing_algs.transform.invert import invert_moves
+
+slices = Algorithm.parse_moves("3R 3U 3R' 3U' 2-4Uw 2-4Rw 2-4Uw' 2-4Rw'")
+
+cube = VCube(size=5)
+cube.rotate(slices.transform(invert_moves))
+cube.animate(
+    slices,
+    'slices.webp',
+    material='glass',
+    palette='neon',
+    scenery='day',
+    quality='poster',
+    image_size=128,
+)
+```
+
+The camera of the film above goes its own way, which no option says: it dives, stands
+still while the moves are played, and swings once the cube is solved.
+[`examples/gl_film.py`](../examples/gl_film.py) is that camera, to be changed at will.
+It films these two as well:
+
+| ![A T perm on a cube of glass](images/film-t-perm.webp) | ![A 7x7x7 of metal balls leaving its checkerboard](images/film-slices-7x7.webp) |
+|---|---|
+| `t-perm` | `slices-7x7` |
+
+```bash
+# A draft first, then the film: a few seconds an image
+python examples/gl_film.py slices-5x5 --size 200 --paths 16 --rate 15
+python examples/gl_film.py slices-5x5 --out slices.webp
+```
+
+Fewer `--paths` leave some grain. These films were drawn at 800 pixels, 64 to 112 paths,
+then cleaned of it (`nlmeans` of ffmpeg) and reduced.
 
 ## Every option
 

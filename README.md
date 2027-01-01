@@ -11,6 +11,10 @@
 Python module providing comprehensive tools for Rubik's cube algorithm manipulation, analysis, and simulation.
 
 <p align="center">
+  <a href="https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md#films"><img src="https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/docs/images/film-slices-5x5.webp" alt="A 5x5x5 made of glass, squares one inside the other on every side, solved by its slices alone" width="480"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/Fantomas42/cubing-algs/blob/develop/docs/rendering.md"><img src="https://raw.githubusercontent.com/Fantomas42/cubing-algs/develop/docs/images/hero.webp" alt="Eight looks of the same cube: lava, glass beads, cast metal, comic ink, neon, marble, trails of light, blueprint" width="800"></a>
 </p>
 
