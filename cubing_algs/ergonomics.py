@@ -943,31 +943,30 @@ def compute_finger_distribution(
     )
 
 
-def compute_regrip_count(moves: 'Algorithm') -> int:
+def find_regrips(moves: 'Algorithm') -> list[int]:
     """
-    Estimate the number of regrips required for the algorithm.
+    Find the moves a regrip is needed for.
 
-    Uses transition-aware approach: counts rotation moves and
-    transitions with penalty >= opposite-face penalty.
+    Uses transition-aware approach: rotation moves, and transitions with
+    penalty >= opposite-face penalty. The pauses are ignored.
 
     Args:
         moves: 'Algorithm' to analyze.
 
     Returns:
-        Number of estimated regrips required.
+        The places of the moves, pauses counted.
 
     """
-    # ruff: ignore[import-outside-top-level]
-    from cubing_algs.transform.pause import unpause_moves
-
-    moves = moves.transform(unpause_moves)
-    regrip_count = 0
+    regrips: list[int] = []
     prev_move: Move | None = None
     opposite = TRANSITION_PENALTIES['opposite']
 
-    for move in moves:
+    for place, move in enumerate(moves):
+        if move.is_pause:
+            continue
+
         if move.is_rotation_move:
-            regrip_count += 1
+            regrips.append(place)
             # The rotation regrip resets the hands: transitions
             # across it are not evaluated.
             prev_move = None
@@ -977,11 +976,25 @@ def compute_regrip_count(moves: 'Algorithm') -> int:
             prev_move is not None
             and get_transition_penalty(prev_move, move) >= opposite
         ):
-            regrip_count += 1
+            regrips.append(place)
 
         prev_move = move
 
-    return regrip_count
+    return regrips
+
+
+def compute_regrip_count(moves: 'Algorithm') -> int:
+    """
+    Estimate the number of regrips required for the algorithm.
+
+    Args:
+        moves: 'Algorithm' to analyze.
+
+    Returns:
+        Number of estimated regrips required.
+
+    """
+    return len(find_regrips(moves))
 
 
 def compute_move_execution_time(

@@ -348,17 +348,42 @@ the AUFs, the rotations, the slices, the wide moves, the pauses, and on a red
 background the moves in a row that could be one. The command line does so for
 every algorithm it writes.
 
+The colors can tell something else, with `by`:
+
+- `role`: the above, by default
+- `effect`: how many slots are open in the first two layers, the cross counting
+  for one, with a `│` where the layers are whole again before the end (3x3x3
+  only)
+- `hands`: the hand playing each move, underlined after a regrip
+- `structure`: the setups, the actions, and both parts of the commutators, in
+  italics when they are undone
+
 ```python
 print(parse_moves("U R U R' U' R' F R F' U2").highlight())
 
 # A scramble has no AUF
 print(parse_moves("U R2 F D2 L U'").highlight(aufs=False))
+
+# An OLL made of two others
+print(parse_moves("F R U R' U' F' f R U R' U' f'").highlight('effect'))
 ```
 
 `python -m cubing_algs highlight "U R U R' U' R' F R F' U2"` adds the
-commutator notation, its brackets colored by depth, and names what it found.
+commutator notation, its brackets colored by depth, the slots each move leaves
+open, and names what it found; `--by effect` chooses what the colors tell.
+
+```
+       F R U R' U' F' │ f R U R' U' f'
+FR     ■ ■ ■ ■  ■     │ ■ ■ ■ ■  ■
+FL     ■ ■ ■ ■  ■     │ ■ ■ ■ ■  ■
+BR       ■ ■          │   ■ ■
+cross  ■ ■ ■ ■  ■     │ ■ ■ ■ ■  ■
+```
+
 In Python, `find_highlights()` of `cubing_algs.display.highlight` tells the
-role of each move without any color, to be drawn elsewhere.
+role of each move without any color, to be drawn elsewhere, and
+`compute_slot_map()` of `cubing_algs.display.slot_map` the slots open after
+each move.
 
 ## Cube Patterns
 

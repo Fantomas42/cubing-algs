@@ -66,6 +66,7 @@ from cubing_algs.display.files import write_file
 from cubing_algs.display.highlight import highlight_notation
 from cubing_algs.display.highlight import role_legend
 from cubing_algs.display.highlight import trigger_legend
+from cubing_algs.display.lenses import Lens
 from cubing_algs.display.mode import MODE_CONFIGS
 from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import OPTIONS
@@ -84,6 +85,7 @@ from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.display.palettes import PALETTES
+from cubing_algs.display.slot_map import draw_slot_map
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidOrientationError
 from cubing_algs.exceptions import MosaicError
@@ -961,17 +963,26 @@ def run_highlight(args: argparse.Namespace) -> int:
     Tell what the moves of an algorithm are there for.
 
     The algorithm and its commutator notation are colored in a terminal;
-    the legend names what was found, with or without colors.
+    the map shows the slots opened, and the legend names what was found,
+    with or without colors.
 
     Returns:
         Process exit code.
 
     """
     algo = parse_moves(args.moves, trust_input=False)
-    output(f'Algorithm: { colored(algo) }')
+    in_terminal = sys.stdout.isatty()
+    written = algo.highlight(args.by) if in_terminal else str(algo)
+    output(f'Algorithm: { written }')
     output(f'Structure: { colored(compress(algo)) }')
 
-    legend = role_legend(algo, color=sys.stdout.isatty())
+    slots = draw_slot_map(algo)
+    if slots:
+        output('\nOpen slots:')
+        for line in slots:
+            output(f'  { line }')
+
+    legend = role_legend(algo, args.by, color=in_terminal)
     if legend:
         output('\nLegend:')
         for line in legend:
@@ -1642,6 +1653,16 @@ def add_highlight_parser(highlight_parser: argparse.ArgumentParser) -> None:
 
     """
     highlight_parser.add_argument('moves', help='Algorithm to highlight')
+    highlight_parser.add_argument(
+        '--by',
+        choices=[lens.value for lens in Lens],
+        default=Lens.ROLE.value,
+        help=(
+            'What the colors and the legend tell: what the moves are there '
+            'for, how many slots they leave open, the hand playing them, or '
+            'their part in the commutators (default: %(default)s)'
+        ),
+    )
     highlight_parser.set_defaults(handler=run_highlight)
 
 

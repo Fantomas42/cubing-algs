@@ -848,8 +848,8 @@ class ColoredAlgorithmsTestCase(CliTestCase):
     def test_no_legend_without_a_trigger(self) -> None:
         """Nothing is named when no trigger was written."""
         case = Case('CFOP', 'PLL', {
-            'name': 'X', 'code': 'X', 'main': 'M2 U2 M2',
-            'algorithms': ['M2 U2 M2'],
+            'name': 'X', 'code': 'X', 'main': 'R2 U2 D2',
+            'algorithms': ['R2 U2 D2'],
         })
         with mock.patch('cubing_algs.cli.get_case', return_value=case):
             self.assertNotIn(
@@ -879,6 +879,13 @@ class HighlightCommandTestCase(CliTestCase):
             "Algorithm: U F R U R' U' F' y\n"
             "Structure: [U: F [R: U]] F' y\n"
             '\n'
+            'Open slots:\n'
+            "         U F R U R' U' F' y\n"
+            '  FR       ■ ■ ■ ■  ■\n'
+            '  FL       ■ ■ ■ ■  ■\n'
+            '  BR         ■ ■\n'
+            '  cross    ■ ■ ■ ■  ■\n'
+            '\n'
             'Legend:\n'
             '  Pre-AUF     U\n'
             "  Sexy Move   R U R' U'\n"
@@ -887,8 +894,32 @@ class HighlightCommandTestCase(CliTestCase):
 
     def test_nothing_to_name(self) -> None:
         """Without any role, there is no legend."""
-        _code, out, _err = self.run_cli('highlight', 'R D')
-        self.assertEqual(out, 'Algorithm: R D\nStructure: R D\n')
+        _code, out, _err = self.run_cli('highlight', "M' D")
+        self.assertIn('Legend:', out)
+        _code, out, _err = self.run_cli('highlight', 'U2', '--by=effect')
+        self.assertEqual(out, 'Algorithm: U2\nStructure: U2\n')
+
+    def test_lenses(self) -> None:
+        """The legend is the one of the lens."""
+        for lens, line in (
+                ('role', "  Slot Extract  R U R'"),
+                ('effect', "  3 places open  R U R'"),
+                ('hands', "  Right hand  R U R'"),
+                ('structure', "  Setup undone  R'"),
+        ):
+            with self.subTest(lens=lens):
+                _code, out, _err = self.run_cli(
+                    'highlight', "R U R'", f'--by={ lens }',
+                )
+                self.assertEqual(out.splitlines()[-1], line)
+
+    def test_lens_of_a_bigger_cube(self) -> None:
+        """The slots are those of a 3x3x3, the other lenses work."""
+        code, _out, err = self.run_cli('highlight', '3Rw U', '--by=effect')
+        self.assertEqual(code, 1)
+        self.assertIn('3x3x3', err)
+        code, _out, _err = self.run_cli('highlight', '3Rw U', '--by=hands')
+        self.assertEqual(code, 0)
 
     def test_invalid_moves(self) -> None:
         """What is no move is refused."""

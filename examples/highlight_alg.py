@@ -2,17 +2,17 @@
 """Display an algorithm with its syntax highlighted."""
 import argparse
 
-from cubing_algs.display.highlight import TRIGGER_INKS
-from cubing_algs.display.highlight import find_triggers
 from cubing_algs.display.highlight import highlight_notation
+from cubing_algs.display.highlight import role_legend
+from cubing_algs.display.lenses import Lens
+from cubing_algs.display.slot_map import draw_slot_map
+from cubing_algs.display.vocabulary import find_triggers
 from cubing_algs.parsing import parse_moves
 from cubing_algs.structure import Structure
 from cubing_algs.structure import compute_structure
-from cubing_algs.triggers import TriggerMatch
 
 RESET = '\x1b[0m'
 BOLD = '\x1b[1m'
-DIM = '\x1b[2m'
 
 FG_GREY = '\x1b[38;5;244m'
 FG_WHITE = '\x1b[38;5;255m'
@@ -21,25 +21,6 @@ STRUCTURE_COLORS = {
     'commutator': '\x1b[38;5;203m',  # salmon red
     'conjugate': '\x1b[38;5;75m',    # steel blue
 }
-
-
-def render_legend(matches: list[TriggerMatch]) -> None:
-    """Print a legend of detected triggers with their categories."""
-    seen: dict[tuple[str, str], TriggerMatch] = {}
-    for match in matches:
-        kind = match.variation.kind.value if match.variation else ''
-        seen.setdefault((match.pattern.name, kind), match)
-
-    if not seen:
-        return
-
-    print(f'\n{FG_GREY}Triggers:{RESET}')
-    for (name, kind), match in seen.items():
-        label = f'{TRIGGER_INKS[name]}{name}{RESET}'
-        category = f'{FG_GREY}[{match.pattern.category}]{RESET}'
-        moves_display = f'{DIM}{match.matched_moves}{RESET}'
-        variation = f' {FG_GREY}({kind}){RESET}' if kind else ''
-        print(f'  {label} {category}  {moves_display}{variation}')
 
 
 def render_structure_line(structures: list[Structure]) -> str:
@@ -64,7 +45,7 @@ def show_highlighted(algorithm_str: str) -> None:
     """Parse and display an algorithm with trigger patterns highlighted."""
     algo = parse_moves(algorithm_str)
     matches = find_triggers(algo)
-    covered = sum(match.length for match in matches)
+    covered = sum(match.end - match.start for match in matches)
     move_count = sum(not move.is_pause for move in algo)
 
     structure_data = compute_structure(algo)
@@ -80,7 +61,13 @@ def show_highlighted(algorithm_str: str) -> None:
     print(f'  {algo.highlight()}')
     print(f'  {rendered_structure}')
 
-    render_legend(matches)
+    for line in draw_slot_map(algo):
+        print(f'  {line}')
+
+    for lens in Lens:
+        print(f'\n{FG_GREY}By {lens}:{RESET} {algo.highlight(lens)}')
+        for line in role_legend(algo, lens):
+            print(f'  {line}')
     print()
 
 

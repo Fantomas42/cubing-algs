@@ -631,7 +631,7 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         return cube, mask or impact
 
-    def highlight(self, *, aufs: bool = True) -> str:
+    def highlight(self, by: str = 'role', *, aufs: bool = True) -> str:
         """
         Write the algorithm with its syntax colored, for a terminal.
 
@@ -642,6 +642,13 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         ``str()``, in the same notation.
 
         Args:
+            by: What the colors tell. ``role`` is the above. ``effect``
+                tells how many slots are open, the cross counting for one,
+                with a bar where the first two layers are whole again
+                before the end; only on a 3x3x3 cube. ``hands`` tells the
+                hand playing each move, underlined after a regrip.
+                ``structure`` tells the parts of the commutators and the
+                conjugates.
             aufs: Whether the U moves of both ends are adjustments; False
                 for a scramble, where they mean nothing.
 
@@ -653,7 +660,7 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
         # ruff: ignore[import-outside-top-level]
         from cubing_algs.display.highlight import highlight_algorithm
 
-        return highlight_algorithm(self, pre_auf=aufs, post_auf=aufs)
+        return highlight_algorithm(self, by, pre_auf=aufs, post_auf=aufs)
 
     def show(  # ruff: ignore[too-many-parameters]
             self,

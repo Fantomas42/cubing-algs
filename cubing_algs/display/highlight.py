@@ -2,12 +2,12 @@
 Syntax highlighting of an algorithm, written in a terminal.
 
 It goes in two steps: ``find_highlights()`` tells what each move is there
-for, without any color, and ``highlight_algorithm()`` writes it in ANSI.
+for, without any color, and ``highlight_algorithm()`` writes it in ANSI. A
+``Lens`` chooses what is told: the role of the moves, unless asked otherwise.
 """
 import os
 import re
 from collections.abc import Iterable
-from enum import StrEnum
 from itertools import groupby
 from itertools import pairwise
 from typing import Final
@@ -16,14 +16,20 @@ from typing import NamedTuple
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import RegexPattern
 from cubing_algs.constants import AUF_CHAR
+from cubing_algs.display.lenses import Lens
+from cubing_algs.display.lenses import Mark
+from cubing_algs.display.lenses import Role
+from cubing_algs.display.lenses import mark_effect
+from cubing_algs.display.lenses import mark_hands
+from cubing_algs.display.lenses import mark_structure
+from cubing_algs.display.slot_map import CUT_MARK
 from cubing_algs.display.vcube import color_support
-from cubing_algs.ergonomics import find_trigger_patterns
+from cubing_algs.display.vocabulary import TRIGGER_MOVES
+from cubing_algs.display.vocabulary import find_triggers
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.offset import offset_moves
 from cubing_algs.transform.trim import is_trim_target
-from cubing_algs.triggers import TRIGGER_PATTERNS
-from cubing_algs.triggers import TriggerMatch
 
 RESET: Final[str] = '\x1b[0m'
 UNDERLINE: Final[str] = '\x1b[4m'
@@ -52,24 +58,9 @@ TRIGGER_INKS: Final[dict[str, str]] = {
     'Slot Extract': SLOT_INK,
     'Slot Insert': SLOT_INK,
     'Slot Extended': SLOT_INK,
+    'Slot Wide': SLOT_INK,
+    'M-U Chain': '\x1b[1;38;5;51m',
 }
-
-
-class Role(StrEnum):
-    """What a move is there for, by the name a legend gives it."""
-
-    PLAIN = ''
-    TRIGGER = 'Trigger'
-    MERGE = 'Merging moves'
-    PRE_AUF = 'Pre-AUF'
-    POST_AUF = 'Post-AUF'
-    ROTATION_X = 'Rotation x'
-    ROTATION_Y = 'Rotation y'
-    ROTATION_Z = 'Rotation z'
-    SLICE = 'Slice move'
-    WIDE = 'Wide move'
-    PAUSE = 'Pause'
-
 
 ROTATION_ROLES: Final[dict[str, Role]] = {
     'x': Role.ROTATION_X,
@@ -89,6 +80,27 @@ ROLE_INKS: Final[dict[Role, str]] = {
     Role.SLICE: '\x1b[38;5;45m',
     Role.WIDE: '\x1b[38;5;201m',
     Role.PAUSE: '\x1b[38;5;208m',
+    # The more is open, the warmer.
+    Role.OPEN_1: '\x1b[38;5;114m',
+    Role.OPEN_2: '\x1b[38;5;184m',
+    Role.OPEN_3: '\x1b[38;5;214m',
+    Role.OPEN_4: '\x1b[38;5;203m',
+    Role.OPEN_5: '\x1b[38;5;197m',
+    # A hand keeps its color when it moves, and is underlined.
+    Role.RIGHT: '\x1b[38;5;215m',
+    Role.RIGHT_REGRIP: '\x1b[4;38;5;215m',
+    Role.LEFT: '\x1b[38;5;75m',
+    Role.LEFT_REGRIP: '\x1b[4;38;5;75m',
+    Role.EITHER: '\x1b[2m',
+    Role.EITHER_REGRIP: '\x1b[2;4m',
+    # What is undone has the color of what it undoes, in italics.
+    Role.SETUP: '\x1b[38;5;111m',
+    Role.SETUP_UNDONE: '\x1b[3;38;5;111m',
+    Role.ACTION: '\x1b[1m',
+    Role.PART_A: '\x1b[38;5;222m',
+    Role.PART_A_UNDONE: '\x1b[3;38;5;222m',
+    Role.PART_B: '\x1b[38;5;176m',
+    Role.PART_B_UNDONE: '\x1b[3;38;5;176m',
 }
 
 # The closest inks of a terminal limited to 256 colors.
@@ -123,6 +135,8 @@ class Highlight(NamedTuple):
     end: int
     # Name of the trigger, empty for the other roles
     trigger: str = ''
+    # Whether the first two layers are whole again just before
+    is_cut: bool = False
 
     @property
     def label(self) -> str:
@@ -149,23 +163,6 @@ def true_color_support() -> bool:
 
     """
     return os.getenv('COLORTERM', '') in {'truecolor', '24bit'}
-
-
-def find_triggers(algorithm: Algorithm) -> list[TriggerMatch]:
-    """
-    Find the triggers of an algorithm, from the first to the last.
-
-    Args:
-        algorithm: The algorithm.
-
-    Returns:
-        The triggers in their order, whose indexes leave the pauses out.
-
-    """
-    return sorted(
-        find_trigger_patterns(algorithm),
-        key=lambda match: match.start_index,
-    )
 
 
 def is_mergeable(first: Move, second: Move) -> bool:
@@ -277,12 +274,12 @@ def find_move_role(move: Move) -> Role:
     return Role.PLAIN
 
 
-def find_highlights(
+def mark_roles(
         algorithm: Algorithm,
         *,
         pre_auf: bool = True,
         post_auf: bool = True,
-) -> list[Highlight]:
+) -> list[Mark]:
     """
     Tell what each move of an algorithm is there for.
 
@@ -295,43 +292,84 @@ def find_highlights(
         post_auf: Whether the last ones are.
 
     Returns:
-        The moves grouped by role, in their order, all of them covered.
+        One mark per move.
 
     """
-    # The role of a place, and the trigger it is in: its name and its rank
-    roles: dict[int, tuple[Role, str, int]] = {}
+    marks: dict[int, Mark] = {}
     places = [
         place for place, move in enumerate(algorithm) if not move.is_pause
     ]
 
-    for rank, match in enumerate(find_triggers(algorithm)):
-        start, end = places[match.start_index], places[match.end_index]
-        for place in range(start, end + 1):
-            roles[place] = (Role.TRIGGER, match.pattern.name, rank)
+    for rank, found in enumerate(find_triggers(algorithm)):
+        for place in range(places[found.start], places[found.end - 1] + 1):
+            marks[place] = Mark(Role.TRIGGER, found.name, rank)
 
     for place, (first, second) in enumerate(pairwise(algorithm)):
         if is_mergeable(first, second):
-            roles[place] = roles[place + 1] = (Role.MERGE, '', 0)
+            marks[place] = marks[place + 1] = Mark(Role.MERGE)
 
     for wanted, role, back in (
             (pre_auf, Role.PRE_AUF, False),
             (post_auf, Role.POST_AUF, True),
     ):
         if wanted:
-            for place in find_aufs(algorithm, roles, back=back):
-                roles[place] = (role, '', 0)
+            for place in find_aufs(algorithm, marks, back=back):
+                marks[place] = Mark(role)
 
-    highlights = []
-    for (role, trigger, _rank), group in groupby(
-            range(len(algorithm)),
-            key=lambda place: roles.get(
-                place, (find_move_role(algorithm[place]), '', 0),
-            ),
+    return [
+        marks.get(place, Mark(find_move_role(move)))
+        for place, move in enumerate(algorithm)
+    ]
+
+
+def find_highlights(
+        algorithm: Algorithm,
+        by: Lens | str = Lens.ROLE,
+        *,
+        pre_auf: bool = True,
+        post_auf: bool = True,
+) -> list[Highlight]:
+    """
+    Group the moves of an algorithm by what a lens tells of them.
+
+    Args:
+        algorithm: The algorithm.
+        by: What to tell: ``role``, what the moves are there for;
+            ``effect``, how many places they leave open in the first two
+            layers; ``hands``, the hand playing them; ``structure``, their
+            part in the commutators and the conjugates.
+        pre_auf: Whether the first U moves are an adjustment, for the
+            roles.
+        post_auf: Whether the last ones are.
+
+    Returns:
+        The moves grouped, in their order, all of them covered.
+
+    """
+    lens = Lens(by)
+    if lens is Lens.EFFECT:
+        marks = mark_effect(algorithm)
+    elif lens is Lens.HANDS:
+        marks = mark_hands(algorithm)
+    elif lens is Lens.STRUCTURE:
+        marks = mark_structure(algorithm)
+    else:
+        marks = mark_roles(algorithm, pre_auf=pre_auf, post_auf=post_auf)
+
+    highlights: list[Highlight] = []
+    previous = Mark()
+    for mark, group in groupby(
+            range(len(algorithm)), key=marks.__getitem__,
     ):
         members = list(group)
-        highlights.append(
-            Highlight(role, members[0], members[-1] + 1, trigger),
-        )
+        highlights.append(Highlight(
+            mark.role,
+            members[0],
+            members[-1] + 1,
+            mark.trigger,
+            is_cut=lens is Lens.EFFECT and mark.rank > previous.rank,
+        ))
+        previous = mark
 
     return highlights
 
@@ -363,18 +401,21 @@ def write_moves(moves: Iterable[Move], ink: str) -> str:
 
 def highlight_algorithm(
         algorithm: Algorithm,
+        by: Lens | str = Lens.ROLE,
         *,
         pre_auf: bool = True,
         post_auf: bool = True,
 ) -> str:
     """
-    Write an algorithm with a color for the role of each move.
+    Write an algorithm with a color for what a lens tells of each move.
 
     The moves are written as they are. Of two triggers of the same color
-    following each other, the second is underlined.
+    following each other, the second is underlined. By effect, a bar is
+    added where the first two layers are whole again before the end.
 
     Args:
         algorithm: The algorithm to write.
+        by: What to tell, as for ``find_highlights()``.
         pre_auf: Whether the first U moves are an adjustment.
         post_auf: Whether the last ones are.
 
@@ -390,9 +431,12 @@ def highlight_algorithm(
     previous = ''
 
     for highlight in find_highlights(
-            algorithm, pre_auf=pre_auf, post_auf=post_auf,
+            algorithm, by, pre_auf=pre_auf, post_auf=post_auf,
     ):
         ink = highlight.ink
+
+        if highlight.is_cut:
+            parts.append(f'{ TIME_INK }{ CUT_MARK }{ RESET }')
 
         if highlight.trigger and ink == previous:
             ink += UNDERLINE
@@ -463,27 +507,32 @@ def trigger_legend(algorithms: Iterable[Algorithm]) -> list[str]:
         return []
 
     found = {
-        match.pattern.name
+        trigger.name
         for algorithm in algorithms
-        for match in find_triggers(algorithm)
+        for trigger in find_triggers(algorithm)
     }
 
     width = max(map(len, found), default=0)
 
     return [
-        f'{ pattern.name:<{ width }}  '
-        f'{ TRIGGER_INKS[pattern.name] }{ pattern.moves }{ RESET }'
-        for pattern in TRIGGER_PATTERNS
-        if pattern.name in found
+        f'{ name:<{ width }}  { TRIGGER_INKS[name] }{ moves }{ RESET }'
+        for name, moves in TRIGGER_MOVES.items()
+        if name in found
     ]
 
 
-def role_legend(algorithm: Algorithm, *, color: bool = True) -> list[str]:
+def role_legend(
+        algorithm: Algorithm,
+        by: Lens | str = Lens.ROLE,
+        *,
+        color: bool = True,
+) -> list[str]:
     """
     Name every role found in an algorithm, with the first moves having it.
 
     Args:
         algorithm: The algorithm.
+        by: What to tell, as for ``find_highlights()``.
         color: Whether to color the moves, if the terminal can.
 
     Returns:
@@ -491,7 +540,7 @@ def role_legend(algorithm: Algorithm, *, color: bool = True) -> list[str]:
 
     """
     found: dict[str, Highlight] = {}
-    for highlight in find_highlights(algorithm):
+    for highlight in find_highlights(algorithm, by):
         if highlight.role:
             found.setdefault(highlight.label, highlight)
 

@@ -12,13 +12,14 @@ from cubing_algs.display.highlight import SLOT_INK
 from cubing_algs.display.highlight import TIME_INK
 from cubing_algs.display.highlight import TRIGGER_INKS
 from cubing_algs.display.highlight import UNDERLINE
-from cubing_algs.display.highlight import Role
 from cubing_algs.display.highlight import find_highlights
 from cubing_algs.display.highlight import highlight_notation
 from cubing_algs.display.highlight import role_legend
 from cubing_algs.display.highlight import trigger_legend
+from cubing_algs.display.lenses import Lens
+from cubing_algs.display.lenses import Role
+from cubing_algs.display.vocabulary import TRIGGER_MOVES
 from cubing_algs.parsing import parse_moves
-from cubing_algs.triggers import TRIGGER_PATTERNS
 from cubing_algs.vcube import VCube
 
 SEXY = TRIGGER_INKS['Sexy Move']
@@ -32,7 +33,7 @@ class InksTestCase(unittest.TestCase):
     def test_every_trigger_has_its_ink(self) -> None:
         """A trigger added to the catalogue needs a color."""
         self.assertEqual(
-            set(TRIGGER_INKS), {pattern.name for pattern in TRIGGER_PATTERNS},
+            set(TRIGGER_INKS), set(TRIGGER_MOVES),
         )
 
     def test_only_the_slots_share_one(self) -> None:
@@ -263,6 +264,48 @@ class HighlightTestCase(unittest.TestCase):
                 algorithm.highlight(),
                 f'{ INDEXED_INKS[Role.ROTATION_X] }x{ RESET } R',
             )
+
+    def test_effect(self) -> None:
+        """A bar is where the first two layers are whole again."""
+        three, four = ROLE_INKS[Role.OPEN_3], ROLE_INKS[Role.OPEN_4]
+        half = (
+            f"{ three }F{ RESET } { four }R U R'{ RESET } "
+            f"{ three }U' F'{ RESET }"
+        )
+        self.assertEqual(
+            parse_moves("F R U R' U' F' F R U R' U' F'").highlight('effect'),
+            f'{ half } { TIME_INK }│{ RESET } { half }',
+        )
+
+    def test_regrip_is_underlined(self) -> None:
+        """The hand keeps its color."""
+        self.assertEqual(
+            parse_moves('R L').highlight('hands'),
+            f'{ ROLE_INKS[Role.RIGHT] }R{ RESET } '
+            f'{ ROLE_INKS[Role.LEFT_REGRIP] }L{ RESET }',
+        )
+
+    def test_unknown_lens(self) -> None:
+        """Only what a lens is for can be asked."""
+        with self.assertRaises(ValueError):
+            parse_moves('R').highlight('taste')
+
+    def test_lenses_change_no_move(self) -> None:
+        """But for the bars, the text is the one of the algorithm."""
+        algorithm = parse_moves("F R@1 U . R' U' F' y f R U R' U' f'")
+        for lens in Lens:
+            with self.subTest(lens=lens):
+                text = re.sub(
+                    r'\x1b\[[\d;]+m', '', algorithm.highlight(lens),
+                )
+                self.assertEqual(text.replace('│ ', ''), str(algorithm))
+
+    def test_legend_of_a_lens(self) -> None:
+        """It names what the lens tells."""
+        self.assertEqual(
+            role_legend(parse_moves("F R F'"), 'structure', color=False),
+            ['Setup         F', 'Action        R', "Setup undone  F'"],
+        )
 
     def test_role_legend(self) -> None:
         """Each role is named once, with its first moves."""

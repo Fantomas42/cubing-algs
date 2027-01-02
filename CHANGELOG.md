@@ -248,6 +248,16 @@ Command line:
   algorithm. Nothing changes in a file or a pipe. In Python,
   `Algorithm.highlight()`, and `find_highlights()` of
   `cubing_algs.display.highlight` for the roles without any color.
+- The highlighting knows more triggers than the ergonomics, whose scores
+  are unchanged: those of the catalogue on any face, the wide slots
+  (`r U r'`) and the chains of M and U moves.
+- **What the colors tell** is chosen with `Algorithm.highlight(by=...)`
+  and `highlight --by`: the role of the moves, the slots they leave open
+  (`effect`), the hand playing them (`hands`) or their part in the
+  commutators (`structure`). The subcommand `highlight` also draws the
+  slots open after each move, with a bar where the first two layers are
+  whole again: OLL 02 is two algorithms in a row. In Python,
+  `compute_slot_map()` of `cubing_algs.display.slot_map`.
 
 ### Fixed
 
