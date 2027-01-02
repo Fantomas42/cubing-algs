@@ -631,13 +631,19 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         return cube, mask or impact
 
-    def highlight(self) -> str:
+    def highlight(self, *, aufs: bool = True) -> str:
         """
-        Write the algorithm with its triggers colored, for a terminal.
+        Write the algorithm with its syntax colored, for a terminal.
 
         Each trigger (Sexy Move, Sledgehammer, Sune...) has its color, the
-        slot insertions and extractions a quieter one. The moves are those
-        of ``str()``, in the same notation.
+        slot insertions and extractions a quieter one. So have the AUFs,
+        the rotations, the slices, the wide moves, the pauses, the times,
+        and the moves in a row that could be one. The moves are those of
+        ``str()``, in the same notation.
+
+        Args:
+            aufs: Whether the U moves of both ends are adjustments; False
+                for a scramble, where they mean nothing.
 
         Returns:
             The moves with ANSI colors, or the same text as ``str()`` when
@@ -645,9 +651,9 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         """
         # ruff: ignore[import-outside-top-level]
-        from cubing_algs.display.triggers import highlight_algorithm
+        from cubing_algs.display.highlight import highlight_algorithm
 
-        return highlight_algorithm(self)
+        return highlight_algorithm(self, pre_auf=aufs, post_auf=aufs)
 
     def show(  # ruff: ignore[too-many-parameters]
             self,

@@ -340,15 +340,25 @@ print(algo.min_cube_size)  # 2
 - **Ergonomics**: Evaluate execution difficulty and fingertrick requirements
 - **Algorithm comparison**: Compare different algorithms for the same case
 
-### Triggers in color
+### Syntax highlighting
 
-`algo.highlight()` writes an algorithm with its triggers colored for the
-terminal, each its own: Sexy Move, Sledgehammer, Sune... The command line
-does so for every algorithm it writes.
+`algo.highlight()` writes an algorithm with a color for what each move is
+there for: the triggers, each its own (Sexy Move, Sledgehammer, Sune...),
+the AUFs, the rotations, the slices, the wide moves, the pauses, and on a red
+background the moves in a row that could be one. The command line does so for
+every algorithm it writes.
 
 ```python
-print(parse_moves("R U R' U' R' F R F'").highlight())
+print(parse_moves("U R U R' U' R' F R F' U2").highlight())
+
+# A scramble has no AUF
+print(parse_moves("U R2 F D2 L U'").highlight(aufs=False))
 ```
+
+`python -m cubing_algs highlight "U R U R' U' R' F R F' U2"` adds the
+commutator notation, its brackets colored by depth, and names what it found.
+In Python, `find_highlights()` of `cubing_algs.display.highlight` tells the
+role of each move without any color, to be drawn elsewhere.
 
 ## Cube Patterns
 

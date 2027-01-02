@@ -237,11 +237,17 @@ Command line:
   In Python, `sort_case()` and `find_shared_families()` of
   `cubing_algs.cases`.
 
-- **Triggers in color**: in a terminal, the command line colors the
-  triggers of every algorithm it writes, each its own (Sexy Move,
-  Sledgehammer, Sune...), the slot insertions and extractions without bold;
-  `cases`, `case` and `families` list them below, with their moves.
-  Nothing changes in a file or a pipe. In Python, `Algorithm.highlight()`.
+- **Syntax highlighting**: in a terminal, the command line colors every
+  algorithm it writes by what its moves are there for: the triggers, each
+  its own (Sexy Move, Sledgehammer, Sune...), the slot insertions and
+  extractions without bold, the AUFs, the rotations, the slices, the wide
+  moves, the pauses, the times, and on a red background the moves in a row
+  that could be one. The brackets of a commutator notation are colored by
+  depth. `cases`, `case` and `families` list the triggers below, with
+  their moves, and the new subcommand `highlight` names all it found in an
+  algorithm. Nothing changes in a file or a pipe. In Python,
+  `Algorithm.highlight()`, and `find_highlights()` of
+  `cubing_algs.display.highlight` for the roles without any color.
 
 ### Fixed
 

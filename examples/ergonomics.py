@@ -84,10 +84,10 @@ def gradient_color(
 def show_ergonomics(algorithm: str) -> None:
     """Display comprehensive ergonomics analysis for an algorithm."""
     print()
-    header(f'Algorithm: {algorithm}', FG_MAGENTA)
-
     algo = Algorithm.parse_moves(algorithm)
     ergo = algo.ergonomics
+
+    header(f'Algorithm: {RESET}{algo.highlight()}', FG_MAGENTA)
 
     section('OVERVIEW', FG_CYAN)
     stat('Total moves', ergo.total_moves, color=FG_WHITE)
@@ -212,9 +212,9 @@ def compare_algorithms(algorithms: dict[str, str]) -> None:
 def show_hand_dominance_comparison(algorithm: str) -> None:
     """Show how hand dominance affects ergonomic scores."""
     print()
-    header(f'HAND DOMINANCE ANALYSIS: {algorithm}', FG_GREEN)
-
     algo = Algorithm.parse_moves(algorithm)
+
+    header(f'HAND DOMINANCE ANALYSIS: {RESET}{algo.highlight()}', FG_GREEN)
 
     for dominance in HandDominance:
         ergo = compute_ergonomics(algo, dominance)

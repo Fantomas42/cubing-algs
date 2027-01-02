@@ -17,6 +17,7 @@ Exposes the most common library operations as subcommands of
 - ``showroom``: walk through every 3D look, in a window or on a page
 - ``transform``: apply named transforms to an algorithm
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
+- ``highlight``: tell what the moves of an algorithm are there for, in color
 - ``cases``: list case collections or the cases of a collection
 - ``case``: show the details of a single case
 - ``families``: sort the algorithms of a case by what they do to the pieces
@@ -62,6 +63,9 @@ from cubing_algs.display.exhibit import COMMAND
 from cubing_algs.display.exhibit import SEXY
 from cubing_algs.display.files import check_destination
 from cubing_algs.display.files import write_file
+from cubing_algs.display.highlight import highlight_notation
+from cubing_algs.display.highlight import role_legend
+from cubing_algs.display.highlight import trigger_legend
 from cubing_algs.display.mode import MODE_CONFIGS
 from cubing_algs.display.options import MOSAIC_WIDTH
 from cubing_algs.display.options import OPTIONS
@@ -80,8 +84,6 @@ from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.display.palettes import PALETTES
-from cubing_algs.display.triggers import highlight_notation
-from cubing_algs.display.triggers import trigger_legend
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidOrientationError
 from cubing_algs.exceptions import MosaicError
@@ -215,12 +217,14 @@ def output(text: str) -> None:
     sys.stdout.write(text + '\n')
 
 
-def colored(algorithm: Algorithm | str) -> str:
+def colored(algorithm: Algorithm | str, *, aufs: bool = True) -> str:
     """
-    Write an algorithm with its triggers colored, if a terminal reads it.
+    Write an algorithm with its syntax colored, if a terminal reads it.
 
     Args:
         algorithm: The algorithm, or its commutator notation.
+        aufs: Whether the U moves of both ends of an algorithm are
+            adjustments.
 
     Returns:
         The text to write, without any color in a file or a pipe.
@@ -231,7 +235,7 @@ def colored(algorithm: Algorithm | str) -> str:
     if isinstance(algorithm, str):
         return highlight_notation(algorithm)
 
-    return algorithm.highlight()
+    return algorithm.highlight(aufs=aufs)
 
 
 def output_legend(algorithms: Iterable[Algorithm]) -> None:
@@ -793,7 +797,7 @@ def run_identicon(args: argparse.Namespace) -> int:
     seal = identicon(args.text)
     orientation = getattr(args, 'orientation', '')
 
-    output(f'Algorithm: { colored(seal.algorithm) }')
+    output(f'Algorithm: { colored(seal.algorithm, aufs=False) }')
 
     for name, value in seal.options.items():
         output(f'{ name.capitalize() }: { value }')
@@ -848,7 +852,7 @@ def run_mosaic(args: argparse.Namespace) -> int:
     )
 
     if made:
-        output(f'Algorithm: { colored(made.algorithm) }')
+        output(f'Algorithm: { colored(made.algorithm, aufs=False) }')
 
     kinds = {
         'render': MosaicOptions, 'terminal': MosaicOptions,
@@ -949,6 +953,30 @@ def run_compress(args: argparse.Namespace) -> int:
     """
     algo = parse_moves(args.moves, trust_input=False)
     output(colored(compress(algo)))
+    return 0
+
+
+def run_highlight(args: argparse.Namespace) -> int:
+    """
+    Tell what the moves of an algorithm are there for.
+
+    The algorithm and its commutator notation are colored in a terminal;
+    the legend names what was found, with or without colors.
+
+    Returns:
+        Process exit code.
+
+    """
+    algo = parse_moves(args.moves, trust_input=False)
+    output(f'Algorithm: { colored(algo) }')
+    output(f'Structure: { colored(compress(algo)) }')
+
+    legend = role_legend(algo, color=sys.stdout.isatty())
+    if legend:
+        output('\nLegend:')
+        for line in legend:
+            output(f'  { line }')
+
     return 0
 
 
@@ -1605,6 +1633,18 @@ def add_showroom_parser(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(handler=run_showroom)
 
 
+def add_highlight_parser(highlight_parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the ``highlight`` subcommand.
+
+    Args:
+        highlight_parser: The parser to fill.
+
+    """
+    highlight_parser.add_argument('moves', help='Algorithm to highlight')
+    highlight_parser.set_defaults(handler=run_highlight)
+
+
 def add_families_parser(parser: argparse.ArgumentParser) -> None:
     """
     Add the arguments of the families subcommand to its parser.
@@ -1758,6 +1798,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compress_parser.add_argument('moves', help='Algorithm to compress')
     compress_parser.set_defaults(handler=run_compress)
+
+    add_highlight_parser(subparsers.add_parser(
+        'highlight',
+        help='Tell what the moves of an algorithm are there for, in color',
+    ))
 
     cases_parser = subparsers.add_parser(
         'cases',

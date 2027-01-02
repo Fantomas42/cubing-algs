@@ -23,7 +23,7 @@ def show_cube_size(size: int, name: str, algorithm: str = '') -> None:
 
     if algorithm:
         algo = parse_moves(algorithm)
-        print(f'Algorithm: {algo}')
+        print(f'Algorithm: {algo.highlight()}')
         cube.rotate(algo)
     else:
         print('Solved state')

@@ -15,13 +15,14 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import Case
 from cubing_algs.cases import get_case
 from cubing_algs.cli import ANSI_CODES
+from cubing_algs.cli import colored
 from cubing_algs.cli import main
 from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.mosaic import Mosaic
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.seal import Identicon
-from cubing_algs.display.triggers import TRIGGER_INKS
+from cubing_algs.display.highlight import TRIGGER_INKS
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
@@ -804,6 +805,7 @@ class ColoredAlgorithmsTestCase(CliTestCase):
         ('families', 'OLL', '45'),
         ('families', 'F2L'),
         ('duel', "R U R' U'", "R U R' U'"),
+        ('highlight', "U R U R' U' [F, M]"),
     )
 
     def run_in_terminal(self, *argv: str) -> str:
@@ -853,6 +855,46 @@ class ColoredAlgorithmsTestCase(CliTestCase):
             self.assertNotIn(
                 'Triggers', self.run_in_terminal('case', 'PLL', 'X'),
             )
+
+    def test_a_drawing_has_no_auf(self) -> None:
+        """The algorithm of an identicon is not to be aligned."""
+        algorithm = parse_moves('U R U')
+        with (
+                mock.patch.dict('os.environ', {'COLORTERM': 'truecolor'}),
+                mock.patch('sys.stdout', ColorTerminal()),
+        ):
+            self.assertEqual(colored(algorithm, aufs=False), 'U R U')
+            self.assertNotEqual(colored(algorithm), 'U R U')
+
+
+class HighlightCommandTestCase(CliTestCase):
+    """Tests for the highlight subcommand."""
+
+    def test_highlight(self) -> None:
+        """In a pipe, the legend still names the roles."""
+        code, out, _err = self.run_cli('highlight', "U F R U R' U' F' y")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out,
+            "Algorithm: U F R U R' U' F' y\n"
+            "Structure: [U: F [R: U]] F' y\n"
+            '\n'
+            'Legend:\n'
+            '  Pre-AUF     U\n'
+            "  Sexy Move   R U R' U'\n"
+            '  Rotation y  y\n',
+        )
+
+    def test_nothing_to_name(self) -> None:
+        """Without any role, there is no legend."""
+        _code, out, _err = self.run_cli('highlight', 'R D')
+        self.assertEqual(out, 'Algorithm: R D\nStructure: R D\n')
+
+    def test_invalid_moves(self) -> None:
+        """What is no move is refused."""
+        code, _out, err = self.run_cli('highlight', 'R T')
+        self.assertEqual(code, 1)
+        self.assertIn('Error:', err)
 
 
 class FamiliesCommandTestCase(CliTestCase):

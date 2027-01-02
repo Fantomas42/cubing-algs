@@ -80,10 +80,10 @@ def yesno(*, value: bool) -> str:
 def show_memory(algorithm: str) -> None:
     """Display comprehensive memorability analysis for an algorithm."""
     print()
-    header(f'Algorithm: {algorithm}', FG_MAGENTA)
-
     algo = Algorithm.parse_moves(algorithm)
     mem = algo.memory
+
+    header(f'Algorithm: {RESET}{algo.highlight()}', FG_MAGENTA)
 
     section('OVERVIEW', FG_CYAN)
     stat('Move count', mem.move_count, color=FG_WHITE)

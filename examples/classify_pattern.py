@@ -7,6 +7,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.constants import CORNER_NAMES
 from cubing_algs.constants import EDGE_NAMES
+from cubing_algs.display.highlight import highlight_notation
 from cubing_algs.impacts import PatternClassification
 from cubing_algs.impacts import classify_pattern
 from cubing_algs.transform.degrip import degrip_full_moves
@@ -170,7 +171,8 @@ def print_comparison(algorithms: list[str]) -> None:
 
     for alg, result in results:
         print()
-        print(colorize(f'  Algorithm: {alg}', FG_CYAN + BOLD))
+        label = colorize('  Algorithm:', FG_CYAN + BOLD)
+        print(f'{label} {highlight_notation(alg)}')
         print(colorize('  ' + '-' * (WIDTH - 2), FG_GREY))
 
         eo_label = colorize(f'    {"EO":<14}', FG_GREY)

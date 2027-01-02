@@ -23,12 +23,11 @@ parser.add_argument(
 args = parser.parse_args()
 
 cube = VCube(size=args.cube_size)
-if args.algorithm:
-    cube.rotate(parse_moves(args.algorithm, trust_input=False))
-
 print(f'Cube size: {args.cube_size}')
 if args.algorithm:
-    print(f'Algorithm: {args.algorithm}')
+    algo = parse_moves(args.algorithm, trust_input=False)
+    cube.rotate(algo)
+    print(f'Algorithm: {algo.highlight()}')
 
 axis_groups = [
     [

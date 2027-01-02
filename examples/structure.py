@@ -2,6 +2,7 @@
 """Demonstrate comprehensive algorithm structure analysis."""
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
+from cubing_algs.display.highlight import highlight_notation
 
 RESET = '\x1b[0m'
 BOLD = '\x1b[1m'
@@ -57,14 +58,14 @@ def stat(label: str, value: object, *, color: str = FG_CYAN) -> None:
 
 def show_structure(algorithm: str) -> None:  # ruff: ignore[too-many-statements]
     """Display comprehensive structure analysis for an algorithm."""
-    header(f'Algorithm: {algorithm}')
-
     algo = Algorithm.parse_moves(algorithm)
     struct = algo.structure
 
+    header(f'Algorithm: {RESET}{algo.highlight()}')
+
     section('BASIC INFORMATION')
-    stat('Original', struct.original, color=FG_WHITE)
-    stat('Compressed', struct.compressed, color=FG_WHITE)
+    label = colorize(f'  {"Compressed":<24}', FG_GREY)
+    print(f'{label} {highlight_notation(struct.compressed)}')
     stat('Move count', f'{struct.original_length} moves', color=FG_YELLOW)
 
     section('STRUCTURE DETECTION')
@@ -140,7 +141,7 @@ def show_structure(algorithm: str) -> None:  # ruff: ignore[too-many-statements]
         section('DETAILED STRUCTURES')
         for idx, s in enumerate(struct.structures, 1):
             type_str = colorize(s.type.capitalize(), FG_BLUE + BOLD)
-            notation_str = colorize(str(s), FG_WHITE + BOLD)
+            notation_str = highlight_notation(str(s))
 
             class_tag = (
                 colorize(f' [{s.classification}]', FG_CYAN)
@@ -175,12 +176,12 @@ def show_structure(algorithm: str) -> None:  # ruff: ignore[too-many-statements]
             )
             print(
                 f'     {colorize("Setup:", FG_GREY)} '
-                f'{colorize(str(s.setup), FG_WHITE)}'
+                f'{s.setup.highlight(aufs=False)}'
                 f' {colorize(f"({len(s.setup)} moves)", FG_GREY)}',
             )
             print(
                 f'     {colorize("Action:", FG_GREY)} '
-                f'{colorize(str(s.action), FG_WHITE)}'
+                f'{s.action.highlight(aufs=False)}'
                 f' {colorize(f"({len(s.action)} moves)", FG_GREY)}',
             )
             print(

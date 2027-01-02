@@ -336,10 +336,10 @@ def print_cubie_analysis(impacts: 'ImpactData') -> None:
 def show_impact(algorithm: str) -> None:
     """Display comprehensive impact analysis for an algorithm."""
     print()
-    header(f'Algorithm: { algorithm }', FG_MAGENTA)
-
     algo = Algorithm.parse_moves(algorithm)
     impacts = algo.impacts()
+
+    header(f'Algorithm: { RESET }{ algo.highlight() }', FG_MAGENTA)
 
     print_facelet_analysis(impacts)
     print_cubie_analysis(impacts)

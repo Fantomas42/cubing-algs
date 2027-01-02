@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
+from cubing_algs.display.highlight import highlight_notation
 from cubing_algs.parsing import parse_moves
 
 RESET = '\x1b[0m'
@@ -112,7 +113,9 @@ def yesno(*, value: bool) -> str:
 
 def print_overview(data: dict[str, Any], size: int) -> None:
     """Print the algorithm overview block."""
-    header(f'Algorithm: {data["moves"]}', FG_MAGENTA)
+    header(
+        f'Algorithm: {RESET}{highlight_notation(data["moves"])}', FG_MAGENTA,
+    )
     stat('Cube size', f'{size}x{size}x{size}', color=FG_WHITE)
 
     section('OVERVIEW', FG_CYAN)
@@ -213,7 +216,7 @@ def print_ergonomics(ergo: dict[str, Any]) -> None:
 def print_structure(struct: dict[str, Any]) -> None:
     """Print structural analysis."""
     section('STRUCTURE', FG_MAGENTA)
-    stat('Compressed', struct['compressed'], color=FG_WHITE)
+    stat_raw('Compressed', highlight_notation(struct['compressed']))
     stat('Efficiency rating', struct['efficiency_rating'], color=FG_CYAN)
     stat('Total structures', struct['total_structures'], color=FG_MAGENTA)
     stat('Conjugates', struct['conjugate_count'], color=FG_YELLOW)
