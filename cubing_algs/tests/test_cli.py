@@ -12,13 +12,16 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.cases import Case
 from cubing_algs.cases import get_case
+from cubing_algs.cli import ANSI_CODES
 from cubing_algs.cli import main
 from cubing_algs.display.gl.duel import Duel
 from cubing_algs.display.gl.encode import encode_png
 from cubing_algs.display.gl.mosaic import Mosaic
 from cubing_algs.display.gl.scene import build_scene
 from cubing_algs.display.gl.seal import Identicon
+from cubing_algs.display.triggers import TRIGGER_INKS
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
@@ -772,6 +775,147 @@ class CasesCommandTestCase(CliTestCase):
         code, _out, err = self.run_cli('cases', 'NOPE')
         self.assertEqual(code, 1)
         self.assertIn('Error:', err)
+
+
+class ColorTerminal(io.StringIO):
+    """An output someone reads on a screen."""
+
+    @staticmethod
+    def isatty() -> bool:
+        """
+        Tell what reads the output.
+
+        Returns:
+            True, a terminal does.
+
+        """
+        return True
+
+
+class ColoredAlgorithmsTestCase(CliTestCase):
+    """Tests for the algorithms every subcommand writes."""
+
+    COMMANDS = (
+        ('parse', "R U R' U'"),
+        ('transform', "R U R' U'", 'invert'),
+        ('compress', "R' U2 R' F' R U R U' R' F R U R' U R"),
+        ('cases', 'OLL'),
+        ('case', 'OLL', '45'),
+        ('families', 'OLL', '45'),
+        ('families', 'F2L'),
+        ('duel', "R U R' U'", "R U R' U'"),
+    )
+
+    def run_in_terminal(self, *argv: str) -> str:
+        """
+        Run the CLI as if a terminal with colors read it.
+
+        Returns:
+            What it wrote.
+
+        """
+        with (
+                mock.patch.dict('os.environ', {'COLORTERM': 'truecolor'}),
+                mock.patch.object(io, 'StringIO', ColorTerminal),
+        ):
+            code, out, _err = self.run_cli(*argv)
+        self.assertEqual(code, 0)
+        return out
+
+    def test_triggers_are_colored_in_a_terminal(self) -> None:
+        """Every subcommand colors them, and changes nothing else."""
+        inks = set(TRIGGER_INKS.values())
+        for argv in self.COMMANDS:
+            with self.subTest(argv=argv):
+                out = self.run_in_terminal(*argv)
+                _code, piped, _err = self.run_cli(*argv)
+                self.assertTrue(any(ink in out for ink in inks))
+                self.assertFalse(any(ink in piped for ink in inks))
+
+                text = ANSI_CODES.sub('', out).partition('\nTriggers:\n')[0]
+                self.assertEqual(text, ANSI_CODES.sub('', piped))
+
+    def test_legend(self) -> None:
+        """The subcommands writing several algorithms name the triggers."""
+        for argv in self.COMMANDS[3:7]:
+            with self.subTest(argv=argv):
+                out = ANSI_CODES.sub('', self.run_in_terminal(*argv))
+                legend = out.partition('\nTriggers:\n')[2]
+                self.assertRegex(legend, r"(?m)^  Sexy Move +R U R' U'$")
+
+    def test_no_legend_without_a_trigger(self) -> None:
+        """Nothing is named when no trigger was written."""
+        case = Case('CFOP', 'PLL', {
+            'name': 'X', 'code': 'X', 'main': 'M2 U2 M2',
+            'algorithms': ['M2 U2 M2'],
+        })
+        with mock.patch('cubing_algs.cli.get_case', return_value=case):
+            self.assertNotIn(
+                'Triggers', self.run_in_terminal('case', 'PLL', 'X'),
+            )
+
+
+class FamiliesCommandTestCase(CliTestCase):
+    """Tests for the families subcommand."""
+
+    def test_families_of_a_case(self) -> None:
+        """Each family is next to its cube, its algorithms sorted."""
+        code, out, _err = self.run_cli('families', 'OLL', '45')
+        lines = ANSI_CODES.sub('', out).splitlines()
+
+        self.assertEqual(code, 0)
+        self.assertIn('algorithms=6 families=3', lines[0])
+        self.assertEqual(
+            [line.split()[-1] for line in lines if 'Family' in line],
+            ['1', '2', '3'],
+        )
+        columns = {line.index('0.') for line in lines if '0.' in line}
+        self.assertEqual(len(columns), 1)
+        self.assertEqual(sum(' * ' in line for line in lines), 1)
+
+    def test_families_tells_the_angle(self) -> None:
+        """The moves to play first are written before the algorithm."""
+        _code, out, _err = self.run_cli('families', 'OLL', '27')
+        self.assertIn("(U') R U R' U R U2 R'", out)
+
+    def test_families_held_another_way(self) -> None:
+        """The cube is held the way it is asked for."""
+        _code, out, _err = self.run_cli(
+            'families', 'PLL', 'H', '--orientation', 'DF',
+        )
+        self.assertIn('D  D  D', ANSI_CODES.sub('', out))
+
+        code, _out, err = self.run_cli(
+            'families', 'PLL', 'H', '--orientation', 'XX',
+        )
+        self.assertEqual(code, 1)
+        self.assertIn('Invalid orientation', err)
+
+    def test_families_of_a_collection(self) -> None:
+        """Without a case, the collection is counted."""
+        code, out, _err = self.run_cli('families', 'AF2L')
+        self.assertEqual(code, 0)
+        self.assertIn('Cases:       54\n', out)
+        self.assertIn('Not solving: 0\n', out)
+        self.assertIn('Same family: AF2L 02, AF2L 05a\n', out)
+
+    def test_families_names_the_strays(self) -> None:
+        """An algorithm of another case is told apart."""
+        case = Case('CFOP', 'OLL', {
+            'name': 'OLL X', 'code': 'X', 'main': "R U2 R' U' R U' R'",
+            'algorithms': ["R U2 R' U' R U' R'", "F R U R' U' F'"],
+        })
+        with mock.patch('cubing_algs.cli.get_case', return_value=case):
+            _code, out, _err = self.run_cli('families', 'OLL', 'X')
+        self.assertIn("Not solving the case:\n  F R U R' U' F'\n", out)
+
+    def test_families_of_another_step_fails(self) -> None:
+        """A step leaving more pieces free is refused."""
+        for name in ('CMLL', 'Ortega/OLL'):
+            with self.subTest(name=name):
+                code, _out, err = self.run_cli('families', name)
+                self.assertEqual(code, 1)
+                self.assertIn('cannot be sorted', err)
 
 
 class CaseCommandTestCase(CliTestCase):

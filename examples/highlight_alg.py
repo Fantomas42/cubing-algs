@@ -3,15 +3,12 @@
 import argparse
 import re
 
-from cubing_algs.algorithm import Algorithm
-from cubing_algs.constants import MOVE_SPLIT
-from cubing_algs.ergonomics import find_trigger_patterns
+from cubing_algs.display.triggers import TRIGGER_INKS
+from cubing_algs.display.triggers import find_triggers
+from cubing_algs.display.triggers import highlight_notation
 from cubing_algs.parsing import parse_moves
 from cubing_algs.structure import Structure
 from cubing_algs.structure import compute_structure
-from cubing_algs.transform.pause import unpause_moves
-from cubing_algs.transform.sign import unsign_moves
-from cubing_algs.transform.timing import untime_moves
 from cubing_algs.triggers import TriggerMatch
 
 RESET = '\x1b[0m'
@@ -36,125 +33,13 @@ BRACKET_COLORS = [
     '\x1b[38;5;155m',  # depth 3 — light green
 ]
 
-# One stable color per trigger category, so that adding a pattern to
-# TRIGGER_PATTERNS never shifts the colors of the existing ones.
-CATEGORY_COLORS = {
-    'basic': '\x1b[38;5;118m',     # bright green
-    'compound': '\x1b[38;5;39m',   # dodger blue
-    'OLL': '\x1b[38;5;208m',       # orange
-    'advanced': '\x1b[38;5;201m',  # hot pink
-    'setup': '\x1b[38;5;226m',     # bright yellow
-    'wide': '\x1b[38;5;51m',       # cyan
-}
-CATEGORY_FALLBACK = '\x1b[38;5;196m'  # bright red
-
-# Move tokens as tokenized by the library, plus the punctuation used by
-# the compressed structure notation.
-STRUCTURE_TOKEN_RE = re.compile(r'[\[\],:]|' + MOVE_SPLIT.pattern)
-PUNCTUATION = frozenset('[],:')
+PUNCTUATION_RE = re.compile(r'([\[\],:])')
 
 
-def normalize(algorithm_str: str) -> Algorithm:
-    """
-    Return the parsed algorithm in the notation used for trigger matching.
-
-    Pauses are dropped, timing is stripped and SiGN moves are converted
-    to standard notation, so that move indices line up with those of
-    find_trigger_patterns.
-
-    Returns:
-        Normalized algorithm.
-
-    """
-    return parse_moves(algorithm_str).transform(
-        unpause_moves, unsign_moves, untime_moves,
-    )
-
-
-def match_triggers(moves: list[str]) -> dict[int, TriggerMatch]:
-    """
-    Detect triggers in a sequence of normalized move strings.
-
-    Returns:
-        Mapping from start index to the trigger match starting there.
-
-    """
-    if not moves:
-        return {}
-
-    matches = find_trigger_patterns(parse_moves(' '.join(moves)))
-    return {match.start_index: match for match in matches}
-
-
-def match_token_runs(tokens: list[str]) -> dict[int, TriggerMatch]:
-    """
-    Detect triggers in each run of move tokens separated by punctuation.
-
-    Triggers never span a bracket or a separator, so each run is matched
-    on its own and its results are shifted back to token indices.
-
-    Returns:
-        Mapping from start token index to the trigger match starting there.
-
-    """
-    matches: dict[int, TriggerMatch] = {}
-    run: list[str] = []
-    run_start = 0
-
-    for index, token in enumerate([*tokens, ',']):
-        if token in PUNCTUATION:
-            matches.update({
-                run_start + start: match
-                for start, match in match_triggers(run).items()
-            })
-            run = []
-            run_start = index + 1
-        else:
-            run.append(token)
-
-    return matches
-
-
-def trigger_color(match: TriggerMatch) -> str:
-    """
-    Return the ANSI color of a matched trigger, keyed by its category.
-
-    Returns:
-        ANSI escape code string.
-
-    """
-    return CATEGORY_COLORS.get(match.pattern.category, CATEGORY_FALLBACK)
-
-
-def render_moves(
-    moves: list[str],
-    matches: dict[int, TriggerMatch],
-) -> str:
-    """
-    Build a colorized string of the algorithm with triggers highlighted.
-
-    Returns:
-        ANSI-colored move sequence string.
-
-    """
-    parts: list[str] = []
-    i = 0
-    while i < len(moves):
-        match = matches.get(i)
-        if match:
-            segment = ' '.join(moves[i : i + match.length])
-            parts.append(f'{trigger_color(match)}{BOLD}{segment}{RESET}')
-            i += match.length
-        else:
-            parts.append(f'{FG_WHITE}{moves[i]}{RESET}')
-            i += 1
-    return ' '.join(parts)
-
-
-def render_legend(matches: dict[int, TriggerMatch]) -> None:
+def render_legend(matches: list[TriggerMatch]) -> None:
     """Print a legend of detected triggers with their categories."""
     seen: dict[tuple[str, str], TriggerMatch] = {}
-    for _, match in sorted(matches.items()):
+    for match in matches:
         kind = match.variation.kind.value if match.variation else ''
         seen.setdefault((match.pattern.name, kind), match)
 
@@ -163,9 +48,8 @@ def render_legend(matches: dict[int, TriggerMatch]) -> None:
 
     print(f'\n{FG_GREY}Triggers:{RESET}')
     for (name, kind), match in seen.items():
-        pattern = match.pattern
-        label = f'{trigger_color(match)}{BOLD}{name}{RESET}'
-        category = f'{FG_GREY}[{pattern.category}]{RESET}'
+        label = f'{TRIGGER_INKS[name]}{name}{RESET}'
+        category = f'{FG_GREY}[{match.pattern.category}]{RESET}'
         moves_display = f'{DIM}{match.matched_moves}{RESET}'
         variation = f' {FG_GREY}({kind}){RESET}' if kind else ''
         print(f'  {label} {category}  {moves_display}{variation}')
@@ -196,57 +80,23 @@ def render_structure_notation(compressed: str) -> str:
     Return the compressed structure notation with trigger sequences colorized.
 
     Brackets are colored by nesting depth; `,` is light blue (commutator)
-    and `:` is light salmon (conjugate); move tokens are colored by the
-    category of the trigger they belong to.
+    and `:` is light salmon (conjugate); moves are colored by the trigger
+    they belong to.
 
     Returns:
         ANSI-colored compressed notation string.
 
     """
-    tokens = [
-        token.group(0)
-        for token in STRUCTURE_TOKEN_RE.finditer(compressed)
-    ]
-    matches = match_token_runs(tokens)
-
-    # Build (raw_tokens, colored_str) segments
-    segments: list[tuple[list[str], str]] = []
+    parts: list[str] = []
     depth = 0
-    i = 0
-    while i < len(tokens):
-        token = tokens[i]
-        if token in PUNCTUATION:
-            colored, depth = color_punctuation(token, depth)
-            segments.append(([token], colored))
-            i += 1
-            continue
-
-        match = matches.get(i)
-        if match:
-            matched = tokens[i : i + match.length]
-            segment = ' '.join(matched)
-            segments.append(
-                (matched, f'{trigger_color(match)}{BOLD}{segment}{RESET}'),
-            )
-            i += match.length
+    for part in PUNCTUATION_RE.split(compressed):
+        if PUNCTUATION_RE.fullmatch(part):
+            colored, depth = color_punctuation(part, depth)
+            parts.append(colored)
         else:
-            segments.append(([token], f'{FG_WHITE}{token}{RESET}'))
-            i += 1
+            parts.append(highlight_notation(part))
 
-    # Reconstruct spacing: no space after `[`, no space before `]`/`,`/`:`
-    result: list[str] = []
-    for idx, (raw, colored) in enumerate(segments):
-        if idx == 0:
-            result.append(colored)
-            continue
-        prev_last = segments[idx - 1][0][-1]
-        curr_first = raw[0]
-        if prev_last == '[' or curr_first in {']', ',', ':'}:
-            result.append(colored)
-        else:
-            result.append(' ' + colored)
-
-    return ''.join(result)
+    return ''.join(parts)
 
 
 def render_structure_line(structures: list[Structure]) -> str:
@@ -269,24 +119,22 @@ def render_structure_line(structures: list[Structure]) -> str:
 
 def show_highlighted(algorithm_str: str) -> None:
     """Parse and display an algorithm with trigger patterns highlighted."""
-    algo = normalize(algorithm_str)
-    moves = [str(move) for move in algo]
-
-    matches = match_triggers(moves)
-    covered = sum(match.length for match in matches.values())
+    algo = parse_moves(algorithm_str)
+    matches = find_triggers(algo)
+    covered = sum(match.length for match in matches)
+    move_count = sum(not move.is_pause for move in algo)
 
     structure_data = compute_structure(algo)
-    rendered = render_moves(moves, matches)
     rendered_structure = render_structure_notation(structure_data.compressed)
     structure_summary = render_structure_line(structure_data.structures)
 
     print(f'{FG_GREY}Algorithm:{RESET} {FG_WHITE}{BOLD}{algorithm_str}{RESET}')
-    print(f'{FG_GREY}Moves:    {RESET} {len(moves)}')
+    print(f'{FG_GREY}Moves:    {RESET} {move_count}')
     print(f'{FG_GREY}Triggers: {RESET} {len(matches)}')
-    print(f'{FG_GREY}Coverage: {RESET} {covered}/{len(moves)} moves')
+    print(f'{FG_GREY}Coverage: {RESET} {covered}/{move_count} moves')
     print(f'{FG_GREY}Structure:{RESET} {structure_summary}')
     print()
-    print(f'  {rendered}')
+    print(f'  {algo.highlight()}')
     print(f'  {rendered_structure}')
 
     render_legend(matches)
@@ -333,7 +181,7 @@ def main() -> None:
         "R' U2 R U2 R' F R U R' U' R' F' R2",
         "F R U R' U' R U R' U' R U R' U' F'",
         'M2 U M2 U2 M2 U M2',
-        # Notations normalized before highlighting
+        # Notations highlighted as they are written
         "r U r' U' r' F r F'",  # SiGN
         "R U R' . U' R' F R F'",  # pause
         "R@0 U@150 R'@300 U'@450 R'@600 F@750 R@900 F'@1050",  # timed

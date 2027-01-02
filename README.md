@@ -340,6 +340,16 @@ print(algo.min_cube_size)  # 2
 - **Ergonomics**: Evaluate execution difficulty and fingertrick requirements
 - **Algorithm comparison**: Compare different algorithms for the same case
 
+### Triggers in color
+
+`algo.highlight()` writes an algorithm with its triggers colored for the
+terminal, each its own: Sexy Move, Sledgehammer, Sune... The command line
+does so for every algorithm it writes.
+
+```python
+print(parse_moves("R U R' U' R' F R F'").highlight())
+```
+
 ## Cube Patterns
 
 Access a library of classic cube patterns:
@@ -1044,6 +1054,27 @@ cube.rotate('z2')
 cube.rotate(oll)
 cube.show(mode='oll')  # Display OLL pattern
 ```
+
+### Sorting the algorithms of a case
+
+Two algorithms of an OLL both orient the last layer, each permuting it its
+own way. `sort_case()` puts together those moving every piece the same way,
+whatever the rotations they are written with and the angle they are played
+from, the most ergonomic first:
+
+```python
+from cubing_algs.cases import get_case, sort_case
+
+for family in sort_case(get_case('OLL', '45')).families:
+    print([str(member.algorithm) for member in family.members])
+# ["F' L' U' L U F", "R' F' U' F U R", "r' U' F' U F r"]
+# ["F R U R' U' F'", "f U R U' R' f'"]
+# ["F R2 D R' U R D' R2 U' F'"]
+```
+
+`python -m cubing_algs families OLL 45` shows each family next to the cube
+it solves, and `families OLL` the whole collection. It works for the F2L,
+AF2L, OLL and PLL.
 
 ### Converting a wide move algorithm to SiGN notation
 

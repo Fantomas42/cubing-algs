@@ -227,6 +227,22 @@ Command line:
 - `animate` no longer requires `--out` once it is given `--terminal`,
   `--model` or `--html`.
 
+- **Families of algorithms**: `python -m cubing_algs families OLL 27` sorts
+  the algorithms of an F2L, AF2L, OLL or PLL case by what they do to the
+  pieces, whatever the colors, the rotations they are written with and the
+  angle they are played from. Each family is next to the cube it solves
+  entirely, the most ergonomic algorithm first, after the moves to play
+  before it. Those of a PLL are sorted by angle. Without a case, the whole
+  collection is sorted, and the cases having a family in common are named.
+  In Python, `sort_case()` and `find_shared_families()` of
+  `cubing_algs.cases`.
+
+- **Triggers in color**: in a terminal, the command line colors the
+  triggers of every algorithm it writes, each its own (Sexy Move,
+  Sledgehammer, Sune...), the slot insertions and extractions without bold;
+  `cases`, `case` and `families` list them below, with their moves.
+  Nothing changes in a file or a pipe. In Python, `Algorithm.highlight()`.
+
 ### Fixed
 
 - An animation written as numbered PNG files and stopped before its end

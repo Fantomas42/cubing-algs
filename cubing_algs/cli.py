@@ -19,6 +19,7 @@ Exposes the most common library operations as subcommands of
 - ``compress``: rewrite an algorithm in commutator/conjugate notation
 - ``cases``: list case collections or the cases of a collection
 - ``case``: show the details of a single case
+- ``families``: sort the algorithms of a case by what they do to the pieces
 - ``info``: export the complete analysis of an algorithm as JSON
 
 ``apply``, ``case``, ``duel``, ``identicon`` and ``mosaic`` draw on the GPU
@@ -32,11 +33,14 @@ only needs the extra for the materials something is drawn in.
 import argparse
 import json
 import logging
+import re
 import sys
 import textwrap
 import warnings
 from collections.abc import Callable
+from collections.abc import Iterable
 from collections.abc import Sequence
+from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -45,9 +49,13 @@ from typing import TypedDict
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeDisplayMask
 from cubing_algs.annotations import CubeOrientation
+from cubing_algs.cases import CaseFamilies
+from cubing_algs.cases import Family
+from cubing_algs.cases import find_shared_families
 from cubing_algs.cases import get_case
 from cubing_algs.cases import get_collection
 from cubing_algs.cases import list_collections
+from cubing_algs.cases import sort_case
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.display.exhibit import COMMAND
@@ -72,6 +80,8 @@ from cubing_algs.display.options import StripOptions
 from cubing_algs.display.options import WindowOptions
 from cubing_algs.display.options import option_names
 from cubing_algs.display.palettes import PALETTES
+from cubing_algs.display.triggers import highlight_notation
+from cubing_algs.display.triggers import trigger_legend
 from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.exceptions import InvalidOrientationError
 from cubing_algs.exceptions import MosaicError
@@ -174,6 +184,12 @@ EXAMPLES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# What colors a cube in the terminal, and takes no room there.
+ANSI_CODES = re.compile(r'\x1b\[[\d;]*m')
+
+# The steps whose cases are all on the last layer, seen from above.
+LAST_LAYER_STEPS = frozenset({'OLL', 'PLL'})
+
 # Nested analysis blocks of Algorithm.to_dict(); the overview scalars
 # surrounding them are always emitted as the algorithm identity header.
 INFO_SECTIONS: tuple[str, ...] = (
@@ -197,6 +213,41 @@ class TerminalOptions(TypedDict, total=False):
 def output(text: str) -> None:
     """Write a line to standard output."""
     sys.stdout.write(text + '\n')
+
+
+def colored(algorithm: Algorithm | str) -> str:
+    """
+    Write an algorithm with its triggers colored, if a terminal reads it.
+
+    Args:
+        algorithm: The algorithm, or its commutator notation.
+
+    Returns:
+        The text to write, without any color in a file or a pipe.
+
+    """
+    if not sys.stdout.isatty():
+        return str(algorithm)
+    if isinstance(algorithm, str):
+        return highlight_notation(algorithm)
+
+    return algorithm.highlight()
+
+
+def output_legend(algorithms: Iterable[Algorithm]) -> None:
+    """
+    Name the triggers colored in the algorithms, if a terminal reads it.
+
+    Args:
+        algorithms: The algorithms that were written.
+
+    """
+    legend = trigger_legend(algorithms) if sys.stdout.isatty() else []
+
+    if legend:
+        output('\nTriggers:')
+        for line in legend:
+            output(f'  { line }')
 
 
 def given_options(
@@ -478,7 +529,7 @@ def run_parse(args: argparse.Namespace) -> int:
 
     """
     algo = parse_moves(args.moves, trust_input=False)
-    output(str(algo))
+    output(colored(algo))
     return 0
 
 
@@ -713,8 +764,9 @@ def run_duel(args: argparse.Namespace) -> int:
     )
 
     for side in duel.contenders():
+        label = side.label if args.labels else colored(side.label)
         output(
-            f'{ side.label }: { len(side.moves) } moves, '
+            f'{ label }: { len(side.moves) } moves, '
             f'{ side.time:.2f} s estimated',
         )
 
@@ -741,7 +793,7 @@ def run_identicon(args: argparse.Namespace) -> int:
     seal = identicon(args.text)
     orientation = getattr(args, 'orientation', '')
 
-    output(f'Algorithm: { seal.algorithm }')
+    output(f'Algorithm: { colored(seal.algorithm) }')
 
     for name, value in seal.options.items():
         output(f'{ name.capitalize() }: { value }')
@@ -796,7 +848,7 @@ def run_mosaic(args: argparse.Namespace) -> int:
     )
 
     if made:
-        output(f'Algorithm: { made.algorithm }')
+        output(f'Algorithm: { colored(made.algorithm) }')
 
     kinds = {
         'render': MosaicOptions, 'terminal': MosaicOptions,
@@ -880,7 +932,7 @@ def run_transform(args: argparse.Namespace) -> int:
     result = algo.transform(
         *[TRANSFORMS[name] for name in args.names],
     )
-    output(str(result))
+    output(colored(result))
     return 0
 
 
@@ -896,7 +948,7 @@ def run_compress(args: argparse.Namespace) -> int:
 
     """
     algo = parse_moves(args.moves, trust_input=False)
-    output(compress(algo))
+    output(colored(compress(algo)))
     return 0
 
 
@@ -916,7 +968,9 @@ def run_cases(args: argparse.Namespace) -> int:
 
     collection = get_collection(args.collection)
     for case in collection.cases.values():
-        output(f'{ case.pretty_name }: { case.main_algorithm }')
+        output(f'{ case.pretty_name }: { colored(case.main_algorithm) }')
+
+    output_legend(case.main_algorithm for case in collection.cases.values())
     return 0
 
 
@@ -943,10 +997,12 @@ def run_case(args: argparse.Namespace) -> int:
     output(f'Optimal:     htm={ case.optimal_htm } '
            f'stm={ case.optimal_stm } '
            f'cycles={ case.optimal_cycles }')
-    output(f'Main:        { case.main_algorithm }')
+    output(f'Main:        { colored(case.main_algorithm) }')
     output('Algorithms:')
     for algo in case.algorithms:
-        output(f'  { algo }')
+        output(f'  { colored(algo) }')
+
+    output_legend([case.main_algorithm, *case.algorithms])
 
     kinds = requested_kinds(args, model=ModelOptions)
     warn_unread_options(args, *kinds)
@@ -975,6 +1031,146 @@ def run_case(args: argparse.Namespace) -> int:
             show_cube(cube, args)
         if args.view:
             view_cube(cube, args)
+
+    return 0
+
+
+def side_by_side(left: Sequence[str], right: Sequence[str]) -> list[str]:
+    """
+    Write two blocks of lines next to each other.
+
+    Args:
+        left: The lines on the left, colored or not.
+        right: The lines on the right.
+
+    Returns:
+        The lines of both.
+
+    """
+    widths = [len(ANSI_CODES.sub('', line)) for line in left]
+    width = max(widths, default=0)
+
+    return [
+        f'{ line }{ " " * (width - len(ANSI_CODES.sub("", line))) }'
+        f'   { text }'.rstrip()
+        for line, text in zip_longest(left, right, fillvalue='')
+    ]
+
+
+def describe_family(family: Family, main: str) -> list[str]:
+    """
+    List the algorithms of a family, the most ergonomic first.
+
+    Args:
+        family: The family to describe.
+        main: The main algorithm of the case, marked with a star.
+
+    Returns:
+        One line per algorithm: its score, the moves to play before it
+        in parentheses, if any, and its own moves.
+
+    """
+    return [
+        ''.join([
+            f'{ member.score:.2f} ',
+            '* ' if str(member.algorithm) == main else '  ',
+            f'({ member.angle }) ' if member.angle else '',
+            colored(member.algorithm),
+        ])
+        for member in family.members
+    ]
+
+
+def show_families(
+        sorted_case: CaseFamilies,
+        orientation: CubeOrientation,
+        palette: str,
+) -> None:
+    """
+    Show the families of a case, each next to the cube it solves.
+
+    Args:
+        sorted_case: The case and its families.
+        orientation: How the cube is held, e.g. ``DF``.
+        palette: The colors of the cube.
+
+    """
+    case, families, strays = sorted_case
+    main = str(case.main_algorithm)
+    layout = 'top' if case.step in LAST_LAYER_STEPS else 'cube'
+
+    output(
+        f'{ case.pretty_name }: algorithms={ len(case.algorithms) } '
+        f'families={ len(families) }',
+    )
+
+    for number, family in enumerate(families, start=1):
+        cube = VCube()
+        hold_cube(cube, orientation)
+        cube.rotate(family.setup)
+
+        output('')
+        for line in side_by_side(
+                cube.display(layout=layout, palette=palette).splitlines(),
+                [f'Family { number }', *describe_family(family, main)],
+        ):
+            output(line)
+
+    if strays:
+        output('')
+        output('Not solving the case:')
+        for algorithm in strays:
+            output(f'  { colored(algorithm) }')
+
+
+def run_families(args: argparse.Namespace) -> int:
+    """
+    Sort the algorithms of a case, or of a whole collection, into families.
+
+    Returns:
+        Process exit code.
+
+    """
+    if args.name:
+        show_families(
+            sort_case(get_case(args.collection, args.name)),
+            args.orientation, args.palette,
+        )
+        output_legend(get_case(args.collection, args.name).algorithms)
+        return 0
+
+    sorted_cases = [
+        sort_case(case)
+        for case in get_collection(args.collection).cases.values()
+        if case.algorithms
+    ]
+
+    for sorted_case in sorted_cases:
+        show_families(sorted_case, args.orientation, args.palette)
+        output('')
+
+    families = [
+        family
+        for sorted_case in sorted_cases
+        for family in sorted_case.families
+    ]
+    strays = sum(len(sorted_case.strays) for sorted_case in sorted_cases)
+    members = sum(len(family.members) for family in families)
+
+    output(f'Cases:       { len(sorted_cases) }')
+    output(f'Algorithms:  { members + strays }')
+    output(f'Families:    { len(families) }')
+    output(f'Alone:       { sum(len(f.members) == 1 for f in families) }')
+    output(f'Not solving: { strays }')
+
+    for cases in find_shared_families(sorted_cases):
+        output(f'Same family: { ", ".join(case.name for case in cases) }')
+
+    output_legend(
+        algorithm
+        for sorted_case in sorted_cases
+        for algorithm in sorted_case.case.algorithms
+    )
 
     return 0
 
@@ -1409,6 +1605,38 @@ def add_showroom_parser(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(handler=run_showroom)
 
 
+def add_families_parser(parser: argparse.ArgumentParser) -> None:
+    """
+    Add the arguments of the families subcommand to its parser.
+
+    Args:
+        parser: The subcommand parser to add them to.
+
+    """
+    parser.add_argument(
+        'collection', help='Collection name: F2L, AF2L, OLL or PLL',
+    )
+    parser.add_argument(
+        'name',
+        nargs='?',
+        default='',
+        help='Case name or code, e.g. 27 (default: the whole collection)',
+    )
+    parser.add_argument(
+        '--orientation',
+        default='',
+        help='Top and front faces of the cube as it is held, e.g. DF',
+    )
+    parser.add_argument(
+        '--palette',
+        default='',
+        choices=list(PALETTES),
+        metavar='NAME',
+        help='Colors of the cube',
+    )
+    parser.set_defaults(handler=run_families)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Build the command line argument parser.
@@ -1552,6 +1780,11 @@ def build_parser() -> argparse.ArgumentParser:
     case_parser.add_argument('name', help='Case name or code, e.g. 27')
     add_gl_arguments(case_parser, animate=True)
     case_parser.set_defaults(handler=run_case)
+
+    add_families_parser(subparsers.add_parser(
+        'families',
+        help='Sort the algorithms of a case by what they do to the pieces',
+    ))
 
     info_parser = subparsers.add_parser(
         'info',

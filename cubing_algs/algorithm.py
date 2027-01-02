@@ -631,6 +631,24 @@ class Algorithm(UserList[Move]):  # ruff: ignore[too-many-public-methods]
 
         return cube, mask or impact
 
+    def highlight(self) -> str:
+        """
+        Write the algorithm with its triggers colored, for a terminal.
+
+        Each trigger (Sexy Move, Sledgehammer, Sune...) has its color, the
+        slot insertions and extractions a quieter one. The moves are those
+        of ``str()``, in the same notation.
+
+        Returns:
+            The moves with ANSI colors, or the same text as ``str()`` when
+            the terminal has none.
+
+        """
+        # ruff: ignore[import-outside-top-level]
+        from cubing_algs.display.triggers import highlight_algorithm
+
+        return highlight_algorithm(self)
+
     def show(  # ruff: ignore[too-many-parameters]
             self,
             size: int = DEFAULT_CUBE_SIZE,
